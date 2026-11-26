@@ -1101,8 +1101,7 @@ namespace CandyCruisers
                 partialClearCelebration = !grid.AllColorClearBarsFilled;
                 refillPostBarBeats = 1;
                 startedBarCount = 0;
-                var colors = grid.SeenColors();
-                var earned = colors.FindAll(grid.HasColorClearBar);
+                var earned = Fleet.CopyClearedColors();
                 if (partialClearCelebration) refillPostBarBeats = 0;
                 float barBeatCount = partialClearCelebration ? Mathf.Min(1, earned.Count) :
                     MinimumColorClearBarSequenceBeats(earned.Count);
@@ -1147,7 +1146,7 @@ namespace CandyCruisers
                 if (earned.Count > 0)
                 {
                     ClearCelebration.Begin(earned, plan, refillDuration, removalBeatDurations, holdDuration, partialClearCelebration,
-                        FullSetCelebration.BarOrder.Varied);
+                        FullSetCelebration.BarOrder.ClearOrder);
                     refillDuration = ClearCelebration.PlaybackDuration;
                     if (partialClearCelebration) soundEffects?.PlayCueForDuration(SoundEffect.BarPowerDown, refillDuration);
                 }

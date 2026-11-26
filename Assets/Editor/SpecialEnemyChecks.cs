@@ -100,12 +100,13 @@ namespace CandyCruisers.Editor
             model.TryAdd(4, EnemyColor.Red, 2, 1);
             model.TryAdd(5, EnemyColor.Red, 1, 1);
             model.TryAdd(6, EnemyColor.Yellow, 3, 1);
+            model.TryAdd(7, EnemyColor.Yellow, 4, 1);
             model.BeginImitation(6, 3);
             var depths = model.MatchingDepths(1, EnemyColor.Red);
-            Check(depths[1] == 1 && depths[2] == 2 && depths[3] == 2 && depths[4] == 2 && depths[5] == 3 && !depths.ContainsKey(6),
-                "Death digits use shortest real-color connections without crossing into Yellow groups");
-            Check(model.MatchingDepths(1, EnemyColor.Blue).Count == 0 && model.Count == 6, "Depth preview neither kills nor accepts a mismatch");
-            Check(model.ClearMatchingChain(1, EnemyColor.Red).Count == 5 && model.Count == 1, "Every planned branch clears exactly once");
+            Check(depths[1] == 1 && depths[2] == 2 && depths[3] == 2 && depths[4] == 2 && depths[5] == 3 && depths[6] == 3 && !depths.ContainsKey(7),
+                "Death digits include host-dependent Yellows without crossing into unrelated Yellow neighbors");
+            Check(model.MatchingDepths(1, EnemyColor.Blue).Count == 0 && model.Count == 7, "Depth preview neither kills nor accepts a mismatch");
+            Check(model.ClearMatchingChain(1, EnemyColor.Red).Count == 6 && model.Count == 1 && model.Find(7) != null, "Every planned branch clears exactly once");
 
             Fixture((grid, player, tongue) =>
             {

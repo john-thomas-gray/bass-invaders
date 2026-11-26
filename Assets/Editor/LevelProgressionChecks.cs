@@ -231,6 +231,7 @@ namespace CandyCruisers.Editor
 
         private static void CheckScripts()
         {
+            CheckNumberedColorRules();
             var fleet = new FleetDefinition {
                 possibleColors = new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green, EnemyColor.Purple, EnemyColor.Yellow },
                 requiredColors = new[] { EnemyColor.Purple }, initialFleet = new[] { "312213" }, lineSpawns = new[] { "123123" } };
@@ -250,12 +251,12 @@ namespace CandyCruisers.Editor
             Check(assignments.Count > 1, "New fleets reroll their assignments");
             fleet.possibleColors = new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Purple };
             fleet.requiredColors = Array.Empty<EnemyColor>();
-            fleet.initialFleet = new[] { "rrpprr" }; fleet.lineSpawns = new[] { "112211" };
+            fleet.initialFleet = new[] { "rrpprr" }; fleet.lineSpawns = new[] { "667766" };
             var literal = SpawnScript.Plan(fleet);
             Check(fleet.ValidationErrors().Count == 0 && literal.SpawnPalette.Count == 2 &&
-                !literal.SpawnPalette.Contains(EnemyColor.Blue) && SpawnScript.Decode("112211", literal.Bindings).All(c => literal.Contains(c.Value)),
+                !literal.SpawnPalette.Contains(EnemyColor.Blue) && SpawnScript.Decode("667766", literal.Bindings).All(c => literal.Contains(c.Value)),
                 "Line-only numbered groups stay within the literal opening's palette");
-            fleet.lineSpawns = new[] { "123123" };
+            fleet.lineSpawns = new[] { "678678" };
             Check(SpawnScript.Plan(fleet) == null && fleet.ValidationErrors().Any(e => e.Contains("initial fleet palette")),
                 "A third line-only numbered group cannot introduce an absent color");
             fleet.lineSpawns = new[] { "bbbbbb" };
@@ -264,7 +265,7 @@ namespace CandyCruisers.Editor
             fleet.requiredColors = new[] { EnemyColor.Blue };
             Check(SpawnScript.Plan(fleet) == null, "Required colors must actually appear in the opening");
             fleet.requiredColors = Array.Empty<EnemyColor>();
-            fleet.initialFleet = new[] { "111111" }; fleet.lineSpawns = new[] { "pppppp" };
+            fleet.initialFleet = new[] { "666666" }; fleet.lineSpawns = new[] { "pppppp" };
             for (int sample = 0; sample < 20; sample++)
                 Check(SpawnScript.Plan(fleet).Colors.SequenceEqual(new[] { EnemyColor.Purple }),
                     "Planning selects compatible randomized openings instead of sometimes failing on literal lines");
@@ -281,6 +282,52 @@ namespace CandyCruisers.Editor
             var orange = SpawnScript.Plan(fleet);
             Check(orange != null && orange.OccupiedColors().Count(c => c == EnemyColor.Orange) == 1 &&
                 !orange.Bindings.Values.Contains(EnemyColor.Orange), "A literal Orange stays unique across random color groups");
+        }
+
+        private static void CheckNumberedColorRules()
+        {
+            var fleet = new FleetDefinition {
+                possibleColors = new[] { EnemyColor.Green, EnemyColor.Red, EnemyColor.Blue },
+                initialFleet = new[] { "1g2g1" }, lineSpawns = new[] { "21g12" } };
+            var assignments = new System.Collections.Generic.HashSet<string>();
+            for (int sample = 0; sample < 80; sample++)
+            {
+                var plan = SpawnScript.Plan(fleet);
+                Check(plan != null && plan.Bindings['1'] != EnemyColor.Green && plan.Bindings['2'] != EnemyColor.Green &&
+                    plan.Bindings['1'] != plan.Bindings['2'], "Strict groups avoid literal Green and each other");
+                var line = SpawnScript.Decode(fleet.lineSpawns[0], plan.Bindings);
+                Check(line[0] == plan.Bindings['2'] && line[1] == plan.CopyCells()[0], "Numbered colors persist into incoming rows");
+                assignments.Add(string.Join(",", plan.CopyCells()));
+            }
+            Check(assignments.Count > 1, "Strict groups reroll between fleets");
+            fleet.initialFleet = new[] { "11111", "ggggg" }; fleet.lineSpawns = Array.Empty<string>();
+            Check(SpawnScript.Plan(fleet, false).Bindings['1'] != EnemyColor.Green, "Letters on other rows constrain strict groups");
+            fleet.initialFleet = new[] { "11*11" }; fleet.lineSpawns = new[] { "ggggg" };
+            Check(SpawnScript.Plan(fleet, false).Bindings['1'] != EnemyColor.Green, "Letters only on incoming lines constrain strict groups");
+            fleet.possibleColors = new[] { EnemyColor.Green };
+            fleet.initialFleet = new[] { "1g1g1" }; fleet.lineSpawns = Array.Empty<string>();
+            Check(SpawnScript.Plan(fleet) == null && fleet.ValidationErrors().Count > 0, "Impossible strict assignments fail validation");
+            fleet.initialFleet = new[] { "6g6g6" };
+            Check(fleet.ValidationErrors().Count == 0 && SpawnScript.Plan(fleet).Bindings['6'] == EnemyColor.Green,
+                "Relaxed groups may match literal colors");
+            fleet.possibleColors = new[] { EnemyColor.Green, EnemyColor.Red, EnemyColor.Blue, EnemyColor.Purple };
+            fleet.initialFleet = new[] { "678967", "g00000" }; fleet.lineSpawns = new[] { "987698" };
+            Check(fleet.ValidationErrors().Count == 0, "All relaxed digits parse in opening and incoming rows");
+            var relaxed = SpawnScript.Plan(fleet, false);
+            Check(relaxed.Bindings.Count == 4 && relaxed.Bindings.Values.Distinct().Count() == 4 &&
+                relaxed.Bindings.Values.Contains(EnemyColor.Green), "Relaxed groups remain mutually distinct while sharing a literal color");
+            fleet.possibleColors = new[] { EnemyColor.Green, EnemyColor.Red, EnemyColor.Blue };
+            fleet.initialFleet = new[] { "1g6g1" }; fleet.lineSpawns = new[] { "66g11" };
+            var mixed = SpawnScript.Plan(fleet, false);
+            Check(mixed.Bindings['1'] != EnemyColor.Green && mixed.Bindings['1'] != mixed.Bindings['6'],
+                "Strict and relaxed groups must also differ from each other");
+            fleet.possibleColors = new[] { EnemyColor.Red };
+            fleet.initialFleet = new[] { "1*1*1" }; fleet.lineSpawns = new[] { "*11**" };
+            var stars = SpawnScript.Plan(fleet);
+            Check(stars != null && stars.OccupiedColors().All(c => c == EnemyColor.Red), "Stars may freely match strict numbered colors");
+            fleet.possibleColors = EnemyPalette.Colors.ToArray();
+            fleet.initialFleet = new[] { "123456", "700000" }; fleet.lineSpawns = Array.Empty<string>();
+            Check(SpawnScript.Plan(fleet) == null && fleet.ValidationErrors().Count > 0, "Too many distinct numbered groups are rejected");
         }
 
         private static void CheckWildcards()
@@ -366,7 +413,7 @@ namespace CandyCruisers.Editor
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 var fleet = new FleetDefinition { possibleColors = new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Orange },
-                    initialFleet = new[] { "rborbb" }, lineSpawns = new[] { "******", "*1***1" } };
+                    initialFleet = new[] { "rborbb" }, lineSpawns = new[] { "******", "*6***6" } };
                 var session = grid.gameObject.AddComponent<GameSession>(); session.Configure(player);
                 session.LevelCatalog = new LevelCatalog { levels = new[] { new LevelDefinition { fleets = new[] { fleet } } } };
                 var spawner = grid.GetComponent<EnemyRowSpawner>();
@@ -381,7 +428,7 @@ namespace CandyCruisers.Editor
                 Check(spawner.TryAdvance(), "A mixed wildcard and numbered incoming line spawns");
                 for (int column = 0; column < 6; column++)
                 {
-                    EnemyColor? expected = (column == 1 || column == 5) && plan.Bindings['1'] == EnemyColor.Red ? (EnemyColor?)null : EnemyColor.Blue;
+                    EnemyColor? expected = (column == 1 || column == 5) && plan.Bindings['6'] == EnemyColor.Red ? (EnemyColor?)null : EnemyColor.Blue;
                     Check(grid.Model.At(column, 0)?.Color == expected, "Stars reroll legally while fixed numbered cells keep their original assignment and clear locks");
                 }
                 Check(grid.Fleet.ColorCount(EnemyColor.Orange) == 1 && grid.Fleet.ColorCount(EnemyColor.Red) == 0,
@@ -446,7 +493,7 @@ namespace CandyCruisers.Editor
                 var session = grid.gameObject.AddComponent<GameSession>(); session.Configure(player);
                 session.LevelCatalog = new LevelCatalog { levels = new[] { new LevelDefinition { fleets = new[] {
                     new FleetDefinition { possibleColors = new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Purple },
-                        initialFleet = new[] { "rrpprr" }, lineSpawns = new[] { "112211" } }
+                        initialFleet = new[] { "rrpprr" }, lineSpawns = new[] { "667766" } }
                 } } } };
                 var spawner = grid.GetComponent<EnemyRowSpawner>();
                 Check(spawner.SpawnBatch(spawner.PlanNextFleet()), "Literal opening fixture spawns");

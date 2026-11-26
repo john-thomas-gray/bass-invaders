@@ -27,13 +27,14 @@ namespace CandyCruisers
             string pattern = string.Join("/", definition.initialFleet);
             var mandatory = new HashSet<EnemyColor>(definition.requiredColors);
             var digits = new List<char>();
+            var literalColors = new HashSet<EnemyColor>();
             var scripts = new List<string> { pattern }; scripts.AddRange(definition.lineSpawns);
             foreach (string script in scripts)
             foreach (char raw in script)
             {
                 char symbol = char.ToLowerInvariant(raw);
-                if (TryColor(symbol, out var color)) mandatory.Add(color);
-                else if (symbol >= '1' && symbol <= '6' && !digits.Contains(symbol)) digits.Add(symbol);
+                if (TryColor(symbol, out var color)) { mandatory.Add(color); literalColors.Add(color); }
+                else if (symbol >= '1' && symbol <= '9' && !digits.Contains(symbol)) digits.Add(symbol);
             }
             var pool = LevelDefinition.UniqueColors(definition.possibleColors);
             if (pool.Count == 0 || digits.Count > pool.Count) return null;
@@ -71,6 +72,8 @@ namespace CandyCruisers
                 }
                 foreach (var color in pool)
                 {
+                    // Groups 1–5 also avoid literals anywhere in this fleet, including incoming lines.
+                    if (digits[index] <= '5' && literalColors.Contains(color)) continue;
                     if (!used.Add(color)) continue;
                     bindings[digits[index]] = color;
                     if (Bind(index + 1)) return true;

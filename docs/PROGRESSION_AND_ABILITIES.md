@@ -51,7 +51,7 @@ The older retreat-explosion behavior remains as a defensive fallback for custom
 fleets, but normal spawning can no longer produce two Oranges.
 
 On its randomized
-cooldown (6-12 seconds initially, with the existing level-based maximum reduction),
+cooldown (with level-based maximum reduction disabled),
 it flashes, casts for .35 seconds, then swaps positions with an eligible singleton.
 The target must have no same-color or active imitation-chain connections, and
 its color must match a different enemy next to the Orange's original position.
@@ -202,8 +202,7 @@ are preserved: no downward extension from that row, and no rightward extension
 from its last candidate. Candidates outside the visible horizontal boundary
 are also excluded to respect the rebuild's occupied-column motion.
 
-Its rebalanced cooldown starts at 6-9 seconds and follows the shared gentle
-maximum reduction below. Purple flashes brightly for the beat before its summon triggers.
+Its cooldown range stays fixed across levels, as described below. Purple flashes brightly for the beat before its summon triggers.
 The summon is registered immediately when the cooldown completes; its rift and
 0.8-second phase-in are presentation only. The summoned enemy can be matched
 and use its abilities during the phase-in. A full fleet produces no summon.
@@ -235,6 +234,12 @@ Adjacent plain Yellows are excluded from both target pools. Adjacent active
 mimics are valid targets: the Yellow copies their copied color and refers to the
 underlying real host. Copying itself gives no score, clear bar or player damage.
 
+Once copying completes, a regular Yellow automatically connects to every
+orthogonally adjacent neighbor showing its copied color, regardless of which
+neighbor it originally selected. Coverage updates as those neighbors change.
+For example, in `rygggg/grrggg`, choosing either adjacent Red colors the left
+and lower halves Red: three quarters Red and one quarter Yellow.
+
 A mimic supplies a promotion member to its host group when that group already
 contains at least two real hosts, including hosts joined only through the mimic.
 For example, `gb/by` promotes both Blues and colors three quarters of the regular
@@ -253,6 +258,10 @@ Yellow, while `yyyrrr` retains its three special real Reds.
 | Yellow | Destroy the mimic and its yellow group; preserve hosts | Destroy the mimic and its yellow group; preserve hosts |
 | Host color | Destroy this mimic and its real host group; preserve other Yellows | Flash, reveal as Yellow and detach; tongue passes through and preserves both groups |
 | Rainbow magic | Destroy both the host group and yellow group | Counts as Yellow: destroy the yellow group and preserve hosts |
+
+When a host is destroyed, every regular Yellow copying that host is destroyed
+with it, including Yellows still in their copying windup. This does not spread
+to other neighboring Yellows. Special Yellows survive and revert to Yellow.
 
 A special Blue mimic is the host-color-hit exception: its shield is Yellow.
 Yellow and rainbow shots bypass that shield and destroy the yellow group. Blue
@@ -347,18 +356,20 @@ its original full shape. Protection begins only when expansion is complete.
 A mismatch breaks it permanently. Ordinary Blues power up only once per Blue
 color lifetime; replaying spawn visuals does not restore a spent shield.
 
-Every level above one subtracts 0.25 seconds from each range's maximum, never
-reducing it below the minimum plus three seconds. Minimums stay fixed. Existing
-countdowns finish normally; new rolls use the current level. This replaces the
-older, stronger Purple/Yellow cooldown scaling.
+The programmatic ability-speed ramp is disabled. Every level uses the same
+cooldown range as level one, including the existing minimum three-second range
+width before conversion to music beats. Random resampling and soundtrack tempo
+still affect how often abilities trigger; advancing levels does not shorten
+ability cooldowns.
 
 Fleet base speed increases by 3% of its initial value per level, capped at twice
 the initial speed. With the default average 0.03 units/second per Green, level 6 moves at 0.0345 per Green.
 The legacy ordinary Green's 0.1-unit burst remains separate and does not grow with level.
 `CombatBalance` centralizes these tuning values. Basic and special abilities
 have separate tuning entries, selected from the enemy's actual tier whenever
-a cooldown is sampled. Both entries currently retain the same values and share
-the same level scaling. Existing countdowns finish normally; special abilities
+a cooldown is sampled. Both tiers retain their current independently tuned
+starting ranges and use level-independent cooldown sampling. Existing countdowns
+finish normally; special abilities
 replace their basic counterparts rather than running a second simultaneous cast.
 
 ## Magic Shot

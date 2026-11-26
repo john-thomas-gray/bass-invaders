@@ -7,8 +7,11 @@
       "fleets": [
         {
           "possibleColors": ["Red", "Blue", "Green", "Purple", "Yellow", "Orange"],
-          "initialFleet": ["yybryy",
-        "yygpyy"],
+          "initialFleet": [
+            "yybryy",
+            "pppppp",
+            "yygpyy"
+          ],
           "lineSpawns": []
         }
       ]
@@ -328,9 +331,11 @@
             "Yellow"
           ],
           "initialFleet": [
-            "*****",
-            "*****",
-            "*****"
+            "12g21",
+            "g121g",
+            "24342",
+            "g121g",
+            "12g21"
           ],
           "lineSpawns": [
             "*****"
@@ -345,9 +350,11 @@
             "Yellow"
           ],
           "initialFleet": [
-            "*****",
-            "*****",
-            "*****"
+            "g1g1g",
+            "1g1g1",
+            "21212",
+            "12121",
+            "3bbb3"
           ],
           "lineSpawns": [
             "*****"
@@ -362,9 +369,30 @@
             "Yellow"
           ],
           "initialFleet": [
-            "*****",
-            "*****",
-            "*****"
+            "bgbrrr",
+            "g1g222",
+            "bgbrrr",
+            "222222",
+            "rrrrrr"
+          ],
+          "lineSpawns": [
+            "******"
+          ]
+        },
+        {
+          "possibleColors": [
+            "Red",
+            "Blue",
+            "Green",
+            "Purple",
+            "Yellow"
+          ],
+          "initialFleet": [
+            "1gg22",
+            "11gg2",
+            "g111g",
+            "2gg11",
+            "22gg1"
           ],
           "lineSpawns": [
             "*****"
@@ -379,9 +407,11 @@
             "Yellow"
           ],
           "initialFleet": [
-            "*****",
-            "*****",
-            "*****"
+            "g434g",
+            "41114",
+            "31213",
+            "31113",
+            "g333g"
           ],
           "lineSpawns": [
             "*****"
@@ -396,9 +426,30 @@
             "Yellow"
           ],
           "initialFleet": [
-            "*****",
-            "*****",
+            "g1g1g",
+            "11g11",
+            "44144",
+            "11311",
+            "12221"
+          ],
+          "lineSpawns": [
             "*****"
+          ]
+        },
+        {
+          "possibleColors": [
+            "Red",
+            "Blue",
+            "Green",
+            "Purple",
+            "Yellow"
+          ],
+          "initialFleet": [
+            "222g1",
+            "g333g",
+            "gg4g1",
+            "g333g",
+            "222g1"
           ],
           "lineSpawns": [
             "*****"

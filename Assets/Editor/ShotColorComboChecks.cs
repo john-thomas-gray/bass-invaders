@@ -223,14 +223,15 @@ namespace CandyCruisers.Editor
                 var colors = new List<EnemyColor>();
                 grid.MatchColorScored += colors.Add;
                 while (session.Progress.Score == 0 && tongue.Active) tongue.Tick(.001f, grid);
-                int firstWeight = hitYellow ? 1 : 2;
-                int firstStreak = 1;
+                int firstWeight = hitYellow ? 1 : 5;
+                int firstStreak = hitYellow ? 1 : 2;
                 Check(session.Progress.Score == firstWeight * 100 && session.Progress.ComboStreak == firstStreak &&
                     session.Progress.ActiveComboMultiplier == firstStreak + 1 && tongue.Active,
-                    "Direct host hits score the host color; Yellow hits score Yellow alone");
-                Check(colors.Count == 1 && colors.Contains(hitYellow ? EnemyColor.Yellow : EnemyColor.Green), "Only destroyed colors advance the streak");
-                Check(grid.Model.ColorCount(EnemyColor.Yellow) == (hitYellow ? 0 : 1) && grid.Model.ColorCount(EnemyColor.Green) == (hitYellow ? 2 : 0),
-                    "Killing either real group preserves the other group");
+                    "Host hits score both Greens and their dependent Yellow with chain depths; Yellow hits score Yellow alone");
+                Check(colors.Count == firstStreak && colors.Contains(EnemyColor.Yellow) &&
+                    (hitYellow || colors.Contains(EnemyColor.Green)), "Only destroyed colors advance the streak");
+                Check(grid.Model.ColorCount(EnemyColor.Yellow) == 0 && grid.Model.ColorCount(EnemyColor.Green) == (hitYellow ? 2 : 0),
+                    "Host destruction removes its dependent Yellow; a Yellow hit preserves the hosts");
                 tongue.Tick(2, grid);
                 Check(session.Progress.ComboStreak == firstStreak + (magic ? 1 : 0) &&
                     session.Progress.Score == firstWeight * 100 + (magic ? (firstStreak + 1) * 100 : 0),

@@ -8,6 +8,7 @@ namespace CandyCruisers.Editor
     {
         public static void Run()
         {
+            CheckClearOrder();
             CheckFullSetDrain();
             CheckRandomOrder();
             var wave = new FullSetCelebration();
@@ -88,6 +89,31 @@ namespace CandyCruisers.Editor
             JackpotChecks.Run();
             Debug.Log("Reward wave checks passed: ordered spikes, fixed-width slots, holds, long frames, partial sets and collision-safe trampoline flips.");
         }
+        private static void CheckClearOrder()
+        {
+            foreach (int frameRate in new[] { 30, 60, 120 })
+            foreach (var order in new[] {
+                new[] { EnemyColor.Green, EnemyColor.Red, EnemyColor.Blue },
+                new[] { EnemyColor.Blue, EnemyColor.Green, EnemyColor.Red } })
+            {
+                var earned = new List<EnemyColor>(order);
+                var spikes = new List<EnemyColor>();
+                var removed = new List<EnemyColor>();
+                var wave = new FullSetCelebration();
+                wave.BarSpiked += (color, duration) => spikes.Add(color);
+                wave.ColorRemoved += removed.Add;
+                wave.Begin(earned, new[] { order[0] }, duration: 1.8f, holdDuration: .3f,
+                    order: FullSetCelebration.BarOrder.ClearOrder);
+                Check(wave.LastColor == order[2], "The last cleared color stays last regardless of the next fleet");
+                for (int frame = 0; frame < frameRate * 2; frame++) wave.Tick(1f / frameRate);
+                for (int i = 0; i < order.Length; i++)
+                    Check(spikes[i] == order[i] && removed[i] == order[i] && earned[i] == order[i],
+                        "Bars spike and disappear in clear order without changing the caller's history");
+                Check(spikes.Count == order.Length && removed.Count == order.Length && wave.Finished,
+                    "Clear-order playback finishes once at desktop and phone frame rates");
+            }
+        }
+
         private static void CheckOverlap()
         {
             bool clockwise;

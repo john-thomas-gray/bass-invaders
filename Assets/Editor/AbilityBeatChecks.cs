@@ -34,8 +34,9 @@ namespace CandyCruisers.Editor
             {
                 var beats = CombatBalance.CooldownBeats(color, 1, special);
                 Check(beats.x >= 1 && beats.y >= beats.x, "All ability ranges contain positive whole beats");
-                Check(CombatBalance.CooldownBeats(color, 50, special).y <= beats.y,
-                    "Later levels retain faster maximum cooldowns");
+                foreach (int level in new[] { 2, 50, 10000 })
+                    Check(CombatBalance.CooldownBeats(color, level, special) == beats,
+                        "Later levels retain the starting ability beat range");
             }
             CheckSharedWarnings();
             CheckYellowBeats();

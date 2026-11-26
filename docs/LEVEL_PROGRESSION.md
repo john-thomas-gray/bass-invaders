@@ -82,8 +82,9 @@ procedural defaults. The authoring file is JSON (JavaScript Object Notation).
 | --- | --- |
 | `r`, `b`, `g`, `p`, `y`, `o` | Red, Blue, Green, Purple, Yellow, Orange; uppercase also works. |
 | `0` | Empty cell; does not count as an enemy or player color. |
-| `1` through `6` | Random color identifiers; different digits bind to different colors. |
-| `*` | Independent random color for this cell. Separate stars may match or differ; they do not share a numbered assignment. |
+| `1` through `5` | Random color identifiers; distinct from every other digit and every letter-selected color in this fleet’s opening and incoming lines. |
+| `6` through `9` | Random color identifiers; distinct from every other digit, but may match letter-selected colors. |
+| `*` | Independent random color for this cell. Stars may match any letter, digit, or other star; they do not share a numbered assignment. |
 
 Each string describes one row's grid positions from left to right. For example,
 `["0r0r0r", "b0b0b0"]` places three Reds in the top row's second, fourth and sixth
@@ -108,6 +109,11 @@ immutable reservation. Every numbered character in that fleet and every
 incoming line uses those assignments, including lines that wrap to the start of
 the list. A new round rolls fresh assignments for its next scripted fleet.
 A reroll can legitimately choose the same colors as the previous round.
+For `1g2g1`, `1` and `2` choose two different non-Green colors. For `6g7g6`,
+`6` and `7` still differ, but either may be Green. These rules apply across
+all rows and incoming lines of the same fleet, not just within one row.
+There are six available colors, so patterns requiring more distinct colors
+than the candidate pool permits are rejected.
 
 Use `*` in either `initialFleet` or `lineSpawns`. For example, `1**001`
 keeps both `1` cells the same color while rolling each star separately. Opening
@@ -136,8 +142,9 @@ must also resolve to opening colors. A literal incoming color can constrain the
 random opening choices, but cannot introduce an absent color. Planning chooses
 compatible assignments; a fleet is invalid if no assignment satisfies its
 opening, incoming lines, optional required colors and the Orange limit. For
-example, `rrpprr` followed by `bbbbbb` is invalid, as is an incoming `123123`
-requiring three distinct colors after that two-color opening.
+example, `rrpprr` followed by `bbbbbb` is invalid, as is an incoming `678678`
+requiring three distinct colors after that two-color opening. Incoming `1`–`5`
+groups also cannot use that entirely letter-selected opening palette.
 
 Every literal and required color must belong to `possibleColors`. Required
 colors must appear in the opening itself, rather than only in incoming lines.

@@ -5,7 +5,7 @@ namespace CandyCruisers
 {
     public sealed class FullSetCelebration
     {
-        public enum BarOrder { Wave, Random, Varied }
+        public enum BarOrder { Wave, Random, Varied, ClearOrder }
         public const float StepDuration = 60f / GameplayMusicPlayer.DefaultBeatsPerMinute;
         public const int MaxRewardBars = 6;
         public const float Duration = StepDuration * MaxRewardBars;
@@ -109,6 +109,8 @@ namespace CandyCruisers
                 end += Mathf.Max(.0001f, step);
                 stepEnds.Add(end);
             }
+            // Clear-order playback keeps the fleet's chronological reward history.
+            if (!simultaneousPowerDown && order == BarOrder.ClearOrder) return;
             colors.Sort();
             if (!simultaneousPowerDown && !randomOrder)
             {

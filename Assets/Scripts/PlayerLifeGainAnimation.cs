@@ -61,13 +61,12 @@ namespace CandyCruisers
             var bar = GameSession.ColorClearBarSlotRect(bars.x, bars.y, bars.width, BarCount, BarIndex);
             float launchTop = bar.yMax - bar.height * FullSetCelebration.WaveScale(FullSetCelebration.SpikePhase, overlappingWave);
             var stage = StageClip(bars, 1);
-            bool fromRight = stage.xMax - bar.xMax <= bar.xMin - stage.xMin;
             float inset = Mathf.Min(bar.width / 2, incomingSize.x * .6f);
-            var contact = new Vector2(fromRight ? bar.xMax - inset : bar.xMin + inset, launchTop - incomingSize.y / 2);
+            var contact = new Vector2(bar.xMax - inset, launchTop - incomingSize.y / 2);
             Vector2 center, size;
             if (Age < LaunchAt)
             {
-                float edge = fromRight ? stage.xMax + incomingSize.x * .55f : stage.xMin - incomingSize.x * .55f;
+                float edge = stage.xMax + incomingSize.x * .55f;
                 center = Vector2.Lerp(new Vector2(edge, bar.yMin - incomingSize.y / 2), contact,
                     Mathf.SmoothStep(0, 1, EntranceProgress));
                 size = incomingSize;

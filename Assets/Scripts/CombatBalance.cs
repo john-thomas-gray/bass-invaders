@@ -20,7 +20,8 @@ namespace CandyCruisers
         {
             Vector2 range = special ? SpecialCooldown(color) : BasicCooldown(color);
             range *= .75f;
-            range.y = Mathf.Max(range.x + 3, range.y - .25f * Mathf.Max(0, level - 1));
+            // Keep the starting cadence at every level while the ability-speed ramp is disabled.
+            range.y = Mathf.Max(range.x + 3, range.y);
             return range;
         }
 

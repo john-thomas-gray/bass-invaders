@@ -20,9 +20,8 @@ namespace CandyCruisers.Editor
                 Vector2[] upgraded = { new(3.75f, 13.5f), new(.75f, 3.75f), new(1.5f, 12), new(6, 33), new(2.25f, 7.5f), new(.75f, 3.75f) };
                 Check(first == (special ? upgraded : basic)[(int)color], "Cooldowns preserve the current independent starting ranges: " + color);
                 Check(first.x > 0 && first.y >= first.x + 3, "Cooldowns stay positive with room for variance");
-                Check(second.x == first.x && second.y <= first.y && Mathf.Abs(second.y - Mathf.Max(first.x + 3, first.y - .25f)) < .001f,
-                    "Only cooldown maximum decreases gently, stopping at the variance floor");
-                Check(final.x == first.x && final.y == first.x + 3, "Cooldown floor preserves variance and minimum recovery");
+                Check(second == first, "Ability cooldown ranges stay fixed after the first level");
+                Check(final == first, "Ability cooldown ranges retain their starting cadence at late levels");
             }
             Check(CombatBalance.FleetSpeedMultiplier(1) == 1 && Mathf.Abs(CombatBalance.FleetSpeedMultiplier(6) - 1.15f) < .001f &&
                 CombatBalance.FleetSpeedMultiplier(1000) == 2, "Gentle capped fleet acceleration");
@@ -57,7 +56,7 @@ namespace CandyCruisers.Editor
             Check(shield.rect.size == new Vector2(128, 128) && shield.pivot == new Vector2(64, 64),
                 "Shield import retains the full circular frame and centered pivot");
             foreach (float step in new[] { .016f, .1f, 2f }) Magic(step);
-            Debug.Log("Combat checks passed: shield ring, independent basic/special cooldown ranges and scaling, level speed, magic awards, piercing, shields, charge cap and resets.");
+            Debug.Log("Combat checks passed: shield ring, independent basic/special cooldown ranges without level scaling, level speed, magic awards, piercing, shields, charge cap and resets.");
         }
 
         private static void Magic(float step)

@@ -10,6 +10,17 @@ namespace CandyCruisers.Editor
     {
         public static void BuildIos()
         {
+            BuildIos(BuildOptions.Development | BuildOptions.AllowDebugging);
+        }
+
+        public static void BuildIosDistribution()
+        {
+            PlayerSettings.iOS.sdkVersion = iOSSdkVersion.DeviceSDK;
+            BuildIos(BuildOptions.None);
+        }
+
+        private static void BuildIos(BuildOptions options)
+        {
             string output = Environment.GetEnvironmentVariable("CANDY_CRUISERS_IOS_BUILD_PATH");
             if (string.IsNullOrWhiteSpace(output))
                 output = Path.Combine(Path.GetTempPath(), "bass-invaders-ios-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss"));
@@ -28,7 +39,7 @@ namespace CandyCruisers.Editor
                 scenes = scenes,
                 locationPathName = output,
                 target = BuildTarget.iOS,
-                options = BuildOptions.Development | BuildOptions.AllowDebugging
+                options = options
             });
 
             if (report.summary.result != BuildResult.Succeeded)

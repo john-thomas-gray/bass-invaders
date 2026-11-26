@@ -157,9 +157,51 @@ namespace CandyCruisers
             grid.RefreshSpecials(); grid.enabled = false; grid.GetComponent<EnemyGridMovement>().enabled = false;
         }
 
+        private static int RunHostDestruction(GameObject[] prefabs, GameObject missile, Sprite shield)
+        {
+            int cases = 0;
+            foreach (int rate in new[] { 30, 60, 120 })
+            foreach (EnemyColor color in new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green, EnemyColor.Purple, EnemyColor.Orange })
+            foreach (bool completed in new[] { false, true })
+            foreach (bool magic in new[] { false, true })
+            using (var board = new Board(prefabs, missile, shield))
+            {
+                var grid = board.Grid;
+                var host = board.Add(color, 3, 3);
+                var regular = board.Add(EnemyColor.Yellow, 2, 3);
+                var sibling = board.Add(EnemyColor.Yellow, 1, 3);
+                var special = board.Add(EnemyColor.Yellow, 4, 3, true);
+                int hostId = host.Id, regularId = regular.Id, siblingId = sibling.Id, specialId = special.Id;
+                board.Copy(special, host, rate);
+                if (completed) board.Copy(regular, host, rate);
+                else
+                {
+                    var ability = regular.GetComponent<EnemyAbilities>();
+                    ability.Suspended = false;
+                    Require(ability.BeginImitation(host), "Regular Yellow acquires a host before its windup completes");
+                    ability.Tick(1f / rate);
+                    ability.Suspended = true;
+                }
+                int destroyed = 0, matched = 0;
+                grid.EnemyDestroyed += _ => destroyed++;
+                grid.MatchCleared += (count, _, _) => matched += count;
+                if (magic) grid.ClearMagicChain(hostId, 0);
+                else grid.ResolveTongueHit(hostId, color);
+                Require(grid.View(hostId) == null && grid.View(regularId) == null && grid.Model.Find(regularId) == null,
+                    "Host destruction also destroys its regular Yellow during and after copying");
+                Require(grid.View(siblingId) == sibling, "Host destruction does not spread into unrelated neighboring Yellows");
+                Require(grid.View(specialId) == special && special.Color == EnemyColor.Yellow && !grid.Model.IsAttached(specialId),
+                    "Special Yellow survives host destruction and reverts to unattached Yellow");
+                Require(destroyed == 2 && matched == 2, "Host and dependent Yellow each emit destruction and match credit once");
+                cases++;
+            }
+            return cases;
+        }
+
         public static int Run(GameObject[] prefabs, GameObject missile, Sprite shield)
         {
-            int cases = RunHostJunctions(prefabs, missile, shield) + RunAbilityVisuals(prefabs, missile, shield);
+            int cases = RunHostDestruction(prefabs, missile, shield) +
+                RunHostJunctions(prefabs, missile, shield) + RunAbilityVisuals(prefabs, missile, shield);
             foreach (int rate in new[] { 30, 60, 120 })
             foreach (EnemyColor color in new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green, EnemyColor.Purple, EnemyColor.Orange })
             foreach (bool special in new[] { false, true })
@@ -734,6 +776,33 @@ namespace CandyCruisers
         {
             int cases = 0;
             foreach (int rate in new[] { 30, 60, 120 })
+            foreach (bool mirrored in new[] { false, true })
+            foreach (bool chooseBelow in new[] { false, true })
+            using (var board = new Board(prefabs, missile, shield))
+            {
+                var cells = new GridEnemy[2, 6];
+                string[] rows = { "rygggg", "grrggg" };
+                for (int row = 0; row < 2; row++)
+                for (int column = 0; column < 6; column++)
+                {
+                    char cell = rows[row][column];
+                    cells[row, column] = board.Add(cell == 'r' ? EnemyColor.Red : cell == 'y' ? EnemyColor.Yellow : EnemyColor.Green,
+                        mirrored ? 5 - column : column, row);
+                }
+                var yellow = cells[0, 1];
+                board.Copy(yellow, chooseBelow ? cells[1, 1] : cells[0, 0], rate);
+                int expectedMask = (mirrored ? 2 : 1) | 8;
+                Require(board.Grid.Model.HostCoverage(yellow.Id) == expectedMask &&
+                    yellow.GetComponent<EnemyPresentation>().HostMask == expectedMask,
+                    "rygggg/grrggg automatically connects Yellow to both neighboring Reds, whichever host it selects");
+                var sides = yellow.Visuals.Body.sharedMaterial.GetVector("_HostSides");
+                Require(sides == new Vector4(mirrored ? 0 : 1, mirrored ? 1 : 0, 0, 1),
+                    "The body shader colors the host-facing half and lower half Red, leaving one Yellow quarter");
+                Require(board.Grid.Model.HostGroup(yellow.Id).Count == 3 && yellow.Color == EnemyColor.Yellow && !yellow.IsSpecial,
+                    "Yellow joins all three real Reds without joining adjacent Greens or changing its own tier");
+                cases++;
+            }
+            foreach (int rate in new[] { 30, 60, 120 })
             foreach (bool opposite in new[] { true, false })
             foreach (int rotation in new[] { 0, 1, 2, 3 })
             foreach (int targetIndex in new[] { 0, 1 })
@@ -820,12 +889,14 @@ namespace CandyCruisers
                 var yellow = board.Add(EnemyColor.Yellow, 2, 4);
                 var hosts = new[] { board.Add(EnemyColor.Blue, 2, 3), board.Add(EnemyColor.Blue, 1, 4) };
                 board.Copy(yellow, hosts[targetIndex], rate);
+                int yellowId = yellow.Id;
                 board.Grid.ResolveTongueHit(hosts[hitIndex].Id, EnemyColor.Blue);
                 board.Grid.RefreshSpecials();
                 var survivor = hosts[1 - hitIndex];
                 Require(board.Grid.View(survivor.Id) == survivor && !survivor.IsSpecial &&
-                    board.Grid.View(yellow.Id) == yellow && board.Grid.Model.IsAttached(yellow.Id) == (hitIndex != targetIndex),
-                    "Removing either real Blue demotes the surviving host, even when it was not the selected host");
+                    (hitIndex == targetIndex ? board.Grid.View(yellowId) == null :
+                        board.Grid.View(yellowId) == yellow && board.Grid.Model.IsAttached(yellowId)),
+                    "Removing the chosen host destroys its regular Yellow; removing another host preserves the attachment and demotes survivors");
                 cases++;
             }
             foreach (int rate in new[] { 30, 60, 120 })

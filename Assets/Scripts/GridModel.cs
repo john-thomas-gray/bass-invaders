@@ -388,6 +388,12 @@ namespace CandyCruisers
                 foreach (var neighbor in Neighbors(enemy.Column, enemy.Row))
                     if (neighbor.Color == enemy.Color) Visit(neighbor, depths[enemy.Id] + 1);
             }
+            // Regular Yellows depend on their chosen host, including during copying.
+            // Add them after color traversal so their unrelated Yellow neighbors survive.
+            foreach (var link in imitationLinks)
+                if (!specialImitations.Contains(link.Key) && !depths.ContainsKey(link.Key) &&
+                    depths.TryGetValue(link.Value, out int hostDepth))
+                    depths.Add(link.Key, hostDepth + 1);
             return depths;
         }
 

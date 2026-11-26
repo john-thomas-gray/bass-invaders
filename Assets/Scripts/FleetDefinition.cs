@@ -58,7 +58,7 @@ namespace CandyCruisers
                     char symbol = char.ToLowerInvariant(raw);
                     if (symbol == '0') continue;
                     occupied++;
-                    if (symbol == '*' || symbol >= '1' && symbol <= '6') continue;
+                    if (symbol == '*' || symbol >= '1' && symbol <= '9') continue;
                     if (!SpawnScript.TryColor(symbol, out var color)) errors.Add(label + " contains unknown character '" + raw + "'.");
                     else
                     {

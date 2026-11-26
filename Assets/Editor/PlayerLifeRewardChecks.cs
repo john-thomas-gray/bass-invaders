@@ -19,9 +19,10 @@ namespace CandyCruisers.Editor
         {
             foreach (var screen in new[] { new Vector2(390, 844), new Vector2(960, 540) })
             foreach (bool overlap in new[] { false, true })
+            for (int barIndex = 0; barIndex < 3; barIndex++)
             {
                 var gain = new PlayerLifeGainAnimation();
-                gain.Begin(1, launchDelay: 1, barIndex: 2, barCount: 3, overlappingWave: overlap);
+                gain.Begin(1, launchDelay: 1, barIndex: barIndex, barCount: 3, overlappingWave: overlap);
                 var resting = PlayerLifeIcons.IconRect(PlayerLifeIcons.RowRect(12, 0, (int)screen.y), 1);
                 var bars = new Rect(20, screen.y - 20, screen.x - 40, 5);
                 var size = new Vector2(40, 32);
@@ -32,9 +33,9 @@ namespace CandyCruisers.Editor
                     "New slime begins hidden immediately behind the border");
                 gain.Tick(gain.LaunchAt - gain.Age);
                 var contact = gain.DisplayRect(resting, bars, size, screen.x);
-                var bar = GameSession.ColorClearBarSlotRect(bars.x, bars.y, bars.width, 3, 2);
-                Check(bar.Contains(new Vector2(contact.center.x, bar.center.y)) && entrance.center.x - contact.center.x < size.x * 2,
-                    "Reward takes a short step onto the near edge of the final bar");
+                var bar = GameSession.ColorClearBarSlotRect(bars.x, bars.y, bars.width, 3, barIndex);
+                Check(bar.Contains(new Vector2(contact.center.x, bar.center.y)) && entrance.center.x > contact.center.x,
+                    "Reward enters from the right and reaches the final bar in every display slot");
                 Near(contact.yMax, bar.yMax - bar.height * FullSetCelebration.WaveScale(FullSetCelebration.SpikePhase, overlap),
                     "Feet touch the rising bar for both single-bar and overlapping waves, independent of the display slot");
                 gain.Tick((gain.FinishAt - gain.Age) / 2);
@@ -66,25 +67,30 @@ namespace CandyCruisers.Editor
         private static void CheckFinalBarContact()
         {
             foreach (var screen in new[] { new Vector2(390, 844), new Vector2(960, 540), new Vector2(1206, 2622) })
-            foreach (var order in new[] { FullSetCelebration.BarOrder.Wave, FullSetCelebration.BarOrder.Random })
+            foreach (var order in new[] { FullSetCelebration.BarOrder.Wave, FullSetCelebration.BarOrder.Random, FullSetCelebration.BarOrder.ClearOrder })
             for (int count = 1; count <= FullSetCelebration.MaxRewardBars; count++)
             {
                 var colors = new System.Collections.Generic.List<EnemyColor>();
-                for (int i = 0; i < count; i++) colors.Add((EnemyColor)i);
+                for (int i = count - 1; i >= 0; i--) colors.Add((EnemyColor)i);
                 var wave = new FullSetCelebration();
                 var durations = new float[count];
                 for (int i = 0; i < count; i++) durations[i] = i == count - 1 ? .25f : .5f;
                 wave.Begin(colors, beatDurations: durations, holdDuration: .35f, order: order);
-                int finalIndex = colors.IndexOf(wave.LastColor.Value);
+                var slots = new System.Collections.Generic.List<EnemyColor>(colors); slots.Sort();
+                int finalIndex = slots.IndexOf(wave.LastColor.Value);
                 var gain = new PlayerLifeGainAnimation();
                 gain.Begin(1, launchDelay: wave.FinalSpikeTime, barIndex: finalIndex, barCount: count,
                     overlappingWave: wave.FinalBarOverlaps);
                 var bars = new Rect(20, screen.y - 20, screen.x - 40, 5);
                 var resting = PlayerLifeIcons.IconRect(PlayerLifeIcons.RowRect(12, 0, (int)screen.y), 1);
                 var slot = GameSession.ColorClearBarSlotRect(bars.x, bars.y, bars.width, count, finalIndex);
+                gain.Tick(gain.EnterAt);
+                var entrance = gain.DisplayRect(resting, bars, new Vector2(40, 32), screen.x);
+                Check(entrance.xMin >= PlayerLifeGainAnimation.StageClip(bars, screen.y).xMax,
+                    "Every final bar enters from behind the right border, including shuffled bars on the left");
                 wave.Tick(wave.FinalSpikeTime - .001f);
                 var before = wave.Present(wave.LastColor.Value, slot);
-                wave.Tick(.001f); gain.Tick(gain.LaunchAt);
+                wave.Tick(.001f); gain.Tick(gain.LaunchAt - gain.Age);
                 var contact = gain.DisplayRect(resting, bars, new Vector2(40, 32), screen.x);
                 var rising = wave.Present(wave.LastColor.Value, slot);
                 Check(rising.yMin < before.yMin && rising.height > slot.height && wave.Visible(wave.LastColor.Value),
@@ -92,6 +98,8 @@ namespace CandyCruisers.Editor
                 Near(contact.yMax, rising.yMin, "The extra life's feet contact the actual final bar at takeoff");
                 Check(contact.center.x >= slot.xMin && contact.center.x <= slot.xMax,
                     "Shuffling cannot move the reward onto a different bar's display slot");
+                Near(contact.center.x, slot.xMax - Mathf.Min(slot.width / 2, 24),
+                    "The reward approaches the final bar from its right edge");
                 gain.Tick(.01f);
                 Check(gain.DisplayRect(resting, bars, new Vector2(40, 32), screen.x).center.y < contact.center.y,
                     "Contact with the rising bar sends the extra life upward");
@@ -111,6 +119,8 @@ namespace CandyCruisers.Editor
                 bool rewarded = full && room;
                 Check(player.Lives == lives + (rewarded ? 1 : 0) && player.LifeIcons.Gain.Active == rewarded,
                     "Only a full set with room earns and schedules an incoming life");
+                Check(!full || session.ClearCelebration.LastColor == EnemyColor.Red,
+                    "Session playback ends on the last destroyed color even when its slot is on the left");
                 float spike = session.ClearCelebration.FinalSpikeTime;
                 if (rewarded)
                 {
@@ -183,9 +193,9 @@ namespace CandyCruisers.Editor
         {
             var red = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
             var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
-            grid.ClearMatchingChain(red.Id, EnemyColor.Red);
-            if (!full) grid.ResetColorClearStreak();
             grid.ClearMatchingChain(blue.Id, EnemyColor.Blue);
+            if (!full) grid.ResetColorClearStreak();
+            grid.ClearMatchingChain(red.Id, EnemyColor.Red);
         }
         private static void Seek(GameplayMusicPlayer music, float seconds) =>
             music.Source.timeSamples = Mathf.RoundToInt(seconds * music.Source.clip.frequency);

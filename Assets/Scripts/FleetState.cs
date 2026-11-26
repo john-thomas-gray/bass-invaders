@@ -61,7 +61,7 @@ namespace CandyCruisers
     {
         private readonly GridModel model;
         private readonly List<EnemyColor> colors = new List<EnemyColor>();
-        private readonly HashSet<EnemyColor> cleared = new HashSet<EnemyColor>();
+        private readonly List<EnemyColor> cleared = new List<EnemyColor>();
         private IReadOnlyList<EnemyColor> spawnPalette;
         public IReadOnlyList<EnemyColor> Colors { get; }
         public IReadOnlyList<EnemyColor> SpawnPalette => spawnPalette;
@@ -75,6 +75,7 @@ namespace CandyCruisers
             PendingPlan != null ? new List<EnemyColor>(PendingPlan.Colors) : new List<EnemyColor>();
         public bool IsCleared(EnemyColor color) => cleared.Contains(color);
         public int ClearedColorCount => cleared.Count;
+        public List<EnemyColor> CopyClearedColors() => new List<EnemyColor>(cleared);
         public bool AllColorsCleared => colors.Count > 0 && colors.TrueForAll(color => IsCleared(color) && ColorCount(color) == 0);
         internal FleetState(GridModel model) { this.model = model; Colors = colors.AsReadOnly(); }
         public void Reserve(FleetPlan plan) => PendingPlan = plan;
@@ -93,7 +94,7 @@ namespace CandyCruisers
         }
         internal void MarkCleared(EnemyColor color)
         {
-            if (ColorCount(color) == 0 && colors.Contains(color)) cleared.Add(color);
+            if (ColorCount(color) == 0 && colors.Contains(color) && !cleared.Contains(color)) cleared.Add(color);
         }
         public void ResetClearStreak() => cleared.Clear();
         public void ResetCycle()
