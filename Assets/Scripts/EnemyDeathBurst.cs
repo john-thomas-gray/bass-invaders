@@ -20,6 +20,9 @@ namespace CandyCruisers
         private Color tint;
         private float age;
         private bool appliedAbsorption;
+        private EnemyDeathBurstPool pool;
+        private bool retainedByCue;
+        private bool returnedToPool;
         private PlayerMovement colorClearPlayer;
         private Transform colorClearTarget;
         public int Depth { get; private set; }
@@ -28,39 +31,81 @@ namespace CandyCruisers
         public float Duration => ColorClear ? 1.15f : BurstSeconds;
         public bool Exploded => age >= (Depth - 1) * RingDelay;
         public bool Finished { get; private set; }
+        public bool IsPooled => pool != null;
 
-        public static EnemyDeathBurst Create(SpriteRenderer source, EnemyColor color, int depth, int? multiplier = null, bool colorClear = false)
+        public static EnemyDeathBurst Create(SpriteRenderer source, EnemyColor color, int depth, int? multiplier = null,
+            bool colorClear = false, bool retainUntilCueFinishes = false)
         {
-            var root = new GameObject("Enemy death " + depth);
-            root.transform.position = source.transform.position;
-            var effect = root.AddComponent<EnemyDeathBurst>();
+            var owner = source.GetComponentInParent<EnemyGrid>()?.GetComponent<EnemyDeathBurstPool>();
+            var effect = owner != null ? owner.Rent(colorClear) : Allocate(colorClear);
+            effect.pool = owner;
+            effect.retainedByCue = retainUntilCueFinishes;
+            effect.returnedToPool = false;
+            effect.transform.SetParent(null, false);
+            effect.transform.position = source.transform.position;
+            effect.transform.rotation = Quaternion.identity;
+            effect.transform.localScale = Vector3.one;
+            effect.age = 0;
+            effect.Finished = false;
+            effect.appliedAbsorption = false;
+            effect.colorClearPlayer = null;
+            effect.colorClearTarget = null;
             effect.Depth = Mathf.Max(1, depth);
             effect.Multiplier = Mathf.Max(1, multiplier ?? effect.Depth);
-            effect.ColorClear = colorClear;
             effect.tint = EnemyPalette.Get(color);
-            var copy = new GameObject("Dying body", typeof(SpriteRenderer));
-            copy.transform.SetParent(root.transform, false);
-            copy.transform.localScale = source.transform.lossyScale;
-            copy.transform.rotation = source.transform.rotation;
-            effect.snapshot = copy.GetComponent<SpriteRenderer>();
+            effect.snapshot.transform.localScale = source.transform.lossyScale;
+            effect.snapshot.transform.rotation = source.transform.rotation;
             effect.snapshot.sprite = source.sprite;
-            effect.snapshot.sharedMaterial = EnemyPresentation.StableEffectMaterial(source);
+            var material = EnemyPresentation.StableEffectMaterial(source);
+            effect.snapshot.sharedMaterial = material;
+            effect.snapshot.sortingLayerID = source.sortingLayerID;
             effect.snapshot.sortingOrder = source.sortingOrder;
             effect.snapshot.color = effect.tint;
-            var label = new GameObject("Connection depth", typeof(TextMesh));
-            label.transform.SetParent(root.transform, false);
-            effect.digit = label.GetComponent<TextMesh>();
             effect.digit.text = effect.Multiplier == 1 ? "" : effect.Multiplier.ToString();
+            effect.digit.color = effect.tint;
+            effect.digit.transform.localScale = Vector3.one;
+            effect.digit.transform.localPosition = Vector3.zero;
+            var renderer = effect.digit.GetComponent<MeshRenderer>();
+            renderer.sortingLayerID = source.sortingLayerID;
+            renderer.sortingOrder = source.sortingOrder + 6;
+            for (int i = 0; i < effect.shards.Length; i++)
+            {
+                var sprite = effect.shards[i];
+                sprite.sprite = colorClear ? EnemyPlaceholderArt.SpaceDust : EnemyPlaceholderArt.Triangle;
+                sprite.sharedMaterial = material;
+                sprite.sortingLayerID = source.sortingLayerID;
+                sprite.sortingOrder = colorClear ? source.sortingOrder - 5 : source.sortingOrder + 5;
+                sprite.transform.localPosition = Vector3.zero;
+                sprite.transform.localRotation = Quaternion.identity;
+                sprite.transform.localScale = Vector3.one;
+                if (colorClear)
+                {
+                    effect.dustSizes[i] = EnemyPlaceholderArt.RandomDustSize(.55f);
+                    effect.dustReturning[i] = effect.dustAbsorbed[i] = false;
+                }
+            }
+            if (colorClear) effect.BindColorClearTarget();
+            effect.gameObject.SetActive(true);
+            effect.Tick(0);
+            return effect;
+        }
+
+        internal static EnemyDeathBurst Allocate(bool colorClear)
+        {
+            var root = new GameObject("Enemy death burst");
+            var effect = root.AddComponent<EnemyDeathBurst>();
+            effect.ColorClear = colorClear;
+            effect.snapshot = new GameObject("Dying body", typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
+            effect.snapshot.transform.SetParent(root.transform, false);
+            effect.digit = new GameObject("Connection depth", typeof(TextMesh)).GetComponent<TextMesh>();
+            effect.digit.transform.SetParent(root.transform, false);
             effect.digit.font = Resources.Load<Font>("Fonts/Bungee-Regular");
             effect.digit.fontSize = 64;
             effect.digit.characterSize = .08f;
             effect.digit.fontStyle = FontStyle.Normal;
             effect.digit.anchor = TextAnchor.MiddleCenter;
             effect.digit.alignment = TextAlignment.Center;
-            effect.digit.color = effect.tint;
-            var renderer = label.GetComponent<MeshRenderer>();
-            renderer.sharedMaterial = effect.digit.font.material;
-            renderer.sortingOrder = source.sortingOrder + 6;
+            effect.digit.GetComponent<MeshRenderer>().sharedMaterial = effect.digit.font.material;
             effect.shards = new SpriteRenderer[colorClear ? 32 : 7];
             effect.dustSizes = new float[effect.shards.Length];
             if (colorClear)
@@ -70,19 +115,24 @@ namespace CandyCruisers
             }
             for (int i = 0; i < effect.shards.Length; i++)
             {
-                var shard = new GameObject(colorClear ? "Color-clear spacedust" : "Shard", typeof(SpriteRenderer));
-                shard.transform.SetParent(root.transform, false);
-                var sprite = shard.GetComponent<SpriteRenderer>();
-                sprite.sprite = colorClear ? EnemyPlaceholderArt.SpaceDust : EnemyPlaceholderArt.Triangle;
-                sprite.sharedMaterial = EnemyPresentation.StableEffectMaterial(source);
-                sprite.sortingLayerID = source.sortingLayerID;
-                sprite.sortingOrder = colorClear ? source.sortingOrder - 5 : source.sortingOrder + 5;
+                var sprite = new GameObject(colorClear ? "Color-clear spacedust" : "Shard", typeof(SpriteRenderer))
+                    .GetComponent<SpriteRenderer>();
+                sprite.transform.SetParent(root.transform, false);
                 effect.shards[i] = sprite;
-                if (colorClear) effect.dustSizes[i] = EnemyPlaceholderArt.RandomDustSize(.55f);
             }
-            if (effect.ColorClear) effect.BindColorClearTarget();
-            effect.Tick(0);
+            root.SetActive(false);
             return effect;
+        }
+
+        // The cue keeps its lease until it has observed Finished. Returning in the burst's
+        // Update would let another kill reuse it before the original cue sees completion.
+        public void Release()
+        {
+            if (pool == null || returnedToPool) return;
+            returnedToPool = true;
+            colorClearPlayer = null;
+            colorClearTarget = null;
+            pool.Return(this);
         }
 
         private void Update() => Tick(Time.deltaTime);
@@ -132,7 +182,11 @@ namespace CandyCruisers
             if (ColorClear) CompleteAbsorption();
             Finished = true;
             gameObject.SetActive(false);
-            if (Application.isPlaying) Destroy(gameObject);
+            if (pool != null)
+            {
+                if (!retainedByCue) Release();
+            }
+            else if (Application.isPlaying) Destroy(gameObject);
         }
 
         private void BindColorClearTarget()

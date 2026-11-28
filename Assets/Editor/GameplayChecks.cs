@@ -38,6 +38,7 @@ namespace CandyCruisers.Editor
             foreach (Transform enemy in grid.transform)
                 Require(enemy.GetComponentInChildren<SpriteRenderer>().sprite != null, "Enemy sprite assigned");
             Require(GameObject.Find("Star Background").GetComponentInChildren<SpriteRenderer>().sprite != null, "Background assigned");
+            PerformanceChecks.Run();
             CoreGameplayChecks.Run();
             TouchControlChecks.Run();
             MatchingChecks.Run();

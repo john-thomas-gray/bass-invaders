@@ -91,6 +91,7 @@ namespace CandyCruisers.Editor
                     throw new Exception("Runtime gameplay phase " + phase + " timed out.");
                 if (phase == 0)
                 {
+                    PerformanceChecks.RunRuntime();
                     grid = GameObject.Find("Enemy Grid").GetComponent<EnemyGrid>();
                     // Keep the baseline mechanics fixture independent of edited level assets.
                     // Separate live level checks exercise configured palettes and bar transitions.

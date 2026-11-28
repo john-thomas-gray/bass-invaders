@@ -19,6 +19,15 @@ namespace CandyCruisers
             { Id = id; Color = color; Column = column; Row = row; }
         }
 
+        // Every topology, identity or attachment mutation invalidates derived connectivity.
+        public long Revision { get; private set; }
+        private void Changed() => Revision++;
+        private long hostConnectionRevision = -1;
+        private readonly Dictionary<int, bool> hostConnections = new Dictionary<int, bool>();
+        private readonly bool[] connectionSeen = new bool[Columns * Rows];
+        private readonly Occupant[] connectionQueue = new Occupant[Columns * Rows];
+        public int HostConnectivityBuildCount { get; private set; }
+
         private readonly Occupant[,] cells = new Occupant[Columns, Rows];
         private readonly Dictionary<int, Occupant> enemies = new Dictionary<int, Occupant>();
         private readonly Dictionary<int, int> imitationLinks = new Dictionary<int, int>();
@@ -49,6 +58,7 @@ namespace CandyCruisers
 
         public bool TryShiftColumns(int offset)
         {
+            if (offset == 0 || enemies.Count == 0) return true;
             foreach (var enemy in enemies.Values)
                 if (!InBounds(enemy.Column + offset, enemy.Row)) return false;
             Array.Clear(cells, 0, cells.Length);
@@ -57,6 +67,7 @@ namespace CandyCruisers
                 enemy.Column += offset;
                 cells[enemy.Column, enemy.Row] = enemy;
             }
+            Changed();
             return true;
         }
 
@@ -67,6 +78,7 @@ namespace CandyCruisers
             var enemy = new Occupant(id, color, column, row);
             enemies.Add(id, enemy);
             cells[column, row] = enemy;
+            Changed();
             Fleet.Observe(color);
             return true;
         }
@@ -81,6 +93,7 @@ namespace CandyCruisers
             cells[column, row] = enemy;
             enemy.Column = column;
             enemy.Row = row;
+            Changed();
             return true;
         }
 
@@ -89,7 +102,9 @@ namespace CandyCruisers
             if (!enemies.TryGetValue(id, out var enemy)) return false;
             RemoveImitationLinks(id);
             cells[enemy.Column, enemy.Row] = null;
-            return enemies.Remove(id);
+            enemies.Remove(id);
+            Changed();
+            return true;
         }
 
         public bool HasOrangeNeighbor(int column, int row, int ignoredId = 0)
@@ -127,6 +142,7 @@ namespace CandyCruisers
             cells[target.Column, target.Row] = orange;
             orange.Column = target.Column; orange.Row = target.Row;
             target.Column = column; target.Row = row;
+            Changed();
             return true;
         }
 
@@ -152,26 +168,52 @@ namespace CandyCruisers
             imitationLinks.Add(id, hostId);
             copiedColors.Add(id, color);
             if (special) { specialImitations.Add(id); completedImitations.Add(id); }
+            Changed();
             return true;
         }
 
         public bool HasHostConnection(int id)
         {
-            if (!IsAttached(id) || !TryGetImitationTarget(id, out var host) || !copiedColors.TryGetValue(id, out var color) || host.Color != color) return false;
-            var seen = new HashSet<int> { id };
-            var pending = new Queue<Occupant>();
-            pending.Enqueue(Find(id));
-            while (pending.Count > 0)
+            if (hostConnectionRevision != Revision)
             {
-                var current = pending.Dequeue();
-                foreach (var neighbor in Neighbors(current.Column, current.Row))
+                hostConnections.Clear();
+                hostConnectionRevision = Revision;
+            }
+            if (hostConnections.TryGetValue(id, out bool connected)) return connected;
+            if (!IsAttached(id) || !TryGetImitationTarget(id, out var host) ||
+                !copiedColors.TryGetValue(id, out var color) || host.Color != color) return false;
+            HostConnectivityBuildCount++;
+            Array.Clear(connectionSeen, 0, connectionSeen.Length);
+            int head = 0, tail = 1;
+            var first = Find(id);
+            connectionQueue[0] = first;
+            connectionSeen[first.Row * Columns + first.Column] = true;
+            while (head < tail)
+            {
+                var current = connectionQueue[head++];
+                for (int direction = 0; direction < 4; direction++)
                 {
-                    if (neighbor.Id == host.Id) return true;
-                    if (neighbor.Color != color && (!IsAttached(neighbor.Id) || copiedColors[neighbor.Id] != color)) continue;
-                    if (seen.Add(neighbor.Id)) pending.Enqueue(neighbor);
+                    var neighbor = At(current.Column + (direction == 0 ? -1 : direction == 1 ? 1 : 0),
+                        current.Row + (direction == 2 ? -1 : direction == 3 ? 1 : 0));
+                    if (neighbor == null) continue;
+                    int cell = neighbor.Row * Columns + neighbor.Column;
+                    if (connectionSeen[cell] || neighbor.Color != color &&
+                        (!IsAttached(neighbor.Id) || copiedColors[neighbor.Id] != color)) continue;
+                    connectionSeen[cell] = true;
+                    connectionQueue[tail++] = neighbor;
                 }
             }
-            return false;
+            // One traversal answers every mimic in this copied-color component, including
+            // disconnected mimics whose particular host lies outside the component.
+            for (int i = 0; i < tail; i++)
+            {
+                int member = connectionQueue[i].Id;
+                if (!IsAttached(member) || copiedColors[member] != color) continue;
+                bool valid = TryGetImitationTarget(member, out var target) && target.Color == color &&
+                    connectionSeen[target.Row * Columns + target.Column];
+                hostConnections[member] = valid;
+            }
+            return hostConnections[id];
         }
 
         // Left, right, up, down. Coverage is a union of half-sprites, not a blended tint.
@@ -197,6 +239,7 @@ namespace CandyCruisers
             EnemyColor color = copiedColors[id];
             CancelImitation(id);
             enemy.Color = color;
+            Changed();
             Fleet.Observe(color);
             return true;
         }
@@ -209,24 +252,26 @@ namespace CandyCruisers
 
         public void CancelImitation(int id)
         {
-            imitationLinks.Remove(id);
-            copiedColors.Remove(id);
-            specialImitations.Remove(id);
-            completedImitations.Remove(id);
+            bool changed = imitationLinks.Remove(id);
+            changed |= copiedColors.Remove(id);
+            changed |= specialImitations.Remove(id);
+            changed |= completedImitations.Remove(id);
+            if (changed) Changed();
         }
 
         public bool PromoteImitation(int id)
         {
             if (!imitationLinks.ContainsKey(id)) return false;
-            specialImitations.Add(id);
-            completedImitations.Add(id);
+            bool changed = specialImitations.Add(id);
+            changed |= completedImitations.Add(id);
+            if (changed) Changed();
             return true;
         }
 
         public bool CompleteImitation(int id)
         {
             if (!TryGetImitationTarget(id, out var host)) return false;
-            completedImitations.Add(id);
+            if (completedImitations.Add(id)) Changed();
             return true;
         }
 
@@ -280,6 +325,7 @@ namespace CandyCruisers
                 enemy.Row = row - 1;
                 moved.Add(enemy);
             }
+            if (moved.Count > 0) Changed();
             return moved;
         }
 
@@ -294,6 +340,7 @@ namespace CandyCruisers
                 cells[column, row] = null;
                 if (enemy != null) enemy.Row = row + 1;
             }
+            if (enemies.Count > 0) Changed();
             return true;
         }
 
@@ -444,8 +491,12 @@ namespace CandyCruisers
         {
             if (!enemies.TryGetValue(id, out var enemy) || !Enum.IsDefined(typeof(EnemyColor), color)) return false;
             if (color == EnemyColor.Orange && HasOrangeNeighbor(enemy.Column, enemy.Row, id)) return false;
-            if (enemy.Color != color) RemoveImitationLinks(id);
-            enemy.Color = color;
+            if (enemy.Color != color)
+            {
+                RemoveImitationLinks(id);
+                enemy.Color = color;
+                Changed();
+            }
             Fleet.Observe(color);
             return true;
         }

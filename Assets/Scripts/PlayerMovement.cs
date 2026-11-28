@@ -483,7 +483,8 @@ namespace CandyCruisers
         private EnemyColor? SelectColor(EnemyColor? current, bool reroll)
         {
             if (grid == null) return current;
-            var weights = grid.PlayerColorWeights(ShootableColumns());
+            RefreshColorChoices();
+            var weights = cachedColorWeights;
             if (nextWaveColor.HasValue)
             {
                 var chosen = nextWaveColor;
@@ -498,53 +499,117 @@ namespace CandyCruisers
             }
             if (grid.Fleet.Count == 0) return current;
             // Copying keeps a held Yellow only while Yellow still has an exposed target.
-            if (!reroll && current == EnemyColor.Yellow && grid.PlayerColorWeights().ContainsKey(EnemyColor.Yellow)) return current;
+            if (!reroll && current == EnemyColor.Yellow && HeldYellowEligible()) return current;
             if (weights.Count == 0) return null;
             // Reserve the preview using the same reachable colors as the next shot.
             return reroll || !current.HasValue || !weights.ContainsKey(current.Value) ? ChooseColor(weights) : current;
         }
 
-        private bool[] ShootableColumns()
+        private EnemyGrid colorCacheGrid;
+        private long colorCacheRevision = -1;
+        private Bounds colorCachePlayerBounds;
+        private Vector3 colorCachePlayerPosition;
+        private readonly Bounds[] colorCacheEnemyBounds = new Bounds[GridModel.Columns * GridModel.Rows];
+        private readonly bool[] colorCacheEnemyActive = new bool[GridModel.Columns * GridModel.Rows];
+        private readonly bool[] colorCacheSpecialShields = new bool[GridModel.Columns * GridModel.Rows];
+        private readonly bool[] cachedAllowedColumns = new bool[GridModel.Columns];
+        private readonly List<Vector2> shotIntervals = new List<Vector2>(GridModel.Columns * GridModel.Rows + 1);
+        private readonly List<Vector2> cachedReachableOrigins = new List<Vector2>(2);
+        private Dictionary<EnemyColor, int> cachedColorWeights;
+        private bool cachedYellowEligible;
+        private bool yellowEligibilityDirty = true;
+        private int cachedAllowedMask;
+        public int ColorReachabilityBuildCount { get; private set; }
+        public int ColorWeightBuildCount { get; private set; }
+
+        private void RefreshColorChoices()
         {
-            var allowed = new bool[GridModel.Columns];
-            if (grid == null) return allowed;
-            var reachableOrigins = ReachableShotOrigins();
-            if (reachableOrigins.Count == 0) return allowed;
+            var playerBounds = HitBounds;
+            var position = transform.position;
+            bool modelChanged = colorCacheGrid != grid || colorCacheRevision != grid.Model.Revision;
+            bool geometryChanged = modelChanged || !colorCachePlayerBounds.Equals(playerBounds) ||
+                !colorCachePlayerPosition.Equals(position);
+            bool shieldsChanged = false;
+            // Exact world-space collision bounds also catch direct transform/scale changes
+            // made by tests, previews or platform tuning, without relying on frame numbers.
             for (int column = 0; column < GridModel.Columns; column++)
             for (int row = 0; row < GridModel.Rows; row++)
             {
+                int index = row * GridModel.Columns + column;
                 var cell = grid.Model.At(column, row);
-                if (cell == null) continue;
-                var enemy = grid.View(cell.Id);
-                if (enemy == null || !enemy.isActiveAndEnabled) continue;
-                var bounds = enemy.HitBounds;
-                if (!IntersectsAny(reachableOrigins, bounds.min.x - TongueShot.NormalHitRadius,
-                    bounds.max.x + TongueShot.NormalHitRadius)) continue;
-                allowed[column] = true;
-                break;
+                var enemy = cell != null ? grid.View(cell.Id) : null;
+                bool active = enemy != null && enemy.isActiveAndEnabled;
+                var bounds = active ? enemy.HitBounds : default;
+                bool specialShield = grid.HasSpecialShield(cell);
+                geometryChanged |= colorCacheEnemyActive[index] != active || !colorCacheEnemyBounds[index].Equals(bounds);
+                shieldsChanged |= colorCacheSpecialShields[index] != specialShield;
+                colorCacheEnemyActive[index] = active;
+                colorCacheEnemyBounds[index] = bounds;
+                colorCacheSpecialShields[index] = specialShield;
             }
-            return allowed;
+            if (!geometryChanged && !shieldsChanged) return;
+            int allowedMask = cachedAllowedMask;
+            if (geometryChanged)
+            {
+                ColorReachabilityBuildCount++;
+                shotIntervals.Clear();
+                shotIntervals.Add(new Vector2(-HalfWidth, HalfWidth));
+                float leftOffset = playerBounds.min.x - position.x;
+                float rightOffset = playerBounds.max.x - position.x;
+                for (int i = 0; i < colorCacheEnemyBounds.Length; i++)
+                {
+                    if (!colorCacheEnemyActive[i]) continue;
+                    var bounds = colorCacheEnemyBounds[i];
+                    if (bounds.max.y < playerBounds.min.y || bounds.min.y > playerBounds.max.y) continue;
+                    SubtractInterval(shotIntervals, bounds.min.x - rightOffset - .001f,
+                        bounds.max.x - leftOffset + .001f);
+                }
+                ReachableComponent(shotIntervals, Wrap(position.x), cachedReachableOrigins);
+                System.Array.Clear(cachedAllowedColumns, 0, cachedAllowedColumns.Length);
+                allowedMask = 0;
+                for (int column = 0; column < GridModel.Columns; column++)
+                for (int row = 0; row < GridModel.Rows; row++)
+                {
+                    int index = row * GridModel.Columns + column;
+                    if (!colorCacheEnemyActive[index]) continue;
+                    var bounds = colorCacheEnemyBounds[index];
+                    if (!IntersectsAny(cachedReachableOrigins, bounds.min.x - TongueShot.NormalHitRadius,
+                        bounds.max.x + TongueShot.NormalHitRadius)) continue;
+                    cachedAllowedColumns[column] = true;
+                    allowedMask |= 1 << column;
+                    break;
+                }
+            }
+            if (modelChanged || shieldsChanged || allowedMask != cachedAllowedMask)
+            {
+                cachedColorWeights = grid.PlayerColorWeights(cachedAllowedColumns);
+                ColorWeightBuildCount++;
+            }
+            if (modelChanged || shieldsChanged) yellowEligibilityDirty = true;
+            cachedAllowedMask = allowedMask;
+            colorCacheGrid = grid;
+            colorCacheRevision = grid.Model.Revision;
+            colorCachePlayerBounds = playerBounds;
+            colorCachePlayerPosition = position;
+        }
+
+        private bool HeldYellowEligible()
+        {
+            if (yellowEligibilityDirty)
+            {
+                cachedYellowEligible = cachedColorWeights.ContainsKey(EnemyColor.Yellow) ||
+                    grid.Model.ColorCount(EnemyColor.Yellow) > 0 && grid.PlayerColorWeights().ContainsKey(EnemyColor.Yellow);
+                yellowEligibilityDirty = false;
+            }
+            return cachedYellowEligible;
         }
 
         public List<Vector2> ReachableShotOrigins()
         {
-            var intervals = new List<Vector2> { new Vector2(-HalfWidth, HalfWidth) };
-            if (grid == null) return intervals;
-            var playerBounds = HitBounds;
-            float leftOffset = playerBounds.min.x - transform.position.x;
-            float rightOffset = playerBounds.max.x - transform.position.x;
-            for (int column = 0; column < GridModel.Columns; column++)
-            for (int row = 0; row < GridModel.Rows; row++)
-            {
-                var cell = grid.Model.At(column, row);
-                if (cell == null) continue;
-                var enemy = grid.View(cell.Id);
-                if (enemy == null || !enemy.isActiveAndEnabled) continue;
-                var bounds = enemy.HitBounds;
-                if (bounds.max.y < playerBounds.min.y || bounds.min.y > playerBounds.max.y) continue;
-                SubtractInterval(intervals, bounds.min.x - rightOffset - .001f, bounds.max.x - leftOffset + .001f);
-            }
-            return ReachableComponent(intervals, Wrap(transform.position.x));
+            if (grid == null) return new List<Vector2> { new Vector2(-HalfWidth, HalfWidth) };
+            RefreshColorChoices();
+            // Public callers retain their own mutable result; the gameplay path uses the buffers.
+            return new List<Vector2>(cachedReachableOrigins);
         }
 
         private static void SubtractInterval(List<Vector2> intervals, float left, float right)
@@ -560,19 +625,18 @@ namespace CandyCruisers
                 if (left > interval.x) intervals.Add(new Vector2(interval.x, left));
                 if (right < interval.y) intervals.Add(new Vector2(right, interval.y));
             }
-            intervals.Sort((a, b) => a.x.CompareTo(b.x));
         }
 
-        private static List<Vector2> ReachableComponent(List<Vector2> intervals, float origin)
+        private static void ReachableComponent(List<Vector2> intervals, float origin, List<Vector2> result)
         {
-            var result = new List<Vector2>();
-            if (intervals.Count == 0) return result;
+            result.Clear();
+            if (intervals.Count == 0) return;
             intervals.Sort((a, b) => a.x.CompareTo(b.x));
             int current = -1;
             for (int i = 0; i < intervals.Count; i++)
                 if (origin >= intervals[i].x && origin <= intervals[i].y)
                 { current = i; break; }
-            if (current < 0) return result;
+            if (current < 0) return;
             var first = intervals[0];
             var last = intervals[intervals.Count - 1];
             bool wraps = first.x <= -HalfWidth + .0001f && last.y >= HalfWidth - .0001f;
@@ -582,7 +646,6 @@ namespace CandyCruisers
                 if (intervals.Count > 1) result.Add(last);
             }
             else result.Add(intervals[current]);
-            return result;
         }
 
         private static bool IntersectsAny(List<Vector2> intervals, float left, float right)

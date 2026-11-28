@@ -158,7 +158,8 @@ namespace CandyCruisers
         {
             if (Suspended || enemy == null || !isActiveAndEnabled) return;
             AdvanceBeatClock(seconds);
-            if (grid.Model.IsAttached(enemy.Id) && !grid.Model.IsSpecialImitation(enemy.Id)) grid.RefreshMimicCoverage();
+            // The grid resolves each model revision once, before any ability reads its identity.
+            grid.RefreshMimicCoverage();
             if (currentColor != AbilityColor)
             {
                 ResetAbility();

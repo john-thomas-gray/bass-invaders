@@ -54,8 +54,8 @@ namespace CandyCruisers
                 }
                 else if (kind == Kind.Defeat)
                 {
-                    cue.burst = EnemyDeathBurst.Create(source, color, depth, cue.Multiplier, colorClear);
-                    cue.burst.transform.SetParent(cue.transform, true);
+                    cue.burst = EnemyDeathBurst.Create(source, color, depth, cue.Multiplier, colorClear, true);
+                    if (!cue.burst.IsPooled) cue.burst.transform.SetParent(cue.transform, true);
                     cue.duration = cue.burst.Duration;
                 }
                 else
@@ -106,12 +106,16 @@ namespace CandyCruisers
             if (ColorClear && burst != null && !burst.Finished) return;
             if (age >= delay + duration) Finish();
         }
+        private void OnDestroy() => burst?.Release();
+
         // Safe for an Animation Event. The duration is a fallback for missing events.
         public void Finish()
         {
             if (Finished || age < delay) return;
             Finished = true;
             Completed.Invoke();
+            burst?.Release();
+            burst = null;
             gameObject.SetActive(false);
             if (Application.isPlaying) Destroy(gameObject);
         }

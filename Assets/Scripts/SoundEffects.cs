@@ -32,6 +32,33 @@ namespace CandyCruisers
         };
         private readonly List<Voice> voices = new List<Voice>();
         private readonly Dictionary<(SoundEffect, int, int), AudioClip> generatedClips = new Dictionary<(SoundEffect, int, int), AudioClip>();
+        private readonly List<AudioClip> ownedClips = new List<AudioClip>();
+        private static readonly Dictionary<(SoundEffect, int, int), AudioClip> preparedClips = new Dictionary<(SoundEffect, int, int), AudioClip>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetPreparedClips()
+        {
+            ReleasePreparedClips();
+            Application.quitting -= ReleasePreparedClips;
+            Application.quitting += ReleasePreparedClips;
+        }
+
+        private static void ReleasePreparedClips()
+        {
+            foreach (var clip in preparedClips.Values) if (clip != null) Dispose(clip);
+            preparedClips.Clear();
+        }
+        public int GeneratedClipCount => generatedClips.Count;
+        public long GeneratedSampleBytes
+        {
+            get
+            {
+                long bytes = 0;
+                foreach (var clip in generatedClips.Values) bytes += (long)clip.samples * clip.channels * sizeof(float);
+                return bytes;
+            }
+        }
+        private bool gameplayPrepared;
         public int CurrentTonic => GetComponent<GameplayMusicPlayer>()?.CurrentRelativeMajorTonic ?? 0;
         private readonly List<AudioSource> oneShots = new List<AudioSource>();
         private int nextVoice;
@@ -121,13 +148,53 @@ namespace CandyCruisers
             if (cue != null && cue.clip != null) return cue.clip;
             bool tonal = effect != SoundEffect.TongueWhistle && effect != SoundEffect.PlayerShatter;
             int shift = tonal ? Mathf.RoundToInt(12 * Mathf.Log(Mathf.Clamp(pitch, .5f, 3), 2)) : 0;
-            var key = (effect, tonal ? CurrentTonic : 0, shift);
+            return GetGeneratedClip(effect, tonal ? CurrentTonic : 0, shift);
+        }
+
+        private AudioClip GetGeneratedClip(SoundEffect effect, int tonic, int shift, bool prepare = false)
+        {
+            var key = (effect, tonic, shift);
             if (!generatedClips.TryGetValue(key, out var clip))
             {
-                clip = ArcadeSoundClips.Create(effect, key.Item2, shift);
+                bool shared = prepare && Application.isPlaying;
+                if (!shared || !preparedClips.TryGetValue(key, out clip) || clip == null)
+                {
+                    clip = ArcadeSoundClips.Create(effect, key.Item2, shift);
+                    if (clip != null)
+                    {
+                        if (shared) preparedClips[key] = clip;
+                        else ownedClips.Add(clip);
+                    }
+                }
                 if (clip != null) generatedClips.Add(key, clip);
             }
             return clip;
+        }
+
+        // Prepare the finite set used by built-in gameplay before the first interactive
+        // frame, including future song keys. Arbitrary custom pitches retain lazy fallback.
+        public void PrepareGameplay()
+        {
+            if (gameplayPrepared) return;
+            gameplayPrepared = true;
+            foreach (SoundEffect effect in Enum.GetValues(typeof(SoundEffect)))
+            {
+                if (!IsPlayableEffect(effect) || FindCue(effect)?.clip != null) continue;
+                bool tonal = effect != SoundEffect.TongueWhistle && effect != SoundEffect.PlayerShatter;
+                for (int tonic = 0; tonic < (tonal ? 12 : 1); tonic++)
+                {
+                    GetGeneratedClip(effect, tonic, 0, true);
+                    if (effect == SoundEffect.EnemyDefeat)
+                        foreach (int shift in MajorArpeggio) GetGeneratedClip(effect, tonic, shift, true);
+                    if (effect == SoundEffect.ColorClear || effect == SoundEffect.BarPowerUp)
+                        for (int bar = 1; bar <= 6; bar++)
+                        {
+                            int shift = Mathf.RoundToInt(12 * Mathf.Log(ColorClearBarAnimation.TonePitch(bar), 2));
+                            GetGeneratedClip(effect, tonic, shift, true);
+                        }
+                }
+            }
+            while (oneShots.Count < 24) oneShots.Add(CreateVoice(transform));
         }
 
         public bool Play(SoundEffect effect, AudioSource source, float pitch = 1, bool loop = false)
@@ -212,7 +279,8 @@ namespace CandyCruisers
             foreach (var voice in voices)
                 if (voice.source != null) Dispose(voice.source.gameObject);
             voices.Clear();
-            foreach (var clip in generatedClips.Values) Dispose(clip);
+            foreach (var clip in ownedClips) Dispose(clip);
+            ownedClips.Clear();
             generatedClips.Clear();
         }
         private static void Dispose(UnityEngine.Object value)

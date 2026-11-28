@@ -23,13 +23,17 @@ namespace CandyCruisers.Editor
         private static bool observing;
         private static int magicShots, deflections, clears, returns;
         private static Color? returnTint;
-        private static bool sawGreenTempo, sawWaveGain, sawDisguiseHold;
+        private static bool sawGreenTempo, sawWaveGain, sawDisguiseHold, performanceCaptured;
         private static string fleetBefore;
         private static int introPreference;
         private static bool hadIntroPreference;
         private static readonly System.Collections.Generic.HashSet<MenuIntroAnimation.Entrance> menuEntrances = new();
-        private static readonly AnimationPreviewStage.Animation[] Animations =
+        private static readonly AnimationPreviewStage.Animation[] AllAnimations =
             (AnimationPreviewStage.Animation[])Enum.GetValues(typeof(AnimationPreviewStage.Animation));
+        private static readonly AnimationPreviewStage.Animation[] PerformanceAnimations = AllAnimations
+            .Where(AnimationPreviewStage.IsPerformanceAnimation).ToArray();
+        private static AnimationPreviewStage.Animation[] Animations => SessionState.GetBool(Pending + ".PerformanceOnly", false) ?
+            PerformanceAnimations : AllAnimations;
 
         static AnimationPreviewChecks()
         {
@@ -42,8 +46,14 @@ namespace CandyCruisers.Editor
         }
 
         [MenuItem("Candy Cruisers/Run Animation Preview Checks")]
-        public static void Run()
+        public static void Run() => Begin(false);
+
+        [MenuItem("Candy Cruisers/Run Performance Preview Checks")]
+        public static void RunPerformance() => Begin(true);
+
+        private static void Begin(bool performanceOnly)
         {
+            SessionState.SetBool(Pending + ".PerformanceOnly", performanceOnly);
             AnimationPreviewWindow.CreateScene();
             Check(!EditorBuildSettings.scenes.Any(scene => scene.path == AnimationPreviewStage.ScenePath),
                 "Preview scene stays out of player builds");
@@ -60,10 +70,16 @@ namespace CandyCruisers.Editor
                 Application.runInBackground = true;
                 if (runtimeError != null) throw new Exception(runtimeError);
                 if (started == 0) started = EditorApplication.timeSinceStartup;
-                if (EditorApplication.timeSinceStartup - started > 360) throw new Exception("Preview checks timed out");
+                if (EditorApplication.timeSinceStartup - started > 900) throw new Exception("Preview checks timed out");
                 var stage = AnimationPreviewStage.Instance;
                 if (stage == null || !stage.Ready) return;
-                if (index >= Animations.Length) { CheckTransport(stage); return; }
+                if (index >= Animations.Length)
+                {
+                    if (SessionState.GetBool(Pending + ".PerformanceOnly", false))
+                    { SessionState.SetBool(Pending, false); Debug.Log("All five performance previews and their combined sequence passed."); EditorApplication.Exit(0); }
+                    else CheckTransport(stage);
+                    return;
+                }
                 if (EditorApplication.isPaused) EditorApplication.isPaused = false;
                 if (!preparing)
                 {
@@ -74,7 +90,8 @@ namespace CandyCruisers.Editor
                         introPreference = PlayerPrefs.GetInt(GameSession.MenuIntroSeenKey, 0);
                     }
                     stage.Selected = Animations[index];
-                    stage.Level = 19;
+                    // Idle's progress assertion needs an authored level with multiple fleets.
+                    stage.Level = stage.Selected == AnimationPreviewStage.Animation.Idle ? 1 : 19;
                     stage.Speed = 2;
                     stage.Tempo = 120;
                     stage.CycleSeconds = 30;
@@ -90,7 +107,7 @@ namespace CandyCruisers.Editor
                 if (!observing)
                 {
                     observing = true; magicShots = deflections = clears = returns = 0; returnTint = null;
-                    sawGreenTempo = sawWaveGain = sawDisguiseHold = false;
+                    sawGreenTempo = sawWaveGain = sawDisguiseHold = performanceCaptured = false;
                     menuEntrances.Clear();
                     if (stage.Selected == AnimationPreviewStage.Animation.LifeGain)
                     {
@@ -131,6 +148,18 @@ namespace CandyCruisers.Editor
                         Check(stage.Session.State == GameSession.RunState.MainMenu &&
                             stage.Session.MenuTitleIntroElapsed >= GameSession.MenuWordIntroDuration,
                             "Start Game starts from the fully arrived idle menu");
+                }
+                if (stage.IsPerformancePreview && stage.Selected != AnimationPreviewStage.Animation.PerformanceSuite && !performanceCaptured)
+                {
+                    float captureAt = stage.Selected == AnimationPreviewStage.Animation.PerformanceDeathPool ? 9 :
+                        stage.Selected == AnimationPreviewStage.Animation.PerformanceMimicConnectivity ? 5 : 4;
+                    if (stage.Elapsed >= captureAt)
+                    {
+                        performanceCaptured = true;
+                        System.IO.Directory.CreateDirectory("TestResults/PerformancePreviews");
+                        GameplayChecks.Capture(1280, 720, "PerformancePreviews/" + stage.Selected + "-desktop");
+                        GameplayChecks.Capture(390, 844, "PerformancePreviews/" + stage.Selected + "-phone");
+                    }
                 }
                 if (stage.Elapsed < .8f) return;
                 if (stage.Selected == AnimationPreviewStage.Animation.MenuArrival &&
@@ -214,6 +243,7 @@ namespace CandyCruisers.Editor
                         "Wave reward travels to the tally as part of the actual clear sequence");
                     Check(sawWaveGain, "The life-gain preview includes the reward-bar wave");
                 }
+                if (stage.IsPerformancePreview) CheckPerformance(stage);
                 Debug.Log("Animation preview passed: " + stage.Selected);
                 index++; preparing = false;
                 if (index < Animations.Length) return;
@@ -227,6 +257,35 @@ namespace CandyCruisers.Editor
                 Debug.LogException(error);
                 EditorApplication.Exit(1);
             }
+        }
+
+        private static void CheckPerformance(AnimationPreviewStage stage)
+        {
+            int expected = stage.Selected == AnimationPreviewStage.Animation.PerformanceSuite ? 31 :
+                1 << ((int)stage.Selected - (int)AnimationPreviewStage.Animation.PerformanceShieldMesh);
+            Check(stage.PerformanceCompletedMask == expected && stage.PerformanceFrameCount > 0,
+                "Every scheduled performance phase finishes with live frame samples");
+            if ((expected & 1) != 0)
+                Check(stage.PerformanceShieldDeflections == 4 && stage.PerformanceShieldChanges >= 3,
+                    "Shield scenario performs four real deflections and three geometry changes");
+            if ((expected & 2) != 0)
+                Check(stage.PerformanceSoundCues >= 240 && stage.PerformanceClipGrowth == 0,
+                    "Sound scenario plays all keys and built-in note variants without generating clips");
+            if ((expected & 4) != 0)
+            {
+                var pool = stage.Grid.GetComponent<EnemyDeathBurstPool>();
+                Check(stage.PerformancePoolClears == 3 && stage.PerformanceBurstGrowth == 0 && pool.AvailableCount == pool.AllocationCount,
+                    "Death scenario returns ordinary and repeated large-clear bursts without pool growth");
+            }
+            if ((expected & 8) != 0)
+                Check(stage.PerformanceDetachedMimics == 15 && stage.PerformanceConvertedMimics == 10 && stage.ImitationsShown == 40,
+                    $"Mimic scenario copies, disconnects, reconnects and converts real actors: detached={stage.PerformanceDetachedMimics}, converted={stage.PerformanceConvertedMimics}, copies={stage.ImitationsShown}");
+            if ((expected & 16) != 0)
+                Check(stage.PerformanceReachabilityEvents == 6 && stage.Player.ReadyColor == EnemyColor.Red,
+                    "Reachability scenario moves actors, opens lanes, promotes shields and restores the exposed color");
+            foreach (AnimationPreviewStage.PerformanceIssue issue in Enum.GetValues(typeof(AnimationPreviewStage.PerformanceIssue)))
+                if (issue != AnimationPreviewStage.PerformanceIssue.None && (expected & 1 << ((int)issue - 1)) != 0)
+                    Check(stage.PerformancePeak(issue) > 0, "Each issue records real unscaled frame time");
         }
 
         private static void Check(bool condition, string message)

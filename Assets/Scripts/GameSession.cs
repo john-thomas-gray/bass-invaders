@@ -439,6 +439,14 @@ namespace CandyCruisers
         private void Start()
         {
             started = true;
+            // Keep synthesis and effect allocation out of combat frames on both targets.
+            if (Application.isPlaying)
+            {
+                soundEffects?.PrepareGameplay();
+                var pool = GetComponent<EnemyDeathBurstPool>();
+                if (pool == null) pool = gameObject.AddComponent<EnemyDeathBurstPool>();
+                pool.Prepare(GridModel.Columns * GridModel.Rows);
+            }
             if (Camera.main != null)
             {
                 var magic = Camera.main.GetComponent<MagicPowerPresentation>();

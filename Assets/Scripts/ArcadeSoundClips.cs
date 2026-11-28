@@ -122,6 +122,9 @@ namespace CandyCruisers
             const float duration = 1.5f;
             int[] notes = { 7, 3, 0, -12 };
             var samples = new float[(int)(duration * SampleRate)];
+            var frequencies = new double[notes.Length];
+            for (int i = 0; i < notes.Length; i++)
+                frequencies[i] = KeyFrequency(523.2511f * Mathf.Pow(2, notes[i] / 12f), tonic, noteShift);
             double phase = 0;
             for (int i = 0; i < samples.Length; i++)
             {
@@ -129,7 +132,7 @@ namespace CandyCruisers
                 int note = Mathf.Min(3, (int)(time / .22f));
                 float age = time - note * .22f;
                 float length = note == 3 ? duration - .66f : .22f;
-                double frequency = KeyFrequency(523.2511f * Mathf.Pow(2, notes[note] / 12f), tonic, noteShift);
+                double frequency = frequencies[note];
                 phase += frequency * 2 * Math.PI / SampleRate;
                 double tone = Math.Sin(phase) + .22 * Math.Sin(phase * 3) + .08 * Math.Sin(phase * 5);
                 float envelope = Mathf.Min(1, age / .008f) * Mathf.Pow(Mathf.Max(0, 1 - age / length), 1.6f);
@@ -214,6 +217,7 @@ namespace CandyCruisers
                 case SoundEffect.BarPowerUp: duration = .28f; start = 261.63f; end = 523.25f; break;
             }
             var samples = new float[Mathf.CeilToInt(duration * SampleRate)];
+            float constantFrequency = start == end ? KeyFrequency(start, tonic, noteShift) : 0;
             double phase = 0;
             for (int i = 0; i < samples.Length; i++)
             {
@@ -224,7 +228,7 @@ namespace CandyCruisers
                     int note = Mathf.Min(3, (int)(t * 4));
                     frequency = start * ChimeNotes[note];
                 }
-                frequency = KeyFrequency(frequency, tonic, noteShift);
+                frequency = start == end ? constantFrequency : KeyFrequency(frequency, tonic, noteShift);
                 phase += 2 * Math.PI * frequency / SampleRate;
                 double wave = Math.Sin(phase) + .2 * Math.Sin(phase * 2);
                 if (effect == SoundEffect.GreenStep || effect == SoundEffect.GreenDash || effect == SoundEffect.PurpleWarp)

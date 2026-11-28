@@ -84,8 +84,10 @@ namespace CandyCruisers
             return choices;
         }
 
+        public int PlayerWeightCalculationCount { get; private set; }
         public Dictionary<EnemyColor, int> PlayerColorWeights(bool[] allowedColumns = null)
         {
+            PlayerWeightCalculationCount++;
             var weights = new Dictionary<EnemyColor, int>();
             var eligible = new HashSet<EnemyColor>();
             var occupiedRows = new HashSet<int>();
@@ -155,7 +157,7 @@ namespace CandyCruisers
             }
             return barrier;
         }
-        private bool HasSpecialShield(GridModel.Occupant enemy)
+        internal bool HasSpecialShield(GridModel.Occupant enemy)
         {
             var view = enemy == null ? null : View(enemy.Id);
             return view != null && view.IsSpecial && (enemy.Color == EnemyColor.Blue ||
@@ -451,14 +453,35 @@ namespace CandyCruisers
             return true;
         }
 
+        private long mimicCoverageRevision = -1;
+        private bool refreshingMimics;
+        private readonly List<GridEnemy> mimicViews = new List<GridEnemy>(GridModel.Columns * GridModel.Rows);
+        public int MimicCoverageBuildCount { get; private set; }
+
         public void RefreshMimicCoverage()
         {
+            if (refreshingMimics || mimicCoverageRevision == Model.Revision) return;
+            refreshingMimics = true;
+            try
+            {
+                RefreshMimicCoverageCore();
+                // Conversions and detachments may have advanced the revision while resolving.
+                mimicCoverageRevision = Model.Revision;
+                MimicCoverageBuildCount++;
+            }
+            finally { refreshingMimics = false; }
+        }
+
+        private void RefreshMimicCoverageCore()
+        {
+            mimicViews.Clear();
+            mimicViews.AddRange(views.Values);
             // Detach unsupported chains to a fixed point before counting any promotion support.
             bool detached;
             do
             {
                 detached = false;
-                foreach (var view in new List<GridEnemy>(views.Values))
+                foreach (var view in mimicViews)
                 {
                     if (!Model.IsAttached(view.Id) || Model.HasHostConnection(view.Id)) continue;
                     if (!Model.TryGetImitationTarget(view.Id, out var host)) continue;
@@ -468,7 +491,7 @@ namespace CandyCruisers
                     detached = true;
                 }
             } while (detached);
-            foreach (var view in new List<GridEnemy>(views.Values))
+            foreach (var view in mimicViews)
             {
                 if (!Model.IsAttached(view.Id)) continue;
                 if (Model.IsSpecialImitation(view.Id)) continue;

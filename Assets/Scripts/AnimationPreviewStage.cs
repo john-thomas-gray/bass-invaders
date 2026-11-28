@@ -11,7 +11,7 @@ using UnityEngine.SceneManagement;
 namespace CandyCruisers
 {
     [DefaultExecutionOrder(-10000)]
-    public sealed class AnimationPreviewStage : MonoBehaviour
+    public sealed partial class AnimationPreviewStage : MonoBehaviour
     {
         public const string ScenePath = "Assets/Scenes/AnimationPreview.unity";
         public const string GameplayPath = "Assets/Scenes/Gameplay.unity";
@@ -21,7 +21,9 @@ namespace CandyCruisers
             Idle, MenuArrival, Tongue, MagicTongue, ShieldDeflection, EnemySpawn,
             EnemyDeath, ColorClear, WaveTransition, LifeLoss, LifeGain, ComboBreak,
             GameOver, RedShot, GreenTempo, PurpleSummon, YellowImitation, OrangeBurst, MissileGaze,
-            StartGame, LevelTransitions
+            StartGame, LevelTransitions,
+            PerformanceSuite, PerformanceShieldMesh, PerformancePreparedSounds,
+            PerformanceDeathPool, PerformanceMimicConnectivity, PerformancePlayerReachability
         }
 
         public static AnimationPreviewStage Instance { get; private set; }
@@ -104,12 +106,14 @@ namespace CandyCruisers
 
         private IEnumerator Rebuild()
         {
+            double loadStarted = Time.realtimeSinceStartupAsDouble;
             Loading = true;
             Failure = null;
             AudioListener.pause = true;
             Time.timeScale = Mathf.Clamp(Speed, .1f, 2);
             Session = null; Player = null; Grid = null; music = null; gazeMissile = null;
             cues.Clear(); nextCue = 0; Elapsed = 0; ScenarioSeconds = 3;
+            ResetPerformancePreview();
             ShotsFired = SummonsShown = ImitationsShown = MissileHits = 0;
             shotMotion = false; motionStart = -100; activeGreen = null;
             SceneManager.SetActiveScene(gameObject.scene);
@@ -120,6 +124,7 @@ namespace CandyCruisers
             yield return null;
             try { Prepare(); cues.Sort((a, b) => a.time.CompareTo(b.time)); }
             catch (Exception error) { Failure = error.Message; Debug.LogException(error); }
+            PerformanceWorldLoadMilliseconds = (float)((Time.realtimeSinceStartupAsDouble - loadStarted) * 1000);
             Loading = false;
             AudioListener.pause = !Sound;
         }
@@ -149,6 +154,7 @@ namespace CandyCruisers
         private void Update()
         {
             if (!Ready) return;
+            if (IsPerformancePreview) RecordPerformanceFrame();
             Time.timeScale = Mathf.Clamp(Speed, .1f, 2);
             AudioListener.pause = !Sound;
             float seconds = Time.deltaTime;
@@ -164,6 +170,7 @@ namespace CandyCruisers
             {
                 cues[nextCue++].action();
             }
+            if (IsPerformancePreview) TickPerformanceScenario();
             if (shotMotion) TickMotion(seconds);
             if (Session.State != GameSession.RunState.MainMenu)
             {
@@ -215,6 +222,11 @@ namespace CandyCruisers
             Grid.enabled = false;
             foreach (var frame in FindObjectsByType<PlayfieldFrame>(FindObjectsSortMode.None)) frame.Tick(10);
             Camera.main.GetComponent<GameplayFraming>().TickBackground(10);
+            if (IsPerformancePreview)
+            {
+                PreparePerformanceScenarios();
+                return;
+            }
             if (Selected != Animation.LevelTransitions) Add(Color, 2, 1);
             Player.RefreshColor();
             Grid.GetComponent<EnemyGridMovement>().enabled = false;
@@ -300,7 +312,7 @@ namespace CandyCruisers
                     for (int row = 1; row <= 4; row++)
                         for (int i = 1; i <= 4; i++) Add(EnemyColor.Green, i, row);
                     Grid.RefreshSpecials();
-                    activeGreen = Grid.View(Grid.Model.At(3, 4).Id);
+                    activeGreen = Grid.GetComponentsInChildren<GridEnemy>().First(enemy => enemy.IsSpecial);
                     spawner.enabled = false;
                     ScenarioSeconds = 12 * music.BeatDuration + 3;
                     break;
@@ -544,6 +556,7 @@ namespace CandyCruisers
         {
             if (!Ready) return;
             if (Session.State == GameSession.RunState.Dying || Session.State == GameSession.RunState.GameOver) return;
+            if (IsPerformancePreview) { PresentPerformanceAbilities(); return; }
             // Ability logic is dormant; its actual presentation still advances at preview speed.
             foreach (var enemy in Grid.GetComponentsInChildren<GridEnemy>())
             {

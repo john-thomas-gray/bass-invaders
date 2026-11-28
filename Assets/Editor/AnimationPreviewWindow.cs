@@ -16,6 +16,7 @@ namespace CandyCruisers.Editor
         private static readonly AnimationPreviewStage.Animation[] Choices = Enum.GetValues(typeof(AnimationPreviewStage.Animation))
             .Cast<AnimationPreviewStage.Animation>().OrderBy(choice => choice == AnimationPreviewStage.Animation.StartGame ? 1.5 : (int)choice).ToArray();
         private static string[] choiceNames;
+        private Vector2 scroll;
         private static readonly string[] EntranceNames = { "All Three", "Flip Right", "Skid Left", "Tractor Beam" };
         private static readonly MenuIntroAnimation.Entrance[] Entrances = { MenuIntroAnimation.Entrance.AllVariants,
             MenuIntroAnimation.Entrance.FlipRight, MenuIntroAnimation.Entrance.SkidLeft, MenuIntroAnimation.Entrance.TractorBeam };
@@ -56,13 +57,14 @@ namespace CandyCruisers.Editor
         {
             float width = EditorGUIUtility.labelWidth;
             EditorGUIUtility.labelWidth = 116;
+            scroll = EditorGUILayout.BeginScrollView(scroll);
             try { DrawPanel(); }
-            finally { EditorGUIUtility.labelWidth = width; }
+            finally { EditorGUILayout.EndScrollView(); EditorGUIUtility.labelWidth = width; }
         }
 
         private void DrawPanel()
         {
-            choiceNames ??= Choices.Select(choice => ObjectNames.NicifyVariableName(choice.ToString())).ToArray();
+            choiceNames ??= Choices.Select(ChoiceName).ToArray();
             var stage = AnimationPreviewStage.Instance;
             bool running = Application.isPlaying && stage != null;
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
@@ -112,20 +114,26 @@ namespace CandyCruisers.Editor
             if (entrance == MenuIntroAnimation.Entrance.Random) entrance = MenuIntroAnimation.Entrance.AllVariants;
             if (selected == AnimationPreviewStage.Animation.MenuArrival)
                 entrance = Entrances[EditorGUILayout.Popup("Character entrance", Mathf.Max(0, Array.IndexOf(Entrances, entrance)), EntranceNames)];
+            bool performance = AnimationPreviewStage.IsPerformanceAnimation(selected);
             int color = SessionState.GetInt(Key + "Color", 0);
-            using (new EditorGUILayout.HorizontalScope())
+            int level = SessionState.GetInt(Key + "Level", 19);
+            if (performance) EditorGUILayout.LabelField("Fixtures", "Fixed layouts, level 19");
+            else
             {
-                EditorGUILayout.PrefixLabel("Color");
-                foreach (EnemyColor choice in Enum.GetValues(typeof(EnemyColor)))
+                using (new EditorGUILayout.HorizontalScope())
                 {
-                    var previous = GUI.backgroundColor;
-                    GUI.backgroundColor = EnemyPalette.Get(choice);
-                    if (GUILayout.Toggle(color == (int)choice, new GUIContent("", choice.ToString()), "Button",
-                        GUILayout.Width(24), GUILayout.Height(22))) color = (int)choice;
-                    GUI.backgroundColor = previous;
+                    EditorGUILayout.PrefixLabel("Color");
+                    foreach (EnemyColor choice in Enum.GetValues(typeof(EnemyColor)))
+                    {
+                        var previous = GUI.backgroundColor;
+                        GUI.backgroundColor = EnemyPalette.Get(choice);
+                        if (GUILayout.Toggle(color == (int)choice, new GUIContent("", choice.ToString()), "Button",
+                            GUILayout.Width(24), GUILayout.Height(22))) color = (int)choice;
+                        GUI.backgroundColor = previous;
+                    }
                 }
+                level = EditorGUILayout.IntSlider("Level", level, 1, 99);
             }
-            int level = EditorGUILayout.IntSlider("Level", SessionState.GetInt(Key + "Level", 19), 1, 99);
             float tempo = EditorGUILayout.Slider("Beats per minute", SessionState.GetFloat(Key + "Tempo", 120), 40, 240);
             if (EditorGUI.EndChangeCheck())
             {
@@ -160,6 +168,59 @@ namespace CandyCruisers.Editor
                 EditorGUILayout.Space(8);
                 EditorGUILayout.LabelField("State", stage.Session.State.ToString());
                 EditorGUILayout.LabelField("Beat", (stage.Elapsed * stage.Tempo / 60).ToString("F2"));
+            }
+            if (performance)
+            {
+                EditorGUILayout.Space(8);
+                EditorGUILayout.HelpBox("Use 1x speed and Play to assess live frame pacing. World loading and fixture setup are reported separately; the first two setup frames are excluded from the live-play peak.", MessageType.Info);
+                if (selected == AnimationPreviewStage.Animation.PerformancePreparedSounds || selected == AnimationPreviewStage.Animation.PerformanceSuite)
+                    EditorGUILayout.LabelField("Enable Sound effects to hear the prepared cue sequence.", EditorStyles.wordWrappedMiniLabel);
+                if (running && stage.Ready) DrawPerformance(stage);
+            }
+        }
+
+        private static string ChoiceName(AnimationPreviewStage.Animation choice)
+        {
+            switch (choice)
+            {
+                case AnimationPreviewStage.Animation.PerformanceSuite: return "Performance / All fixed issues";
+                case AnimationPreviewStage.Animation.PerformanceShieldMesh: return "Performance / Shield mesh reuse";
+                case AnimationPreviewStage.Animation.PerformancePreparedSounds: return "Performance / Prepared sounds and key changes";
+                case AnimationPreviewStage.Animation.PerformanceDeathPool: return "Performance / Pooled death effects";
+                case AnimationPreviewStage.Animation.PerformanceMimicConnectivity: return "Performance / Mimic connectivity";
+                case AnimationPreviewStage.Animation.PerformancePlayerReachability: return "Performance / Player-color reachability";
+                default: return ObjectNames.NicifyVariableName(choice.ToString());
+            }
+        }
+
+        private static void DrawPerformance(AnimationPreviewStage stage)
+        {
+            EditorGUILayout.LabelField(ObjectNames.NicifyVariableName(stage.ActivePerformanceIssue.ToString()), EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(stage.PerformancePhase, EditorStyles.wordWrappedLabel);
+            EditorGUILayout.LabelField(stage.PerformanceCounters, EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField($"Frame: {stage.PerformanceLastFrameMilliseconds:F1} ms   Worst: {stage.PerformancePeak(stage.ActivePerformanceIssue):F1} ms");
+            EditorGUILayout.LabelField($"World load: {stage.PerformanceWorldLoadMilliseconds:F0} ms   Fixture setup: {stage.PerformanceSetupMilliseconds:F0} ms", EditorStyles.miniLabel);
+            var chart = GUILayoutUtility.GetRect(1, 64, GUILayout.ExpandWidth(true));
+            if (Event.current.type == EventType.Repaint)
+            {
+                EditorGUI.DrawRect(chart, new Color(.1f, .1f, .1f));
+                float range = Mathf.Clamp(stage.PerformancePeak(stage.ActivePerformanceIssue), 33.34f, 100);
+                float width = chart.width / 240;
+                for (int i = 0; i < stage.PerformanceFrameCount; i++)
+                {
+                    float frame = stage.PerformanceFrame(i);
+                    float height = chart.height * Mathf.Clamp01(frame / range);
+                    EditorGUI.DrawRect(new Rect(chart.x + i * width, chart.yMax - height, Mathf.Max(1, width), height),
+                        frame > 33.34f ? new Color(1, .3f, .3f) : frame > 16.67f ? new Color(1, .75f, .2f) : new Color(.3f, .8f, .5f));
+                }
+                float guide = chart.yMax - chart.height * 16.67f / range;
+                EditorGUI.DrawRect(new Rect(chart.x, guide, chart.width, 1), Color.gray);
+            }
+            EditorGUILayout.LabelField("Last 240 frames; gray line = 16.7 ms. Counts show reuse, not a frame-rate pass/fail result.", EditorStyles.wordWrappedMiniLabel);
+            foreach (AnimationPreviewStage.PerformanceIssue issue in Enum.GetValues(typeof(AnimationPreviewStage.PerformanceIssue)))
+            {
+                if (issue == AnimationPreviewStage.PerformanceIssue.None || (stage.PerformanceCompletedMask & 1 << ((int)issue - 1)) == 0) continue;
+                EditorGUILayout.LabelField(ObjectNames.NicifyVariableName(issue.ToString()), stage.PerformancePeak(issue).ToString("F1") + " ms worst");
             }
         }
     }

@@ -223,15 +223,16 @@ namespace CandyCruisers.Editor
                 var colors = new List<EnemyColor>();
                 grid.MatchColorScored += colors.Add;
                 while (session.Progress.Score == 0 && tongue.Active) tongue.Tick(.001f, grid);
-                int firstWeight = hitYellow ? 1 : 5;
-                int firstStreak = hitYellow ? 1 : 2;
+                int firstWeight = hitYellow ? 6 : 5;
+                int firstStreak = 2;
                 Check(session.Progress.Score == firstWeight * 100 && session.Progress.ComboStreak == firstStreak &&
                     session.Progress.ActiveComboMultiplier == firstStreak + 1 && tongue.Active,
-                    "Host hits score both Greens and their dependent Yellow with chain depths; Yellow hits score Yellow alone");
+                    "Both host and regular Yellow hits score the linked Green and Yellow group with contact-relative depths" +
+                    $" (magic={magic}, hitYellow={hitYellow}, score={session.Progress.Score}, streak={session.Progress.ComboStreak}, multiplier={session.Progress.ActiveComboMultiplier}, active={tongue.Active}, shotColor={tongue.ShotColor})");
                 Check(colors.Count == firstStreak && colors.Contains(EnemyColor.Yellow) &&
-                    (hitYellow || colors.Contains(EnemyColor.Green)), "Only destroyed colors advance the streak");
-                Check(grid.Model.ColorCount(EnemyColor.Yellow) == 0 && grid.Model.ColorCount(EnemyColor.Green) == (hitYellow ? 2 : 0),
-                    "Host destruction removes its dependent Yellow; a Yellow hit preserves the hosts");
+                    colors.Contains(EnemyColor.Green), "Only destroyed colors advance the streak");
+                Check(grid.Model.ColorCount(EnemyColor.Yellow) == 0 && grid.Model.ColorCount(EnemyColor.Green) == 0,
+                    "Regular Yellow and its host group die together from either contact");
                 tongue.Tick(2, grid);
                 Check(session.Progress.ComboStreak == firstStreak + (magic ? 1 : 0) &&
                     session.Progress.Score == firstWeight * 100 + (magic ? (firstStreak + 1) * 100 : 0),
