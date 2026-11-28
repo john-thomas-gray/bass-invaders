@@ -53,6 +53,38 @@ namespace CandyCruisers.Editor
                 }
                 finally { UnityEngine.Object.DestroyImmediate(root); }
             }
+            foreach (int frames in new[] { 1, 30, 60, 120 })
+            {
+                var root = new GameObject("Slower full-distance fixture", typeof(EnemyGrid), typeof(EnemyGridMovement));
+                try
+                {
+                    root.GetComponent<EnemyGrid>().Model.TryAdd(1, EnemyColor.Green, 0, 0);
+                    var movement = root.GetComponent<EnemyGridMovement>();
+                    int ticks = 0;
+                    movement.GreenPulsed += _ => ticks++;
+                    float beat = FullSetCelebration.StepDuration;
+                    movement.Tick(beat);
+                    Check(ticks == 1 && Mathf.Abs(root.transform.position.x - .03f * beat * .8f) < .0001f,
+                        "Original beat cadence moves only 80 percent of the previous distance");
+                    for (int frame = 0; frame < frames; frame++) movement.Tick(4.0 * beat / frames);
+                    Check(ticks == 5 && Mathf.Abs(root.transform.position.x - .03f * beat * 4) < .0001f,
+                        "Five beats now cover four original steps of distance, taking 25 percent longer");
+                    // Shorter steps must still reach the original occupied boundary exactly.
+                    movement.ResetSweep();
+                    root.GetComponent<EnemyGrid>().OccupiedHorizontalBounds(out _, out float right);
+                    float sweepDistance = PlayerMovement.HalfWidth - right;
+                    int contacts = 0;
+                    movement.SweepEnded += () => contacts++;
+                    double ticksToEdge = System.Math.Ceiling(sweepDistance / (movement.CurrentSpeed * beat));
+                    movement.Tick((ticksToEdge - 1) * beat);
+                    Check(contacts == 0 && movement.Direction == 1, "Slower steps defer the sweep boundary");
+                    movement.Tick(beat);
+                    Check(contacts == 1 && movement.Direction == -1 &&
+                        root.transform.position.x <= sweepDistance + .0001f,
+                        "Additional ticks reach the same full sweep distance and turn at the original boundary");
+                }
+                finally { UnityEngine.Object.DestroyImmediate(root); }
+            }
             var cadenceRoot = new GameObject("Every beat fixture", typeof(EnemyGrid), typeof(EnemyGridMovement));
             try
             {
@@ -65,7 +97,7 @@ namespace CandyCruisers.Editor
                 movement.Tick(beat * .01);
                 float onTwo = cadenceRoot.transform.position.x;
                 Check(Mathf.Abs(onTwo - movement.CurrentSpeed * beat) < .0001f,
-                    "Count two moves the fleet by the original single-beat distance");
+                    "Count two moves the fleet by 80 percent of the original single-beat distance");
                 movement.Tick(beat);
                 Check(Mathf.Abs(cadenceRoot.transform.position.x - 2 * onTwo) < .0001f, "Count three moves the fleet again");
                 movement.Tick(beat);
@@ -219,7 +251,7 @@ namespace CandyCruisers.Editor
                     "Clock changes cannot strand an arrow");
             });
             if (Application.isPlaying) CheckMixedFleetClockTransitions();
-            Debug.Log("Fleet tick checks passed: every-beat cadence, full-speed travel, Green rotation, removals, pause, directional rhythm arrows, reversals, fade, frame timing and edge framing.");
+            Debug.Log("Fleet tick checks passed: every-beat cadence, 80-percent speed and full sweep distance, Green rotation, removals, pause, directional rhythm arrows, reversals, fade, frame timing and edge framing.");
         }
         private static void CheckMixedFleetClockTransitions()
         {

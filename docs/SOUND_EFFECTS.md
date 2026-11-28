@@ -10,9 +10,9 @@ shots stop the tone.
 `ArcadeSoundClips` supplies one seamless oscillator cycle, not a recorded sweep.
 `TongueSoundEffects` starts it looping once and uses `TongueShot.MotionUpdated` to
 change pitch and gain. No timer controls the sound's duration or pitch trajectory.
-The requested starting frequency is 420 cycles per second, doubling per 5.5 world units of
+The requested starting frequency is 210 cycles per second, doubling per 5.5 world units of
 tongue length, then snapped to the song's scale. Its register shifts by octaves
-when necessary to stay inside playback limits without detuning. Gain fades near the mouth. Tune Base Frequency, Octave Length, and
+when necessary to stay inside playback limits without detuning. The whistle also follows the active music playback pitch when tempo boosts transpose the song. Gain is 75% of its previous level and fades near the mouth. Tune Base Frequency, Octave Length, and
 Fade Length on `TongueSoundEffects` to change this response.
 
 ## Playback and replacement

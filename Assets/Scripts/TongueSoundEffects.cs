@@ -5,7 +5,7 @@ namespace CandyCruisers
     [DisallowMultipleComponent]
     public sealed class TongueSoundEffects : MonoBehaviour
     {
-        [SerializeField, Min(1)] private float baseFrequency = 420;
+        [SerializeField, Min(1)] private float baseFrequency = 210;
         [SerializeField, Min(.1f)] private float octaveLength = 5.5f;
         [SerializeField, Min(.01f)] private float fadeLength = .7f;
         private TongueShot tongue;
@@ -54,13 +54,15 @@ namespace CandyCruisers
             if (sounds == null || voice == null || voice.clip == null || !tongue.Active || sounds.Paused) return;
             // Follow physical length through scale notes, including slow deflections and early returns.
             voice.pitch = MusicalPitch(tongue.Length);
-            sounds.SetGain(voice, Mathf.SmoothStep(0, 1, tongue.Length / fadeLength));
+            sounds.SetGain(voice, .75f * Mathf.SmoothStep(0, 1, tongue.Length / fadeLength));
         }
         private float MusicalPitch(float length)
         {
             float register = sounds.CurrentTonic > 6 ? 2 : 1;
             float frequency = ArcadeSoundClips.KeyFrequency(baseFrequency * register * Mathf.Pow(2, length / octaveLength), sounds.CurrentTonic);
-            float pitch = frequency / ArcadeSoundClips.TongueFrequency;
+            // Playback speed transposes the song as well as its tempo. Follow that tuning.
+            float songPitch = sounds.GetComponent<GameplayMusicPlayer>()?.Source.pitch ?? 1;
+            float pitch = frequency * songPitch / ArcadeSoundClips.TongueFrequency;
             while (pitch < .5f) pitch *= 2;
             while (pitch > 3) pitch /= 2;
             return pitch;

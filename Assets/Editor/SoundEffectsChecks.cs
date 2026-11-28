@@ -125,7 +125,7 @@ namespace CandyCruisers.Editor
                 Check(voice.volume == 0, "Tone fades in from the mouth");
                 tongue.Tick(.05f);
                 sounds.Volume = .5f;
-                Check(Mathf.Abs(voice.volume - .325f) < .0001f, "Shared volume updates a live voice");
+                Check(Mathf.Abs(voice.volume - .24375f) < .0001f, "Shared volume updates a live voice");
                 sounds.Muted = true;
                 Check(voice.mute, "Mute applies to live voices");
                 sounds.Muted = false;

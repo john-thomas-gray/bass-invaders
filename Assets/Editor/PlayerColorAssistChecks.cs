@@ -55,7 +55,7 @@ namespace CandyCruisers.Editor
                 Add(grid, EnemyColor.Green, 4, 0);
                 grid.RefreshSpecials();
                 grid.TryMove(grid.Model.At(0, 2).Id, 0, 1);
-                Check(grid.SelectablePlayerColors().Contains(EnemyColor.Red), "A gap above the Blue is not directly behind it");
+                Check(!grid.SelectablePlayerColors().Contains(EnemyColor.Red), "A gap behind a shield does not make the column hittable");
                 var yellow = Add(grid, EnemyColor.Yellow, 3, 0);
                 Check(grid.Model.BeginImitation(yellow.Id, grid.Model.At(4, 0).Id), "Yellow starts transforming");
                 Check(grid.SelectablePlayerColors().Contains(EnemyColor.Yellow), "Yellow remains selectable during copying windup");
@@ -75,11 +75,12 @@ namespace CandyCruisers.Editor
             });
             CheckReachableColumns();
             CheckBarriers();
+            CheckMixedShieldLines();
             CheckWeights();
             CheckGreenPopulationBias();
             CheckPlannedWeights();
             CheckReturnPreview();
-            Debug.Log("Player color assistance checks passed: connected Blue barriers, diagonal/vertical paths, gaps, exposed targets, count/row weights, Blue bias, rerolls and refill selection.");
+            Debug.Log("Player color assistance checks passed: mixed shield lines, diagonal/vertical paths, gaps, exposed targets, count/row weights, line-length bias, rerolls and refill selection.");
         }
 
         private static void CheckReturnPreview()
@@ -197,19 +198,19 @@ namespace CandyCruisers.Editor
                 var weights = grid.PlayerColorWeights();
                 Check(grid.SelectablePlayerColors().SequenceEqual(new[] { EnemyColor.Blue, EnemyColor.Green, EnemyColor.Purple }),
                     "A full Blue barrier excludes colors only above it, even with enemies in front");
-                Check(weights[EnemyColor.Blue] == 60 && weights[EnemyColor.Purple] == 9 && weights[EnemyColor.Green] == 8,
-                    "Barrier Blues get double weight while a four-row fleet receives no population bonus");
+                Check(weights[EnemyColor.Blue] == 210 && weights[EnemyColor.Purple] == 9 && weights[EnemyColor.Green] == 8,
+                    "Six connected shield enemies get seven times their base weight while a four-row fleet receives no population bonus");
                 for (int i = 0; i < 100; i++)
                 { player.RefreshColor(true); Check(player.ReadyColor != EnemyColor.Red, "Barrier filtering reaches actual player rerolls"); }
                 Remove(grid, barrier[2]);
-                Check(grid.SelectablePlayerColors().Contains(EnemyColor.Red) && grid.PlayerColorWeights()[EnemyColor.Blue] == 25,
-                    "Breaking the wall restores distant colors and removes the Blue bonus");
+                Check(grid.SelectablePlayerColors().Contains(EnemyColor.Red) && grid.PlayerColorWeights()[EnemyColor.Blue] == 90,
+                    "Breaking the wall opens its column and reduces the shield-line bonus");
             });
 
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 AddSpecialBlues(grid, Enumerable.Range(0, 6).Select(x => new Vector2Int(x, x + 2)).ToArray());
-                Add(grid, EnemyColor.Red, 4, 0);
+                Add(grid, EnemyColor.Red, 3, 0);
                 Add(grid, EnemyColor.Green, 0, 3);
                 Add(grid, EnemyColor.Purple, 5, 8);
                 Check(grid.SelectablePlayerColors().SequenceEqual(new[] { EnemyColor.Blue, EnemyColor.Green, EnemyColor.Purple }),
@@ -235,8 +236,8 @@ namespace CandyCruisers.Editor
             {
                 AddSpecialBlues(grid, Enumerable.Range(0, 6).Select(x => new Vector2Int(x, x % 2 == 0 ? 2 : 6)).ToArray());
                 Add(grid, EnemyColor.Red, 0, 0);
-                Check(grid.SelectablePlayerColors().Contains(EnemyColor.Red) && grid.PlayerColorWeights()[EnemyColor.Blue] == 30,
-                    "Disconnected special Blues in every column are not a continuous barrier");
+                Check(!grid.SelectablePlayerColors().Contains(EnemyColor.Red) && grid.PlayerColorWeights()[EnemyColor.Blue] == 60,
+                    "Disconnected shields still block their own columns and only receive single-member bonuses");
             });
 
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
@@ -276,6 +277,71 @@ namespace CandyCruisers.Editor
                 Check(grid.Model.BeginImitation(yellow.Id, target.Id), "Exposed Yellow begins transforming");
                 Check(grid.SelectablePlayerColors().Contains(EnemyColor.Yellow),
                     "An exposed transforming Yellow remains selectable even when other Yellows are hidden");
+            });
+        }
+
+        private static void CheckMixedShieldLines()
+        {
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var host = AddSpecialBlues(grid, new[] { new Vector2Int(0, 4), new Vector2Int(1, 3), new Vector2Int(2, 2) })[0];
+                var yellows = Enumerable.Range(0, 6).Select(x => Add(grid, EnemyColor.Yellow, x, 5)).ToArray();
+                grid.RefreshSpecials();
+                for (int i = 0; i < yellows.Length; i++)
+                    Check(yellows[i].GetComponent<EnemyAbilities>().BeginImitation(i == 0 ? host : yellows[i - 1]),
+                        "A connected special Yellow line copies Blue through its neighbor");
+                Check(grid.SelectablePlayerColors().SequenceEqual(new[] { EnemyColor.Yellow }),
+                    "A Yellow shield line excludes even Blue shield hosts hidden behind it");
+                player.RefreshColor(true);
+                Check(player.ReadyColor == EnemyColor.Yellow, "An all-Yellow front line selects its hittable Yellow color");
+            });
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var line = AddSpecialBlues(grid, Enumerable.Range(0, 6).Select(x => new Vector2Int(x, 5)).ToArray());
+                grid.SetColor(line[2].Id, EnemyColor.Yellow);
+                var helperA = Add(grid, EnemyColor.Yellow, 2, 3);
+                var helperB = Add(grid, EnemyColor.Yellow, 2, 4);
+                grid.RefreshSpecials();
+                Remove(grid, helperA); Remove(grid, helperB);
+                Check(line[2].GetComponent<EnemyAbilities>().BeginImitation(line[1]), "Special Yellow copies the neighboring shield Blue");
+                var hidden = Add(grid, EnemyColor.Purple, 2, 0);
+                Add(grid, EnemyColor.Red, 4, 0);
+                Check(grid.SelectablePlayerColors().SequenceEqual(new[] { EnemyColor.Blue, EnemyColor.Yellow }),
+                    "An unbroken mixed shield line permits only its hittable Blue and Yellow colors");
+                for (int i = 0; i < 100; i++)
+                {
+                    player.RefreshColor(true);
+                    Check(player.ReadyColor == EnemyColor.Blue || player.ReadyColor == EnemyColor.Yellow,
+                        "Actual rerolls honor the mixed shield line");
+                }
+                for (int i = 0; i < 1000 && player.ReadyColor != EnemyColor.Yellow; i++) player.RefreshColor(true);
+                Check(player.ReadyColor == EnemyColor.Yellow, "Select the exposed Yellow before moving it");
+                // Put Yellow behind the nearer Blue: its own shield cannot make it hittable.
+                Check(grid.TryMove(line[2].Id, 1, 4), "Move shield Yellow behind the Blue host");
+                Check(!grid.SelectablePlayerColors().Contains(EnemyColor.Yellow) &&
+                    grid.SelectablePlayerColors().Contains(EnemyColor.Purple) &&
+                    !grid.SelectablePlayerColors().Contains(EnemyColor.Red),
+                    "A gap opens only that column; a hidden shield color stays excluded");
+                player.RefreshColor();
+                Check(player.ReadyColor != EnemyColor.Yellow, "A held Yellow is rechecked when all Yellow targets become blocked");
+                grid.SetColor(hidden.Id, EnemyColor.Yellow);
+                Check(grid.SelectablePlayerColors().Contains(EnemyColor.Yellow), "An unblocked Yellow restores Yellow eligibility");
+            });
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var line = AddSpecialBlues(grid, new[] { new Vector2Int(0, 5), new Vector2Int(1, 5), new Vector2Int(4, 5) });
+                Add(grid, EnemyColor.Red, 0, 0);
+                Add(grid, EnemyColor.Green, 3, 0);
+                var before = grid.PlayerColorWeights();
+                Check(!before.ContainsKey(EnemyColor.Red) && before.ContainsKey(EnemyColor.Green),
+                    "Partial shield lines exclude targets behind them and permit colors in open columns");
+                Check(grid.TryMove(line[2].Id, 2, 5), "Extend the shield line without changing population or depth");
+                var after = grid.PlayerColorWeights();
+                Check(after[EnemyColor.Blue] > before[EnemyColor.Blue] && after[EnemyColor.Green] == before[EnemyColor.Green],
+                    "A longer connected line increases shield-color probability with equal population and depth");
+                var allowed = new[] { false, false, false, true, false, false };
+                Check(grid.SelectablePlayerColors(allowed).SequenceEqual(new[] { EnemyColor.Green }),
+                    "Shield bonuses cannot introduce colors outside reachable columns");
             });
         }
 

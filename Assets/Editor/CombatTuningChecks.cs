@@ -22,20 +22,20 @@ namespace CandyCruisers.Editor
                 grid.Model.SetColor(1, EnemyColor.Green);
                 movement.ResetSweep();
                 float beat = FullSetCelebration.StepDuration;
-                Near(movement.CurrentSpeed, .03f, "One Green supplies base movement");
+                Near(movement.CurrentSpeed, .024f, "One Green supplies base movement");
                 movement.Tick(beat);
-                Near(root.transform.position.x, .03f * beat, "One Green advances one beat of travel on count two");
+                Near(root.transform.position.x, .024f * beat, "One Green advances one beat of travel on count two");
                 grid.Model.TryAdd(2, EnemyColor.Green, 2, 0);
-                Near(movement.CurrentSpeed, .06f, "Two Greens double movement");
+                Near(movement.CurrentSpeed, .048f, "Two Greens double movement");
                 movement.Tick(2 * beat);
-                Near(root.transform.position.x, .15f * beat, "Two Greens contribute twice the movement on each of the next two beats");
+                Near(root.transform.position.x, .12f * beat, "Two Greens contribute twice the movement on each of the next two beats");
                 grid.Model.Remove(1);
-                Near(movement.CurrentSpeed, .03f, "Removing Green immediately slows fleet");
+                Near(movement.CurrentSpeed, .024f, "Removing Green immediately slows fleet");
                 grid.Model.SetColor(2, EnemyColor.Blue);
                 movement.Tick(100);
-                Near(root.transform.position.x, .15f * beat, "Converting last Green immediately stops fleet");
+                Near(root.transform.position.x, .12f * beat, "Converting last Green immediately stops fleet");
                 movement.AdvanceDistance(1);
-                Near(root.transform.position.x, .15f * beat, "Direct movement also respects zero Greens");
+                Near(root.transform.position.x, .12f * beat, "Direct movement also respects zero Greens");
                 grid.Model.Remove(2);
                 movement.ResetSweep();
                 grid.ConfigureAbilities(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Red Missile.prefab"),

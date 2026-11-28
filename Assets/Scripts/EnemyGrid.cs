@@ -89,7 +89,7 @@ namespace CandyCruisers
             var weights = new Dictionary<EnemyColor, int>();
             var eligible = new HashSet<EnemyColor>();
             var occupiedRows = new HashSet<int>();
-            var barrier = SpecialBlueBarrierRows();
+            var barrier = SpecialShieldBarrierRows(out var shieldLineSizes);
             for (int column = 0; column < GridModel.Columns; column++)
                 for (int row = 0; row < GridModel.Rows; row++)
                 {
@@ -98,17 +98,18 @@ namespace CandyCruisers
                     occupiedRows.Add(row);
                     if (allowedColumns != null && (column >= allowedColumns.Length || !allowedColumns[column])) continue;
                     int weight = row + 1;
-                    void AddChoice(EnemyColor color, bool selectable)
+                    void AddChoice(EnemyColor color)
                     {
-                        int amount = barrier != null && color == EnemyColor.Blue ? weight * 2 : weight;
+                        // Only hittable members earn the line bonus; hidden shields cannot boost a color.
+                        bool exposedShield = shieldLineSizes.TryGetValue(enemy.Id, out int lineSize) && row == barrier[column];
+                        int amount = exposedShield && color == enemy.Color ? weight * (1 + lineSize) : weight;
                         weights.TryGetValue(color, out int previous);
                         weights[color] = previous + amount;
-                        if (!selectable) return;
-                        if (color != EnemyColor.Blue && (barrier != null && row <= barrier[column] || IsSpecialBlue(Model.At(column, row + 1)))) return;
+                        if (row < barrier[column]) return;
                         eligible.Add(color);
                     }
-                    AddChoice(enemy.Color, true);
-                    if (Model.IsAttached(enemy.Id) && !Model.IsSpecialImitation(enemy.Id)) AddChoice(Model.CopiedColor(enemy.Id).Value, true);
+                    AddChoice(enemy.Color);
+                    if (Model.IsAttached(enemy.Id) && !Model.IsSpecialImitation(enemy.Id)) AddChoice(Model.CopiedColor(enemy.Id).Value);
                 }
             foreach (var color in new List<EnemyColor>(weights.Keys))
                 if (!eligible.Contains(color)) weights.Remove(color);
@@ -123,48 +124,43 @@ namespace CandyCruisers
             return weights;
         }
 
-        private int[] SpecialBlueBarrierRows()
+        private int[] SpecialShieldBarrierRows(out Dictionary<int, int> lineSizes)
         {
-            if (!Model.OccupiedColumns(out int first, out int last)) return null;
+            lineSizes = new Dictionary<int, int>();
+            var barrier = new int[GridModel.Columns];
+            for (int i = 0; i < barrier.Length; i++) barrier[i] = -1;
             var visited = new HashSet<int>();
             var pending = new Queue<GridModel.Occupant>();
-            int[] barrier = null;
-            for (int column = first; column <= last; column++)
+            for (int column = 0; column < GridModel.Columns; column++)
             for (int row = 0; row < GridModel.Rows; row++)
             {
                 var start = Model.At(column, row);
-                if (!IsSpecialBlue(start) || !visited.Add(start.Id)) continue;
+                if (!HasSpecialShield(start) || !visited.Add(start.Id)) continue;
                 var component = new List<GridModel.Occupant>();
-                bool touchesLeft = false, touchesRight = false;
                 pending.Enqueue(start);
                 while (pending.Count > 0)
                 {
                     var enemy = pending.Dequeue();
                     component.Add(enemy);
-                    touchesLeft |= enemy.Column == first;
-                    touchesRight |= enemy.Column == last;
-                    // Shield barriers connect at corners too; matching/promotion rules stay orthogonal.
+                    barrier[enemy.Column] = Mathf.Max(barrier[enemy.Column], enemy.Row);
+                    // Shield lines connect at corners too; matching/promotion stay orthogonal.
                     for (int dx = -1; dx <= 1; dx++)
                     for (int dy = -1; dy <= 1; dy++)
                     {
                         var neighbor = Model.At(enemy.Column + dx, enemy.Row + dy);
-                        if (IsSpecialBlue(neighbor) && visited.Add(neighbor.Id)) pending.Enqueue(neighbor);
+                        if (HasSpecialShield(neighbor) && visited.Add(neighbor.Id)) pending.Enqueue(neighbor);
                     }
                 }
-                if (!touchesLeft || !touchesRight) continue;
-                if (barrier == null)
-                {
-                    barrier = new int[GridModel.Columns];
-                    for (int i = 0; i < barrier.Length; i++) barrier[i] = -1;
-                }
-                // The nearest spanning barrier controls each column, even with multiple walls.
-                foreach (var enemy in component)
-                    barrier[enemy.Column] = Mathf.Max(barrier[enemy.Column], enemy.Row);
+                foreach (var enemy in component) lineSizes[enemy.Id] = component.Count;
             }
             return barrier;
         }
-        private bool IsSpecialBlue(GridModel.Occupant enemy) => enemy != null &&
-            enemy.Color == EnemyColor.Blue && View(enemy.Id) != null && View(enemy.Id).IsSpecial;
+        private bool HasSpecialShield(GridModel.Occupant enemy)
+        {
+            var view = enemy == null ? null : View(enemy.Id);
+            return view != null && view.IsSpecial && (enemy.Color == EnemyColor.Blue ||
+                enemy.Color == EnemyColor.Yellow && view.GetComponent<EnemyAbilities>()?.YellowBlueShield == true);
+        }
         public GridEnemy View(int id) => views.TryGetValue(id, out var enemy) ? enemy : null;
         private void Awake() => RegisterChildren();
         private void Update()

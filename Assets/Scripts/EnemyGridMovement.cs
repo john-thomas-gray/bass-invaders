@@ -27,7 +27,8 @@ namespace CandyCruisers
         private int lastMovementBeat = int.MinValue;
         public int Direction { get; private set; } = 1;
         public float CurrentSpeed => speed * CombatBalance.FleetSpeedMultiplier(GetComponent<GameSession>()?.Progress.Level ?? 1)
-            * (useLegacyMovement ? 1 : .1f * GetComponent<EnemyGrid>().RegularGreenCount);
+            // Keep the original beat cadence; each Green contributes 80% of its former distance.
+            * (useLegacyMovement ? 1 : .08f * GetComponent<EnemyGrid>().RegularGreenCount);
         public event System.Action SweepEnded;
 
         private void Awake() => Initialize();

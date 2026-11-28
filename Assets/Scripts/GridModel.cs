@@ -388,12 +388,30 @@ namespace CandyCruisers
                 foreach (var neighbor in Neighbors(enemy.Column, enemy.Row))
                     if (neighbor.Color == enemy.Color) Visit(neighbor, depths[enemy.Id] + 1);
             }
-            // Regular Yellows depend on their chosen host, including during copying.
-            // Add them after color traversal so their unrelated Yellow neighbors survive.
-            foreach (var link in imitationLinks)
-                if (!specialImitations.Contains(link.Key) && !depths.ContainsKey(link.Key) &&
-                    depths.TryGetValue(link.Value, out int hostDepth))
-                    depths.Add(link.Key, hostDepth + 1);
+            // Regular Yellows and their hosts die together, including during copying.
+            // Expand after color traversal so dependent deaths never spread into unrelated Yellow neighbors.
+            bool expanded;
+            do
+            {
+                expanded = false;
+                foreach (var link in imitationLinks)
+                {
+                    if (specialImitations.Contains(link.Key)) continue;
+                    if (!depths.ContainsKey(link.Key) && depths.TryGetValue(link.Value, out int hostDepth))
+                    {
+                        depths.Add(link.Key, hostDepth + 1);
+                        expanded = true;
+                    }
+                    if (!depths.TryGetValue(link.Key, out int yellowDepth)) continue;
+                    bool attached = IsAttached(link.Key);
+                    foreach (var member in HostComponentDepths(attached ? link.Key : link.Value))
+                        if (Find(member.Key).Color != EnemyColor.Yellow && !depths.ContainsKey(member.Key))
+                        {
+                            depths.Add(member.Key, yellowDepth + member.Value - (attached ? 1 : 0));
+                            expanded = true;
+                        }
+                }
+            } while (expanded);
             return depths;
         }
 

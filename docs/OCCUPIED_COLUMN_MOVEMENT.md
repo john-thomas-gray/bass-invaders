@@ -12,7 +12,7 @@ Contact uses the outer edge of the logical cell, not sprite pixels or shields.
 This keeps movement stable when art changes or shield/animation visuals grow.
 The current scene uses an unrotated grid with positive horizontal scale.
 
-Horizontal average speed is proportional to the live Green count: 0.03 world
+Horizontal average speed is proportional to the live Green count: 0.024 world
 units per second per Green, multiplied by level scaling. Zero Greens means no
 motion. The numerical timing examples below assume one Green at level-one
 speed. `UseGreenDashes` retains the previous nonzero-base-speed mode, disabled
@@ -20,11 +20,12 @@ by default.
 
 ### Beat-Locked Ticks
 
-The default fleet moves on every beat of the current song. Each tick keeps the original single-beat distance,
-using the configured movement rate multiplied by the completed beat duration.
+The default fleet moves on every beat of the current song at the original cadence. Each tick travels 80% of its previous distance,
+using a 20% lower movement rate multiplied by the completed beat duration. Five ticks now cover the distance of four original ticks,
+taking 25% longer. The full sweep distance and its occupied boundaries remain unchanged.
 Green count and level change tick length rather than tick cadence. The fallback editor beat uses the
-default soundtrack tempo when no song is playing. The final beat at an edge can
-be shortened to preserve exact boundary timing, then any remaining beat distance
+default soundtrack tempo when no song is playing. The final tick at an edge can
+be shortened to preserve exact boundary timing, then any remaining tick distance
 is spent after the turn unless the callback stops or resets movement.
 
 Each movement tick sparks one live Green using `EnemyPresentation.MovementPulse`.
@@ -48,8 +49,8 @@ local centers are:
 The implementation converts cell edges through the grid transform, rather than
 assuming its origin remains fixed. At unit scale, a level 1-6 row occupies
 columns 0-4, spans 3.75 units, and reaches the right edge when gridX is +1.5.
-At speed 0.03 units per second, that means about 50 seconds to the first right
-contact from center and 75 seconds between opposite contacts if both outer columns remain
+At speed 0.024 units per second, that means about 62.5 seconds to the first right
+contact from center and 93.75 seconds between opposite contacts if both outer columns remain
 occupied. A level 7+ row occupies columns 0-5, spans 4.5 units, and reaches the
 right edge when gridX is +0.75.
 
@@ -66,7 +67,7 @@ edges into world coordinates. Neither operation caches occupancy, so removals
 are reflected on the next movement update.
 
 `EnemyGridMovement.Tick` tracks beat position and only spends movement when the
-song crosses count two or four. Long frames can process multiple ticks, and each
+song crosses each beat boundary. Long frames can process multiple ticks, and each
 new tick reads the live Green count. `AdvanceDistance` handles each tick against
 the distance to the relevant border:
 

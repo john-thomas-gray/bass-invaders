@@ -6,7 +6,7 @@ namespace CandyCruisers
     public static class ArcadeSoundClips
     {
         public const int SampleRate = 44100;
-        private const int TongueCycleSamples = 60;
+        private const int TongueCycleSamples = 120;
         private static readonly float[] ChimeNotes = { 1f, 1.25f, 1.5f, 2f };
         public const float TongueFrequency = (float)SampleRate / TongueCycleSamples;
         public const float ShatterEchoSeconds = .18f;

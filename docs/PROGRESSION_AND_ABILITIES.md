@@ -75,28 +75,27 @@ hit credit. Orange explosions never create a special tier. Both ordinary and spe
 
 `EnemyGrid.PlayerColorWeights` supplies both eligibility and selection weights
 when the player needs a new color. `SelectablePlayerColors` exposes the same
-eligible set. Formation changes do not replace an already-ready color.
+eligible set. Recheck a ready color when shields block every target of that
+color, including a held Yellow that is currently copying.
 
-- A barrier is a connected line of special Blues spanning the formation's
-  leftmost through rightmost occupied columns. Connections may be horizontal,
-  vertical, diagonal, or mixed. Unused outside columns do not matter; a gap
-  inside the span breaks the wall. Disconnected Blues do not form a barrier
-  merely because every column has a special Blue at its front.
-- With a barrier, select only Blue or colors represented beneath it. Each
-  column uses its lowest barrier cell, so targets below a higher section of a
-  staggered wall remain eligible. If multiple walls span the formation, the
-  nearest one in each column controls eligibility. This rule does not depend
-  on the temporary shield cooldown or activation state.
-- Non-Blue enemies immediately above a special Blue remain blocked even when
-  there is no full barrier. One exposed enemy can keep its color eligible.
-  Ordinary Blues do not create barriers. True logical colors determine
-  eligibility. A Yellow remains eligible during copying windup and while mimicking.
+- A shield line connects special Blues and special Yellows copying Blue.
+  Connections may be horizontal, vertical, diagonal, or mixed. The rule uses
+  shield abilities independently of temporary cooldown or activation state.
+- Each column uses its lowest shield enemy. Only that enemy and targets
+  beneath it can supply eligible colors in the column. Targets behind it,
+  including other Blue and Yellow shields, cannot supply eligible colors.
+  Open columns remain eligible even when neighboring columns are blocked.
+  A full-width mixed shield line therefore restricts selection to its hittable
+  shield colors and any enemies in front of it.
+- One exposed enemy keeps its color eligible. Ordinary Blues and Yellows
+  without a special shield ability do not create shield lines. A shield-bearing
+  special Yellow supplies Yellow, not its copied Blue color.
 - For each eligible color, every on-screen enemy of that color adds `row + 1`
   to its weight, where the top row is zero. More enemies increase a color's
-  odds, and lower rows contribute more. Eligibility and population are separate:
-  a color with no eligible target has zero weight, but once it has an eligible
-  target, its enemies above the barrier count too. A complete barrier doubles
-  Blue's combined weight as an additional preference.
+  odds, and lower rows contribute more. Each hittable shield member multiplies
+  its own contribution by `1 + connected shield enemy count`. Longer unbroken
+  lines therefore increase the chance of their shield colors. Hidden shields
+  contribute only their base population weight once their color is eligible.
 - Random selection uses the combined weights, not equal odds per color.
   Apply it on a new selection or reroll, never to a tongue in flight. Planned
   next-wave colors also use population and row weights, while preserving the
@@ -119,7 +118,8 @@ Empty/repeated hits, shield absorption, and disabling enemies award nothing.
 Each enemy awards `(100 + 10 * (level - 1)) * multiplier` points. Ordinary shots
 use shortest connection depth: the hit enemy is 1, direct neighbors 2, and each
 further branch adds one. A host-colored hit on a regular mimic enters its host
-group; Yellow hits stay in the Yellow group. Rainbow hits on regular mimics enter both.
+group; Yellow hits also enter the host groups of any regular mimics they destroy.
+Rainbow hits on regular mimics enter both.
 Only chains of three or more earn multipliers. Chains of one or two award base
 points per enemy and use staggered unnumbered singleton pops for either shot type.
 Magic shots add the preceding peak multiplier to each enemy's local connection
@@ -140,8 +140,9 @@ then scores at x2 and raises it to x3. Another disconnected Red group scores at
 x3 but cannot award Red again in that shot. A new shot can earn Red again.
 
 A host-colored hit on a regular mimic scores that mimic and the real host group.
-A Yellow hit scores only the Yellow group. Rainbow hits on regular mimics score
-both groups; rainbow hits on special mimics score only their Yellow group.
+A Yellow hit scores the Yellow group and the host groups of any regular mimics
+destroyed. Rainbow hits on regular mimics score both groups; rainbow hits on
+special mimics score only their Yellow group.
 All Yellows, including special mimics, count as Yellow for destroyed-color streaks
 until a regular mimic converts permanently. A host-colored shot reveals a special
 Yellow and passes through it, continuing to search for a matching enemy. Revealing
@@ -255,13 +256,16 @@ Yellow, while `yyyrrr` retains its three special real Reds.
 
 | Hit | Regular mimic | Special mimic |
 | --- | --- | --- |
-| Yellow | Destroy the mimic and its yellow group; preserve hosts | Destroy the mimic and its yellow group; preserve hosts |
+| Yellow | Destroy the mimic, its yellow group and its host group | Destroy the mimic and its yellow group; preserve hosts |
 | Host color | Destroy this mimic and its real host group; preserve other Yellows | Flash, reveal as Yellow and detach; tongue passes through and preserves both groups |
 | Rainbow magic | Destroy both the host group and yellow group | Counts as Yellow: destroy the yellow group and preserve hosts |
 
 When a host is destroyed, every regular Yellow copying that host is destroyed
 with it, including Yellows still in their copying windup. This does not spread
-to other neighboring Yellows. Special Yellows survive and revert to Yellow.
+to other neighboring Yellows. Destroying an attached regular Yellow also destroys
+its entire connected host group, including branches joined through that Yellow.
+This applies during copying windup as well as after copying. Special Yellows
+survive host destruction and revert to Yellow.
 
 A special Blue mimic is the host-color-hit exception: its shield is Yellow.
 Yellow and rainbow shots bypass that shield and destroy the yellow group. Blue
@@ -302,13 +306,14 @@ mimic's temporary split-color material.
 
 ## Green: Count-Based Movement
 
-Default average movement is `0.03 * liveRegularGreenCount * levelSpeedMultiplier`
+Default average movement is `0.024 * liveRegularGreenCount * levelSpeedMultiplier`
 world units per second at a constant tempo. There is no movement with zero Greens, including the Red/Blue-only
 opening. Counts are read from the live grid, including Yellow conversions.
-Movement is spent on every song beat. Each tick retains the
-original single-beat distance, using the configured `0.03 * liveRegularGreenCount *
-levelSpeedMultiplier` rate multiplied by the completed beat duration. If a long frame crosses multiple
-beats, later movement ticks use any updated Green count.
+Movement is spent on every song beat at the original cadence. Each tick travels 80% of the former
+single-beat distance, using the configured `0.024 * liveRegularGreenCount *
+levelSpeedMultiplier` rate multiplied by the completed beat duration. The fleet moves 20% slower;
+five beats cover the distance of four former ticks. Sweep boundaries and total sweep distance stay the same,
+so a full sweep takes more ticks. If a long frame crosses multiple beats, later ticks use the updated Green count.
 
 Tier-two Greens never contribute to count-based fleet movement or dash. Promotion
 starts their ability cooldown; promotion itself does not change tempo. When the
@@ -363,7 +368,7 @@ still affect how often abilities trigger; advancing levels does not shorten
 ability cooldowns.
 
 Fleet base speed increases by 3% of its initial value per level, capped at twice
-the initial speed. With the default average 0.03 units/second per Green, level 6 moves at 0.0345 per Green.
+the initial speed. With the default average 0.024 units/second per Green, level 6 moves at 0.0276 per Green.
 The legacy ordinary Green's 0.1-unit burst remains separate and does not grow with level.
 `CombatBalance` centralizes these tuning values. Basic and special abilities
 have separate tuning entries, selected from the enemy's actual tier whenever

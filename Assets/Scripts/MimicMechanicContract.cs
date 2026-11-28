@@ -14,7 +14,7 @@ namespace CandyCruisers
             public Board(GameObject[] prefabs, GameObject missile, Sprite shield)
             {
                 this.prefabs = prefabs;
-                Grid = new GameObject("Mimic contract", typeof(EnemyGrid), typeof(EnemyRowSpawner)).GetComponent<EnemyGrid>();
+                Grid = new GameObject("Mimic contract", typeof(EnemyGrid), typeof(EnemyGridMovement), typeof(EnemyRowSpawner)).GetComponent<EnemyGrid>();
                 Grid.enabled = false;
                 Grid.GetComponent<EnemyGridMovement>().enabled = false;
                 Grid.ConfigureAbilities(missile, shield);
@@ -164,6 +164,7 @@ namespace CandyCruisers
             foreach (EnemyColor color in new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green, EnemyColor.Purple, EnemyColor.Orange })
             foreach (bool completed in new[] { false, true })
             foreach (bool magic in new[] { false, true })
+            foreach (bool yellowHit in new[] { false, true })
             using (var board = new Board(prefabs, missile, shield))
             {
                 var grid = board.Grid;
@@ -185,14 +186,17 @@ namespace CandyCruisers
                 int destroyed = 0, matched = 0;
                 grid.EnemyDestroyed += _ => destroyed++;
                 grid.MatchCleared += (count, _, _) => matched += count;
-                if (magic) grid.ClearMagicChain(hostId, 0);
-                else grid.ResolveTongueHit(hostId, color);
+                int hitId = yellowHit ? regularId : hostId;
+                if (magic) grid.ClearMagicChain(hitId, 0);
+                else grid.ResolveTongueHit(hitId, yellowHit ? EnemyColor.Yellow : color);
                 Require(grid.View(hostId) == null && grid.View(regularId) == null && grid.Model.Find(regularId) == null,
-                    "Host destruction also destroys its regular Yellow during and after copying");
-                Require(grid.View(siblingId) == sibling, "Host destruction does not spread into unrelated neighboring Yellows");
+                    $"Host and regular Yellow die together (color={color}, completed={completed}, magic={magic}, yellowHit={yellowHit}, hostAlive={grid.View(hostId) != null}, yellowAlive={grid.View(regularId) != null})");
+                Require((grid.View(siblingId) == null) == yellowHit,
+                    "Only a direct Yellow-group hit spreads into neighboring Yellows");
                 Require(grid.View(specialId) == special && special.Color == EnemyColor.Yellow && !grid.Model.IsAttached(specialId),
                     "Special Yellow survives host destruction and reverts to unattached Yellow");
-                Require(destroyed == 2 && matched == 2, "Host and dependent Yellow each emit destruction and match credit once");
+                int expected = yellowHit ? 3 : 2;
+                Require(destroyed == expected && matched == expected, "Each destroyed host and Yellow emits destruction and match credit once");
                 cases++;
             }
             return cases;
@@ -225,9 +229,10 @@ namespace CandyCruisers
                 var result = grid.ResolveTongueHit(hit, shot);
                 if (yellowHit)
                 {
-                    Require(grid.View(mimicId) == null && grid.View(siblingId) == null && grid.View(hostId) == host,
-                        "Yellow destroys the mimic group and preserves the host group");
-                    Require(!host.IsSpecial && (second == null || !second.IsSpecial), "Hosts below three demote on mimic loss");
+                    Require(grid.View(mimicId) == null && grid.View(siblingId) == null &&
+                        (grid.View(hostId) != null) == special && (second == null || (grid.View(second.Id) != null) == special),
+                        "Yellow destroys regular mimics and their hosts while special mimics preserve hosts");
+                    if (special) Require(!host.IsSpecial && (second == null || !second.IsSpecial), "Hosts below three demote on special mimic loss");
                 }
                 else if (!special)
                 {
@@ -294,7 +299,7 @@ namespace CandyCruisers
                 board.Copy(yellow, hosts[0], 60);
                 board.Grid.ResolveTongueHit(yellow.Id, EnemyColor.Yellow);
                 foreach (var host in hosts)
-                    Require(host.IsSpecial == (hostCount >= 3), "Remaining host count determines regular/special tier");
+                    Require(board.Grid.View(host.Id) == null, "Yellow destroys every member of its regular mimic host group");
                 cases++;
             }
             foreach (bool hostSpecial in new[] { false, true })
@@ -339,8 +344,8 @@ namespace CandyCruisers
                 board.Grid.ResolveTongueHit(redId, yellowShot ? EnemyColor.Yellow : EnemyColor.Red);
                 Require(board.Grid.View(redId) == null && (board.Grid.View(blueId) == null) == yellowShot,
                     "Yellow grouping follows original identity even when adjacent mimics copy different colors");
-                Require((board.Grid.View(hostId) != null) == yellowShot && board.Grid.View(blueHost.Id) == blueHost,
-                    "Host hits cannot propagate through a differently colored yellow mimic");
+                Require(board.Grid.View(hostId) == null && (board.Grid.View(blueHost.Id) == null) == yellowShot,
+                    "Yellow hits destroy each regular mimic host group; host hits do not spread to neighboring Yellows");
                 cases++;
             }
             using (var board = new Board(prefabs, missile, shield))
@@ -465,6 +470,7 @@ namespace CandyCruisers
                 ability.Suspended = true; player.RefreshColor();
                 Require(player.ReadyColor == EnemyColor.Yellow && player.DisplayColor == EnemyPalette.Get(EnemyColor.Yellow),
                     "Completed copying and new host shields preserve the held Yellow");
+                board.Add(EnemyColor.Green, 0, 6);
                 board.Grid.ResolveTongueHit(mimic.Id, EnemyColor.Yellow);
                 player.RefreshColor();
                 Require((player.ReadyColor == EnemyColor.Yellow) == extraYellow,
@@ -856,10 +862,7 @@ namespace CandyCruisers
                 Require(board.Grid.View(yellowId) == null, "A matching shot destroys the junction enemy");
                 foreach (var host in hosts)
                 {
-                    if (shot == 0) Require(board.Grid.View(host.Id) == null, "Host-color hit destroys both host branches through the regular mimic");
-                    else Require(board.Grid.View(host.Id) == host && !host.IsSpecial &&
-                        host.Visuals.Body.sprite == board.Grid.GetComponent<EnemyRowSpawner>().AppearanceSprite(EnemyColor.Blue, false),
-                        "Yellow hit preserves both disconnected hosts and returns each to regular artwork");
+                    Require(board.Grid.View(host.Id) == null, "Host-color and Yellow hits destroy both host branches through the regular mimic");
                 }
                 Require(board.Grid.View(green.Id) == green && !green.IsSpecial &&
                     (red == null || board.Grid.View(red.Id) == red) && (otherGreen == null || board.Grid.View(otherGreen.Id) == otherGreen),
@@ -893,10 +896,10 @@ namespace CandyCruisers
                 board.Grid.ResolveTongueHit(hosts[hitIndex].Id, EnemyColor.Blue);
                 board.Grid.RefreshSpecials();
                 var survivor = hosts[1 - hitIndex];
-                Require(board.Grid.View(survivor.Id) == survivor && !survivor.IsSpecial &&
-                    (hitIndex == targetIndex ? board.Grid.View(yellowId) == null :
-                        board.Grid.View(yellowId) == yellow && board.Grid.Model.IsAttached(yellowId)),
-                    "Removing the chosen host destroys its regular Yellow; removing another host preserves the attachment and demotes survivors");
+                Require(hitIndex == targetIndex ? board.Grid.View(survivor.Id) == null && board.Grid.View(yellowId) == null :
+                    board.Grid.View(survivor.Id) == survivor && !survivor.IsSpecial &&
+                        board.Grid.View(yellowId) == yellow && board.Grid.Model.IsAttached(yellowId),
+                    "Removing the chosen host destroys its regular Yellow and both host branches; another host preserves the attachment");
                 cases++;
             }
             foreach (int rate in new[] { 30, 60, 120 })

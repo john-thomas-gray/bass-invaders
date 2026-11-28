@@ -26,6 +26,7 @@ namespace CandyCruisers.Editor
         private static float pausedTongueLength;
         private static int pausedSoundSample;
         private static float pausedSoundPitch;
+        private static float initialShotPitch;
         private static bool observedGameOverFade;
         private static bool observedDeathMusicSlowdown;
         private static bool liveShieldPrepared;
@@ -174,6 +175,7 @@ namespace CandyCruisers.Editor
                         "Real accepted fire starts the continuous whistle");
                     Require(UnityEngine.Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Length == 1,
                         "Gameplay has exactly one audio listener");
+                    initialShotPitch = sound.pitch;
                     gridStart = grid.transform.position;
                     started = EditorApplication.timeSinceStartup;
                     phase = 1;
@@ -183,7 +185,7 @@ namespace CandyCruisers.Editor
                     ScreenCapture.CaptureScreenshot("TestResults/runtime-opening-rifts.png");
                     Require(tongue.Active && tongue.Length > 0, "Update extends tongue");
                     var voice = tongue.GetComponentInChildren<AudioSource>();
-                    Require(voice.isPlaying && voice.loop && voice.pitch > 420f / ArcadeSoundClips.TongueFrequency && voice.volume > 0,
+                    Require(voice.isPlaying && voice.loop && voice.pitch > initialShotPitch && voice.volume > 0,
                         "Whistle remains audible and follows extension beyond the old clip duration");
                     grid.GetComponent<EnemyGridMovement>().Tick(.5);
                     Require(grid.transform.position != gridStart, "Fleet moves after a complete step interval");
@@ -623,7 +625,7 @@ namespace CandyCruisers.Editor
             Require(session.Progress.Level == 5 && session.Progress.EarnedLevel == 6,
                 "Live clear banks the next level without changing active wave tuning");
             Require(Mathf.Abs(movement.CurrentSpeed -
-                .03f * CombatBalance.FleetSpeedMultiplier(session.Progress.Level) * grid.Model.ColorCount(EnemyColor.Green)) < .001f,
+                .024f * CombatBalance.FleetSpeedMultiplier(session.Progress.Level) * grid.Model.ColorCount(EnemyColor.Green)) < .001f,
                 "Banked level progress waits to scale live fleet speed");
             if (previewOnly) session.Progress.RegisterClear(30, false);
             var enemies = grid.GetComponentsInChildren<GridEnemy>();
