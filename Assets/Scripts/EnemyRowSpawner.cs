@@ -84,13 +84,29 @@ namespace CandyCruisers
 
         public GridEnemy TrySummon(GridEnemy source)
         {
-            if (!isActiveAndEnabled || source == null || !source.isActiveAndEnabled) return null;
+            if (!TryPlanSummon(source, out var cell, out var color)) return null;
+            var summoned = Spawn(color, cell.x, cell.y,
+                source.GetComponent<EnemyAbilities>()?.IsDisguised == true ? EnemyColor.Yellow : EnemyColor.Purple, true);
+            if (summoned != null)
+            {
+                source.GetComponent<EnemyPresentation>()?.SummonFlash();
+                GetComponent<SoundEffects>()?.PlayCue(SoundEffect.PurpleWarp);
+            }
+            GetComponent<GameSession>()?.CheckPlayerContact();
+            return summoned;
+        }
+
+        private bool TryPlanSummon(GridEnemy source, out Vector2Int selectedCell, out EnemyColor selectedColor)
+        {
+            selectedCell = default;
+            selectedColor = default;
+            if (!isActiveAndEnabled || source == null || !source.isActiveAndEnabled) return false;
             if (grid == null) grid = GetComponent<EnemyGrid>();
-            if (grid.View(source.Id) != source) return null;
+            if (grid.View(source.Id) != source) return false;
             var session = GetComponent<GameSession>();
-            if (session != null && (session.State != GameSession.RunState.Playing || session.IsPaused)) return null;
+            if (session != null && (session.State != GameSession.RunState.Playing || session.IsPaused)) return false;
             var colors = SpawnColors();
-            if (colors.Count == 0) return null;
+            if (colors.Count == 0) return false;
             var candidates = SummonCandidates(grid.Model, (source.GetComponent<EnemyAbilities>()?.AbilityColor ?? source.Color) == EnemyColor.Purple && source.IsSpecial);
             foreach (int anchor in new System.Collections.Generic.List<int>(candidates.Keys))
             {
@@ -99,20 +115,36 @@ namespace CandyCruisers
             }
             // Match the original two-stage random choice: anchor, then neighboring gap.
             var anchors = new System.Collections.Generic.List<int>(candidates.Keys);
-            if (anchors.Count == 0) return null;
+            if (anchors.Count == 0) return false;
             var gaps = candidates[anchors[Random.Range(0, anchors.Count)]];
             var cell = gaps[Random.Range(0, gaps.Count)];
             colors.RemoveAll(color => !CanSpawn(color, cell.x, cell.y));
             bool orange = colors.Remove(EnemyColor.Orange) && Random.Range(0, OrangeSpawnOdds) == 0;
-            if (!orange && colors.Count == 0) return null;
-            var summoned = Spawn(orange ? EnemyColor.Orange : colors[Random.Range(0, colors.Count)], cell.x, cell.y,
-                source.GetComponent<EnemyAbilities>()?.IsDisguised == true ? EnemyColor.Yellow : EnemyColor.Purple, true);
-            if (summoned != null)
-            {
-                source.GetComponent<EnemyPresentation>()?.SummonFlash();
-                GetComponent<SoundEffects>()?.PlayCue(SoundEffect.PurpleWarp);
-            }
-            session?.CheckPlayerContact();
+            if (!orange && colors.Count == 0) return false;
+            selectedCell = cell;
+            selectedColor = orange ? EnemyColor.Orange : colors[Random.Range(0, colors.Count)];
+            return true;
+        }
+
+        public SummonPortal BeginSummon(GridEnemy source)
+        {
+            if (!TryPlanSummon(source, out var cell, out var color)) return null;
+            var portal = SummonPortal.Create(grid, source, cell, color);
+            GetComponent<SoundEffects>()?.PlayCue(SoundEffect.PurpleWarp);
+            return portal;
+        }
+
+        public GridEnemy CompleteSummon(SummonPortal portal)
+        {
+            if (portal == null || !portal.IsValid) return null;
+            var cell = portal.Cell;
+            var color = portal.Color;
+            // Palette locks and Orange limits may have changed during the three-beat buildup.
+            bool allowed = SpawnColors().Contains(color) && CanSpawn(color, cell.x, cell.y);
+            portal.Disperse();
+            if (!allowed) return null;
+            var summoned = Spawn(color, cell.x, cell.y, materialized: true);
+            GetComponent<GameSession>()?.CheckPlayerContact();
             return summoned;
         }
 
@@ -456,7 +488,7 @@ namespace CandyCruisers
             }
         }
 
-        private GridEnemy Spawn(EnemyColor color, int column, int row, EnemyColor? effectColor = null, bool warp = false)
+        private GridEnemy Spawn(EnemyColor color, int column, int row, EnemyColor? effectColor = null, bool warp = false, bool materialized = false)
         {
                 if (!CanSpawn(color, column, row)) return null;
                 // Configure while inactive and outside the grid, before OnEnable can register it.
@@ -470,7 +502,7 @@ namespace CandyCruisers
                 instance.transform.localPosition = grid.CellPosition(column, row);
                 instance.SetActive(true);
                 grid.Register(enemy);
-                instance.GetComponent<EnemyAbilities>()?.BeginSpawnEffect(effectColor, warp);
+                if (!materialized) instance.GetComponent<EnemyAbilities>()?.BeginSpawnEffect(effectColor, warp);
                 return enemy;
         }
     }

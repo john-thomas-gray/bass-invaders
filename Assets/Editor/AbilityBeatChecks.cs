@@ -112,6 +112,7 @@ namespace CandyCruisers.Editor
                 float beatSeconds = 60 / tempo;
                 bool cast = color == EnemyColor.Green || color == EnemyColor.Purple || color == EnemyColor.Orange;
                 float trigger = ability.CooldownRemaining / beatSeconds + (cast ? 1 : 0);
+                float completion = trigger + (color == EnemyColor.Purple ? 2 : 0);
                 music.PreviewTime = (trigger - 1.01f) * beatSeconds;
                 ability.Tick(0);
                 Check(!ability.Warning, color + " does not warn more than one beat early at " + tempo);
@@ -123,7 +124,7 @@ namespace CandyCruisers.Editor
                 music.PreviewTime = (trigger - .01f) * beatSeconds;
                 ability.Tick(0);
                 Check(ability.Warning, color + " warning lasts until activation");
-                music.PreviewTime = trigger * beatSeconds;
+                music.PreviewTime = completion * beatSeconds;
                 ability.Tick(0);
                 Check(!ability.Warning, color + " warning ends on activation");
             });

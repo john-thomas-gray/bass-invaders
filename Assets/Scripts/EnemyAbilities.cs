@@ -17,6 +17,8 @@ namespace CandyCruisers
         private EnemyGrid grid;
         private EnemyPresentation presentation;
         private float castRemaining;
+        private SummonPortal summonPortal;
+        private const int SummonBeats = 3;
         public const int ImitationBeats = 2;
         public const float DefaultImitationSeconds = ImitationBeats * AbilityBeatClock.DefaultBeatSeconds;
         private float imitationEndBeat;
@@ -69,7 +71,7 @@ namespace CandyCruisers
         private bool UsesCast => enemy != null && (AbilityColor == EnemyColor.Green ||
             AbilityColor == EnemyColor.Purple || AbilityColor == EnemyColor.Orange);
         private float TriggerBeat => IsCasting ? castBeat : cooldownBeat + (UsesCast ? 1 : 0);
-        public bool Warning => enemy != null && !IsTransforming &&
+        public bool Warning => (AbilityColor == EnemyColor.Purple && IsCasting) || enemy != null && !IsTransforming &&
             (AbilityColor != EnemyColor.Green || CanCastGreen) &&
             (AbilityColor != EnemyColor.Blue || !ShieldActive && !shieldSpent && !awaitingSpawnShield && shieldPowerRemaining <= 0) &&
             beatClock.Reached(TriggerBeat - 1) && !beatClock.Reached(TriggerBeat);
@@ -116,8 +118,16 @@ namespace CandyCruisers
             if (GreenTempoActive) presentation.TempoUp();
         }
 
+        private void CancelSummon()
+        {
+            if (summonPortal != null) summonPortal.Disperse();
+            summonPortal = null;
+            presentation?.SetSummonChannel(false, 0);
+        }
+
         private void ResetAbility()
         {
+            CancelSummon();
             grid.GetComponent<EnemyRowSpawner>()?.ApplyAppearance(enemy);
             currentColor = AbilityColor;
             castRemaining = 0;
@@ -197,14 +207,20 @@ namespace CandyCruisers
                 if (shieldPowerRemaining > 0) grid.GetComponent<SoundEffects>()?.PlayCue(SoundEffect.ShieldPower);
             }
             if (!CanCastGreen && AbilityColor == EnemyColor.Green) castRemaining = 0;
-            bool startSummonFlash = false;
+            if (summonPortal != null && !summonPortal.IsValid)
+            {
+                CancelSummon();
+                castRemaining = 0;
+                ScheduleCooldown(true);
+            }
+            bool castSucceeded = false;
             if (IsCasting)
             {
                 if (beatClock.Reached(castBeat))
                 {
                     castRemaining = 0;
-                    startSummonFlash = CompleteCast();
-                    ScheduleCooldown(AbilityColor == EnemyColor.Purple && !startSummonFlash);
+                    castSucceeded = CompleteCast();
+                    ScheduleCooldown(AbilityColor == EnemyColor.Purple && !castSucceeded);
                 }
             }
             var player = AbilityColor == EnemyColor.Red ? FindFirstObjectByType<PlayerMovement>() : null;
@@ -249,19 +265,19 @@ namespace CandyCruisers
                 }
                 else if (AbilityColor == EnemyColor.Purple)
                 {
-                    if (grid.GetComponent<EnemyRowSpawner>()?.CanSummon(enemy) == true)
-                    {
-                        castRemaining = 1;
-                        castBeat = beatClock.AfterBeats(1);
-                    }
-                    else ScheduleCooldown(true);
+                    if (!BeginSummoning()) ScheduleCooldown(true);
                 }
                 else { castRemaining = 1; castBeat = beatClock.AfterBeats(1); }
             }
             RefreshVisuals();
             if (GreenTempoActive) presentation.TempoUp();
+            if (summonPortal != null && IsCasting)
+            {
+                float progress = Mathf.Clamp01(1 - (castBeat - beatClock.Position) / SummonBeats);
+                summonPortal.SetProgress(progress);
+                presentation.SetSummonChannel(true, progress);
+            }
             presentation.Tick(seconds, AbilityColor, Warning ? 1 : 0);
-            if (startSummonFlash) presentation.SummonFlash();
             if (awaitingSpawnShield && !presentation.IsPhasing)
             {
                 awaitingSpawnShield = false;
@@ -276,6 +292,18 @@ namespace CandyCruisers
             RefreshShield();
         }
 
+        public bool BeginSummoning()
+        {
+            if (Suspended || !isActiveAndEnabled || AbilityColor != EnemyColor.Purple || IsCasting) return false;
+            AdvanceBeatClock(0);
+            summonPortal = grid.GetComponent<EnemyRowSpawner>()?.BeginSummon(enemy);
+            if (summonPortal == null) return false;
+            castRemaining = SummonBeats;
+            castBeat = beatClock.AfterBeats(SummonBeats);
+            presentation.SetSummonChannel(true, 0);
+            return true;
+        }
+
         private bool CompleteCast()
         {
             if (AbilityColor == EnemyColor.Green && CanCastGreen)
@@ -285,7 +313,9 @@ namespace CandyCruisers
             }
             else if (AbilityColor == EnemyColor.Purple)
             {
-                return grid.GetComponent<EnemyRowSpawner>()?.TrySummon(enemy) != null;
+                bool spawned = grid.GetComponent<EnemyRowSpawner>()?.CompleteSummon(summonPortal) != null;
+                CancelSummon();
+                return spawned;
             }
             else if (AbilityColor == EnemyColor.Orange) grid.TryOrangeSwap(enemy.Id);
             return false;
@@ -367,6 +397,7 @@ namespace CandyCruisers
         }
         private void OnDisable()
         {
+            CancelSummon();
             if (grid != null && enemy != null) grid.Model.CancelImitation(enemy.Id);
             ShieldActive = false;
             awaitingSpawnShield = false;

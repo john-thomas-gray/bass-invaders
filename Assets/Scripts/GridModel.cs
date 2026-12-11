@@ -21,7 +21,9 @@ namespace CandyCruisers
 
         // Every topology, identity or attachment mutation invalidates derived connectivity.
         public long Revision { get; private set; }
-        private void Changed() => Revision++;
+        public event System.Action Updated;
+        public event System.Action<int> ColumnsShifted;
+        private void Changed() { Revision++; Updated?.Invoke(); }
         private long hostConnectionRevision = -1;
         private readonly Dictionary<int, bool> hostConnections = new Dictionary<int, bool>();
         private readonly bool[] connectionSeen = new bool[Columns * Rows];
@@ -67,6 +69,7 @@ namespace CandyCruisers
                 enemy.Column += offset;
                 cells[enemy.Column, enemy.Row] = enemy;
             }
+            ColumnsShifted?.Invoke(offset);
             Changed();
             return true;
         }

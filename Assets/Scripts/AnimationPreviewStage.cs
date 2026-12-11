@@ -106,6 +106,7 @@ namespace CandyCruisers
 
         private IEnumerator Rebuild()
         {
+            RestoreSummonOverride();
             double loadStarted = Time.realtimeSinceStartupAsDouble;
             Loading = true;
             Failure = null;
@@ -169,6 +170,12 @@ namespace CandyCruisers
             while (nextCue < cues.Count && Elapsed >= cues[nextCue].time)
             {
                 cues[nextCue++].action();
+            }
+            if (summoningPurple != null && !summoningPurple.GetComponent<EnemyAbilities>().IsCasting)
+            {
+                if (Grid.Model.Count > summonInitialCount) SummonsShown++;
+                summoningPurple.GetComponent<EnemyAbilities>().Suspended = true;
+                RestoreSummonOverride();
             }
             if (IsPerformancePreview) TickPerformanceScenario();
             if (shotMotion) TickMotion(seconds);
@@ -317,12 +324,13 @@ namespace CandyCruisers
                     ScenarioSeconds = 12 * music.BeatDuration + 3;
                     break;
                 case Animation.PurpleSummon:
+                    float summonSpacing = music.SecondsForBeats(4) + .8f;
                     for (int i = 0; i < 6; i++)
                     {
                         var color = (EnemyColor)i;
-                        At(.5f + i * 2.8f, () => SummonColor(color));
+                        At(.5f + i * summonSpacing, () => SummonColor(color));
                     }
-                    ScenarioSeconds = 18;
+                    ScenarioSeconds = .5f + 6 * summonSpacing;
                     break;
                 case Animation.YellowImitation:
                     int sample = 0;
@@ -451,6 +459,20 @@ namespace CandyCruisers
             FleetSignature = string.Join(";", Grid.GetComponentsInChildren<GridEnemy>().Select(e => $"{e.Color}:{e.Column}:{e.Row}"));
         }
 
+        private GridEnemy summoningPurple;
+        private int summonInitialCount;
+        private bool summonOverrideHeld, summonPreviousOverride;
+        private int summonPreviousTypes;
+        private void RestoreSummonOverride()
+        {
+            if (summonOverrideHeld)
+            {
+                SpawnOverride.Enabled = summonPreviousOverride;
+                SpawnOverride.Types = summonPreviousTypes;
+            }
+            summonOverrideHeld = false;
+            summoningPurple = null;
+        }
         private void SummonColor(EnemyColor color)
         {
             ClearEnemies();
@@ -476,13 +498,25 @@ namespace CandyCruisers
                         Mathf.Abs(cell.x - 3) + Mathf.Abs(cell.y - 3) == 1;
                     if (!desired) continue;
                     UnityEngine.Random.InitState(seed);
-                    var summoned = spawner.TrySummon(purple);
-                    if (summoned != null) SummonsShown++;
+                    var ability = purple.GetComponent<EnemyAbilities>();
+                    ability.Suspended = false;
+                    if (ability.BeginSummoning())
+                    {
+                        summoningPurple = purple;
+                        summonInitialCount = Grid.Model.Count;
+                        summonOverrideHeld = true;
+                        summonPreviousOverride = enabled;
+                        summonPreviousTypes = types;
+                    }
+                    else ability.Suspended = true;
                     break;
                 }
                 UnityEngine.Random.state = random;
             }
-            finally { SpawnOverride.Enabled = enabled; SpawnOverride.Types = types; }
+            finally
+            {
+                if (!summonOverrideHeld) { SpawnOverride.Enabled = enabled; SpawnOverride.Types = types; }
+            }
             Player.RefreshColor();
         }
 
@@ -522,6 +556,7 @@ namespace CandyCruisers
 
         private void ClearEnemies()
         {
+            RestoreSummonOverride();
             foreach (var enemy in Grid.GetComponentsInChildren<GridEnemy>())
             { enemy.gameObject.SetActive(false); Destroy(enemy.gameObject); }
             Grid.BeginColorCycle();
@@ -561,7 +596,7 @@ namespace CandyCruisers
             foreach (var enemy in Grid.GetComponentsInChildren<GridEnemy>())
             {
                 var ability = enemy.GetComponent<EnemyAbilities>();
-                if (Selected == Animation.StartGame || enemy == activeGreen || enemy.Color == EnemyColor.Blue ||
+                if (Selected == Animation.StartGame || enemy == activeGreen || enemy == summoningPurple || enemy.Color == EnemyColor.Blue ||
                     Selected == Animation.YellowImitation && (ability.IsTransforming || Grid.Model.IsAttached(enemy.Id)))
                 { ability.Suspended = false; continue; }
                 ability.Suspended = true;
@@ -571,6 +606,7 @@ namespace CandyCruisers
 
         private void OnDestroy()
         {
+            RestoreSummonOverride();
             SceneManager.sceneLoaded -= OnSceneLoaded;
             if (Instance != this) return;
             Instance = null;

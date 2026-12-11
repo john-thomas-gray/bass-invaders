@@ -141,7 +141,8 @@ namespace CandyCruisers.Editor
                 Check(yellow.Color == EnemyColor.Yellow, "Yellow cannot imitate Yellow");
                 Empty(grid);
 
-                var purple = Add(grid, EnemyColor.Purple, 0, 0);
+                // Keep the distant caster and target within the wave's five-column limit.
+                var purple = Add(grid, EnemyColor.Purple, 1, 0);
                 Add(grid, EnemyColor.Red, GridModel.Columns - 1, 4);
                 var candidates = spawner.SummonCandidates(grid.Model);
                 Check(candidates.ContainsKey(5 * GridModel.Columns - 1) && candidates[5 * GridModel.Columns - 1].Any(c => c == new Vector2Int(GridModel.Columns - 2, 4)),
@@ -149,7 +150,7 @@ namespace CandyCruisers.Editor
                 Check(candidates.Values.SelectMany(c => c).All(c => c.y <= 4), "Ordinary Purple cannot extend deepest row");
                 int count = grid.Model.Count;
                 purple.GetComponent<EnemyAbilities>().Tick(51);
-                purple.GetComponent<EnemyAbilities>().Tick(AbilityBeatClock.DefaultBeatSeconds);
+                purple.GetComponent<EnemyAbilities>().Tick(3 * AbilityBeatClock.DefaultBeatSeconds);
                 Check(grid.Model.Count == count + 1, "Purple summons one ordinary enemy");
                 foreach (var enemy in root.GetComponentsInChildren<GridEnemy>())
                     Check(grid.Model.At(enemy.Column, enemy.Row).Id == enemy.Id, "Summon preserves model/view agreement");
