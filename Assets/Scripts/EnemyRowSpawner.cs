@@ -253,7 +253,9 @@ namespace CandyCruisers
             var wildcardColors = new System.Collections.Generic.List<EnemyColor>(round.SpawnPalette);
             wildcardColors.RemoveAll(color => Fleet.IsCleared(color) ||
                 color == EnemyColor.Orange && Fleet.ColorCount(color) > 0);
-            var cells = SpawnScript.Decode(round.LineSpawns[nextLine % round.LineSpawns.Count], round.Bindings, wildcardColors);
+            var cells = round.RowShapes.Count > 0 ? SpawnScript.ShapeRow(round.RowShapes, wildcardColors) :
+                SpawnScript.Decode(round.LineSpawns[nextLine % round.LineSpawns.Count], round.Bindings, wildcardColors);
+            if (cells == null) return;
             nextLine = (nextLine + 1) % round.LineSpawns.Count;
             for (int column = 0; column < cells.Length; column++)
                 if (cells[column].HasValue && !Fleet.IsCleared(cells[column].Value) && CanSpawn(cells[column].Value, column, 0))

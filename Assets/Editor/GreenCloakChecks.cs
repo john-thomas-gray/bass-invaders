@@ -94,11 +94,12 @@ namespace CandyCruisers.Editor
                 music.PreviewTime = music.BeatDuration * .2f;
                 visual.Tick(0, EnemyColor.Green, 0);
                 Check(green.Visuals.Body.color.a == 0, "Special uses the same cloak on activation");
+                visual.MovementPulse();
                 music.PreviewTime = music.BeatDuration * 8.5f;
                 green.GetComponent<EnemyAbilities>().Tick(0);
                 Check(green.Visuals.Body.color.a == 0 &&
                     green.GetComponentsInChildren<MeshRenderer>().All(layer => layer.enabled),
-                    "Special stays cloaked across later offbeats while its arrow remains visible");
+                    "Movement pulses preserve the activated special cloak and tempo arrow");
                 music.PreviewTime = null;
                 visual.Tick(10, EnemyColor.Green, 0);
                 Check(green.Visuals.Body.color.a == 0, "Changing tracks does not reveal a spent special");

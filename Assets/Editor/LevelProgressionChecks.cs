@@ -105,6 +105,8 @@ namespace CandyCruisers.Editor
                 CheckFleetRows(catalog);
                 CheckValidation();
                 FleetLibraryChecks.Run();
+                CheckShapeTestLevel(RunProgress.TestLevel, 5, new[] { "12233", "33221", "12221", "11222", "22211", "11211", "12121" });
+                CheckShapeTestLevel(RunProgress.TestLevel2, 6, new[] { "111222", "222111", "112233", "332211", "122221", "122333", "333221", "121121" });
                 CheckFleetProgression(catalog);
                 CheckScripts();
                 CheckWildcards();
@@ -118,6 +120,88 @@ namespace CandyCruisers.Editor
                 Debug.Log("Level map checks passed: JSON parsing, invalid settings, sparse fleets, exact letters, random palettes, required colors, round bindings, independent fleet palettes and line loops, cleared locks, restart/level resets, immutable plans, full-clear level advancement, progress bars and desktop/phone backgrounds.");
             }
             finally { SpawnOverride.Enabled = previousOverride; UnityEngine.Random.state = random; }
+        }
+
+        private static void CheckShapeTestLevel(int number, int width, string[] expected)
+        {
+            var state = UnityEngine.Random.state;
+            try
+            {
+                var catalog = LevelCatalog.Parse(File.ReadAllText(LevelCatalog.FilePath));
+                var level = catalog.ForLevel(number);
+                Check(level != null && RunProgress.LevelLabel(number) == (number == RunProgress.TestLevel ? "t" : "T2"), "Test level loads and labels correctly");
+                var progress = new RunProgress { LevelCatalog = catalog };
+                progress.Reset(number);
+                for (int i = 0; i < 100; i++) progress.RegisterClear(7 * width, true);
+                Check(progress.Level == number && progress.ClearedFleets == 0 &&
+                    !progress.LevelUpPending && progress.ActiveLevelProgressFraction == 0 && progress.Score > 0,
+                    "Test level remains endless through repeated clears with positive scoring");
+                Check(Mathf.Approximately(CombatBalance.FleetSpeedMultiplier(number), CombatBalance.FleetSpeedMultiplier(7)),
+                    "Test level uses level seven movement tuning");
+                foreach (EnemyColor color in Enum.GetValues(typeof(EnemyColor)))
+                    Check(CombatBalance.CooldownBeats(color, number) == CombatBalance.CooldownBeats(color, 7),
+                        "Test level uses level seven ability tuning");
+                Check(level.fleets[0].possibleColors.Length == 5 &&
+                    !level.fleets[0].possibleColors.Contains(EnemyColor.Orange) &&
+                    new System.Collections.Generic.HashSet<EnemyColor>(level.fleets[0].requiredColors).SetEquals(level.fleets[0].possibleColors),
+                    "Test level requires all five non-Orange colors");
+                Check(progress.RowWidth == width && progress.BatchRows == 7, "Procedural dimensions match the test fleet");
+                var deterministic = SpawnScript.Plan(level.fleets[0], false);
+                Check(deterministic != null && deterministic.Colors.Count == 5, "Deterministic validation also guarantees all colors");
+                var impossible = new FleetDefinition {
+                    possibleColors = level.fleets[0].possibleColors,
+                    requiredColors = level.fleets[0].requiredColors,
+                    initialFleet = new[] { "*****" }, lineSpawns = Array.Empty<string>(), rowShapes = new[] { "12121" }
+                };
+                Check(SpawnScript.Plan(impossible) == null && impossible.ValidationErrors().Count > 0,
+                    "Insufficient row groups cannot produce a valid all-color fleet");
+                Check(new System.Collections.Generic.HashSet<string>(level.fleets[0].rowShapes).SetEquals(expected), "Test level has all shapes and mirrors");
+                string Canonical(EnemyColor?[] cells)
+                {
+                    var colors = new System.Collections.Generic.List<EnemyColor?>();
+                    string result = "";
+                    foreach (var cell in cells)
+                    {
+                        Check(cell.HasValue, "Every shape cell is filled");
+                        if (!colors.Contains(cell)) colors.Add(cell);
+                        result += (colors.IndexOf(cell) + 1).ToString();
+                    }
+                    return result;
+                }
+                var allowed = new System.Collections.Generic.HashSet<string>();
+                foreach (string shape in expected)
+                {
+                    var mapping = new System.Collections.Generic.Dictionary<char, EnemyColor>();
+                    foreach (char digit in shape) if (!mapping.ContainsKey(digit)) mapping[digit] = (EnemyColor)mapping.Count;
+                    allowed.Add(Canonical(SpawnScript.Decode(shape, mapping)));
+                }
+                var seen = new System.Collections.Generic.HashSet<string>();
+                var firstColors = new System.Collections.Generic.HashSet<EnemyColor?>();
+                UnityEngine.Random.InitState(7201);
+                for (int i = 0; i < 200; i++)
+                {
+                    var plan = SpawnScript.Plan(level.fleets[0]);
+                    Check(plan.Rows == 7 && plan.Columns == width && plan.CellCount == 7 * width, "Every replacement fleet is seven full rows");
+                    var cells = plan.CopyCells();
+                    Check(!plan.Contains(EnemyColor.Orange), "Test fleets exclude Orange");
+                    Check(new System.Collections.Generic.HashSet<EnemyColor>(plan.Colors).SetEquals(level.fleets[0].possibleColors),
+                        "Every test fleet represents every possible color");
+                    for (int row = 0; row < 7; row++)
+                    {
+                        string shape = Canonical(cells.Skip(row * width).Take(width).ToArray());
+                        Check(allowed.Contains(shape), "Every generated row matches an authored shape");
+                        seen.Add(shape); firstColors.Add(cells[row * width]);
+                    }
+                }
+                Check(seen.SetEquals(allowed) && firstColors.Count > 1, "All shapes occur and row colors vary independently");
+                var two = new[] { EnemyColor.Red, EnemyColor.Blue };
+                for (int i = 0; i < 50; i++)
+                    Check(SpawnScript.ShapeRow(expected, two).All(c => c == EnemyColor.Red || c == EnemyColor.Blue),
+                        "Incoming rows use only unlocked fleet colors");
+                Check(SpawnScript.ShapeRow(expected, new[] { EnemyColor.Red }) == null,
+                    "Insufficient unlocked colors skip the row without collapsing distinct groups");
+            }
+            finally { UnityEngine.Random.state = state; }
         }
 
         private static void CheckDevelopmentLevel()

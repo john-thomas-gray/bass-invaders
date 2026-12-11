@@ -66,13 +66,13 @@ namespace CandyCruisers.Editor
                         var third = ProgressionChecks.Add(grid, EnemyColor.Green, 2, 0);
                         grid.RefreshSpecials();
                         session.Tick(0); music.UpdatePlayback();
-                        Check(grid.SpecialGreenCount == 3 && grid.RegularGreenCount == 0, "Specials leave the movement roster");
+                        Check(grid.SpecialGreenCount == 3 && grid.RegularGreenCount == 0 && grid.MovementGreenCount == 3, "Promotion preserves every Green in the movement roster");
                         Near(session.TempoMultiplier, 1, "Promotion alone cannot raise tempo");
                         var movement = grid.GetComponent<EnemyGridMovement>();
                         var position = grid.transform.position;
-                        movement.Tick(2);
-                        Near(movement.CurrentSpeed, 0, "Special-only fleet has no movement speed");
-                        Check(grid.transform.position == position, "Special-only fleet stays still");
+                        Near(movement.CurrentSpeed, .3f * .08f * 3, "Each special retains the ordinary Green speed contribution");
+                        movement.AdvanceDistance(movement.CurrentSpeed);
+                        Check(grid.transform.position != position, "Special-only fleet moves before tempo activation");
                         foreach (var green in new[] { first, second, third }) Activate(green);
                         float beatBefore = music.BeatPosition;
                         session.Tick(0); music.UpdatePlayback();
@@ -190,7 +190,7 @@ namespace CandyCruisers.Editor
                 });
             }
             finally { Time.timeScale = originalTimeScale; }
-            Debug.Log("Special Green tempo checks passed: one-shot activation, stationary specials, persistent up arrows, one-beat tempo ramps, down arrows, pause and full-fleet limits.");
+            Debug.Log("Special Green tempo checks passed: one-shot activation, retained Green movement, persistent up arrows, one-beat tempo ramps, down arrows, pause and full-fleet limits.");
         }
 
         internal static void Activate(GridEnemy green)

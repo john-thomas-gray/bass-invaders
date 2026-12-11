@@ -26,21 +26,20 @@ namespace CandyCruisers
                 return count;
             }
         }
-        public int RegularGreenCount
+        public int RegularGreenCount => CountGreens(false);
+        public int MovementGreenCount => CountGreens(true);
+        private int CountGreens(bool includeSpecial)
         {
-            get
+            int count = 0;
+            for (int row = 0; row < GridModel.Rows; row++)
+            for (int column = 0; column < GridModel.Columns; column++)
             {
-                int count = 0;
-                for (int row = 0; row < GridModel.Rows; row++)
-                for (int column = 0; column < GridModel.Columns; column++)
-                {
-                    var cell = Model.At(column, row);
-                    if (cell == null) continue;
-                    var view = View(cell.Id);
-                    if ((view?.GetComponent<EnemyAbilities>()?.AbilityColor ?? cell.Color) == EnemyColor.Green && view?.IsSpecial != true) count++;
-                }
-                return count;
+                var cell = Model.At(column, row);
+                if (cell == null) continue;
+                var view = View(cell.Id);
+                if ((view?.GetComponent<EnemyAbilities>()?.AbilityColor ?? cell.Color) == EnemyColor.Green && (includeSpecial || view?.IsSpecial != true)) count++;
             }
+            return count;
         }
         public int ActiveGreenTempoCount
         {

@@ -148,7 +148,7 @@ namespace CandyCruisers
             }
             BeginMenuArrival();
         }
-        [SerializeField, Range(RunProgress.DevelopmentLevel, RunProgress.MaxMenuStartLevel)] private int startLevel = RunProgress.MinLevel;
+        [SerializeField, Range(RunProgress.TestLevel2, RunProgress.MaxMenuStartLevel)] private int startLevel = RunProgress.MinLevel;
         private static readonly EnemyColor[] PreviewRegularColors = {
             EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green, EnemyColor.Purple, EnemyColor.Yellow, EnemyColor.Orange
         };
@@ -270,7 +270,7 @@ namespace CandyCruisers
             get => startLevel;
             set
             {
-                startLevel = value <= RunProgress.DevelopmentLevel ? RunProgress.DevelopmentLevel : RunProgress.ClampMenuStartLevel(value);
+                startLevel = RunProgress.IsTestLevel(value) ? value : value <= RunProgress.DevelopmentLevel ? RunProgress.DevelopmentLevel : RunProgress.ClampMenuStartLevel(value);
                 rememberedStartLevel = startLevel;
             }
         }
@@ -303,7 +303,7 @@ namespace CandyCruisers
             !arriving && introElapsed >= MenuWordIntroDuration;
 
         private int ClampSelectableStartLevel(int level) =>
-            Mathf.Clamp(level, RunProgress.DevelopmentLevel, SelectableMaxStartLevel);
+            Mathf.Clamp(level, RunProgress.TestLevel2, SelectableMaxStartLevel);
 
         private void SetSelectableStartLevel(int level)
         {
@@ -725,7 +725,7 @@ namespace CandyCruisers
 
         private static readonly KeyCode[] MenuKeys = { KeyCode.P, KeyCode.Escape, KeyCode.Return,
             KeyCode.KeypadEnter, KeyCode.Space, KeyCode.R, KeyCode.M, KeyCode.LeftArrow, KeyCode.RightArrow,
-            KeyCode.S, KeyCode.UpArrow, KeyCode.DownArrow,
+            KeyCode.T, KeyCode.S, KeyCode.UpArrow, KeyCode.DownArrow,
             KeyCode.I, KeyCode.F7, KeyCode.F9, KeyCode.F10, KeyCode.Alpha0, KeyCode.Alpha1, KeyCode.Alpha2, KeyCode.Alpha3, KeyCode.Alpha4,
             KeyCode.Alpha5, KeyCode.Alpha6, KeyCode.Alpha7, KeyCode.Alpha8, KeyCode.Alpha9,
             KeyCode.Keypad0, KeyCode.Keypad1, KeyCode.Keypad2, KeyCode.Keypad3, KeyCode.Keypad4,
@@ -768,6 +768,8 @@ namespace CandyCruisers
                 TogglePlayerInvincible();
                 return true;
             }
+            if (key == KeyCode.T && State == RunState.MainMenu && MainMenuLevelSelectVisible)
+            { menuLevelDigits = "t"; StartLevel = RunProgress.TestLevel; return true; }
             if (HandleMenuLevelDigit(key)) return true;
             if (key == KeyCode.P || key == KeyCode.Escape)
             {
@@ -808,6 +810,11 @@ namespace CandyCruisers
             if (State != RunState.MainMenu || !MainMenuLevelSelectVisible) return false;
             int digit = MenuDigit(key);
             if (digit < 0) return false;
+            if (menuLevelDigits == "t")
+            {
+                menuLevelDigits = "";
+                if (digit == 2) { SetSelectableStartLevel(RunProgress.TestLevel2); return true; }
+            }
             if (menuLevelDigits.Length >= 2) menuLevelDigits = "";
             menuLevelDigits += digit.ToString();
             SetSelectableStartLevel(int.Parse(menuLevelDigits));
@@ -1339,7 +1346,7 @@ namespace CandyCruisers
 
         private void RecordLeaderboard()
         {
-            if (leaderboardRecorded || PresentationPreview || IsAutomatedPlaytest || Progress.IsDevelopmentLevel) return;
+            if (leaderboardRecorded || PresentationPreview || IsAutomatedPlaytest || Progress.IsEndlessLevel) return;
             leaderboardRecorded = true;
             LastLeaderboardRank = LocalLeaderboard.Submit(Progress.Score, Progress.Level);
         }

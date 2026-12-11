@@ -115,7 +115,7 @@ namespace CandyCruisers
                 movementPulseDuration = Mathf.Max(.0001f, movementPulseEndSeconds - movementPulseMusicSeconds);
             }
             movementPulseRemaining = movementPulseDuration;
-            BeginGreenCloak(false, movementPulseDuration);
+            BeginGreenCloak(tempoArrow, movementPulseDuration);
             Tick(0, EnemyColor.Green, 0);
         }
         public void TempoUp()

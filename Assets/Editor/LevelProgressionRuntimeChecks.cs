@@ -183,8 +183,9 @@ namespace CandyCruisers.Editor
                 else if ((stage == 8 || stage == 9) && session.State == GameSession.RunState.Playing)
                 {
                     Check(session.Progress.IsDevelopmentLevel && session.Progress.ClearedFleets == 0 &&
-                        session.Progress.ActiveLevelProgressFraction == 0 && grid.Model.Count == 6,
-                        "Development starts and repeats its six-color scenario without progression: level=" + session.Progress.Level +
+                        session.Progress.ActiveLevelProgressFraction == 0 &&
+                        grid.Model.Count == SpawnScript.Plan(session.CurrentLevelDefinition.fleets[0], false).CellCount,
+                        "Development starts and repeats its authored scenario without progression: level=" + session.Progress.Level +
                         ", cleared=" + session.Progress.ClearedFleets + ", enemies=" + grid.Model.Count);
                     if (stage == 8)
                     {
@@ -195,12 +196,50 @@ namespace CandyCruisers.Editor
                         stage = 9;
                         return;
                     }
+                    foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
+                        if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                    session.StartLevel = RunProgress.TestLevel;
+                    typeof(GameSession).GetProperty("State").SetValue(session, GameSession.RunState.MainMenu);
+                    session.ClearCelebration.Reset();
+                    session.StartRun();
+                    stage = 10;
+                }
+                else if (stage >= 10 && stage <= 13 && session.State == GameSession.RunState.Playing)
+                {
+                    int testLevel = stage < 12 ? RunProgress.TestLevel : RunProgress.TestLevel2;
+                    int width = stage < 12 ? 5 : 6;
+                    Check(session.Progress.Level == testLevel && !session.Progress.LevelUpPending &&
+                        session.Progress.ClearedFleets == 0 && grid.Model.Count == 7 * width &&
+                        grid.Fleet.ActivePlan.Columns == width && grid.Fleet.ActivePlan.Rows == 7,
+                        "Live test level opens and refills seven full shaped rows forever");
+                    Check(grid.Fleet.ActivePlan.Colors.Count == 5 && !grid.Fleet.ActivePlan.Contains(EnemyColor.Orange) &&
+                        grid.Model.AvailableColors().Count == 5 && grid.Model.ColorCount(EnemyColor.Orange) == 0,
+                        "Every live test opening and refill contains all five non-Orange colors");
+                    Check(grid.Fleet.ActivePlan.RowShapes.Count == (stage < 12 ? 7 : 8), "Live fleet retains all unique shapes and mirrors");
+                    if (stage == 10 || stage == 12)
+                    {
+                        foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
+                            if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                        Check(session.State == GameSession.RunState.Refilling && session.Progress.Level == testLevel,
+                            "Clearing test level reserves another shaped fleet");
+                        stage++;
+                        return;
+                    }
+                    if (stage == 11)
+                    {
+                        foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
+                            if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                        session.StartLevel = RunProgress.TestLevel2;
+                        typeof(GameSession).GetProperty("State").SetValue(session, GameSession.RunState.MainMenu);
+                        session.ClearCelebration.Reset(); session.StartRun(); stage = 12;
+                        return;
+                    }
                     DeveloperOptions.PlayerInvincible = previousInvincibility;
                     SpawnOverride.Enabled = previousOverride;
                     SessionState.SetBool(Pending, false);
                     MetronomeCheckSettings.EndRuntime(Pending);
                     Debug.Log("Level progression runtime checks passed: " + SessionState.GetString(Pending + ".Size", "desktop") +
-                        ", JSON source, sparse opening, round-wide assignments, opening and incoming wildcards, required colors, partial clears, every scripted fleet, progress bar, level change, refill, bars, background and soundtrack selection.");
+                        ", JSON source, sparse opening, round-wide assignments, opening and incoming wildcards, required colors, partial clears, every scripted fleet, progress bar, level change, refill, bars, background, soundtrack selection and endless shaped test fleets.");
                     EditorApplication.Exit(0);
                 }
             }

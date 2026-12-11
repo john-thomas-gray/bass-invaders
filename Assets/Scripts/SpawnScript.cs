@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace CandyCruisers
 {
@@ -24,6 +25,46 @@ namespace CandyCruisers
         {
             if (definition == null || definition.initialFleet == null || definition.initialFleet.Length == 0 ||
                 definition.lineSpawns == null || definition.requiredColors == null) return null;
+            if (definition.rowShapes != null && definition.rowShapes.Length > 0)
+            {
+                var generated = new List<EnemyColor?>();
+                var palette = LevelDefinition.UniqueColors(definition.possibleColors);
+                for (int row = 0; row < definition.initialFleet.Length; row++)
+                {
+                    var available = new List<EnemyColor>(palette);
+                    if (generated.Contains(EnemyColor.Orange)) available.Remove(EnemyColor.Orange);
+                    var cells = ShapeRow(definition.rowShapes, available, randomize);
+                    if (cells == null) return null;
+                    generated.AddRange(cells);
+                }
+                int width = definition.initialFleet[0].Length;
+                // Repair coverage by recoloring whole row-local groups, preserving every shape
+                // and every required color already present. No random retries are necessary.
+                foreach (var required in definition.requiredColors)
+                {
+                    if (!palette.Contains(required)) return null;
+                    if (generated.Contains(required)) continue;
+                    bool assigned = false;
+                    for (int start = 0; start < generated.Count && !assigned; start += width)
+                    {
+                        var row = generated.GetRange(start, width);
+                        foreach (var previous in row.Distinct())
+                        {
+                            int count = row.Count(cell => cell == previous);
+                            if (required == EnemyColor.Orange && count != 1) continue;
+                            if (previous.HasValue && definition.requiredColors.Contains(previous.Value) &&
+                                generated.Count(cell => cell == previous) == count) continue;
+                            for (int column = 0; column < width; column++)
+                                if (row[column] == previous) generated[start + column] = required;
+                            assigned = true;
+                            break;
+                        }
+                    }
+                    if (!assigned) return null;
+                }
+                return new FleetPlan(generated.ToArray(), width,
+                    lineSpawns: definition.lineSpawns, rowShapes: definition.rowShapes);
+            }
             string pattern = string.Join("/", definition.initialFleet);
             var mandatory = new HashSet<EnemyColor>(definition.requiredColors);
             var digits = new List<char>();
@@ -83,6 +124,41 @@ namespace CandyCruisers
             }
             Bind(0);
             return result;
+        }
+
+        // Each row draws its own injective color mapping. Orange can only occupy a singleton.
+        public static EnemyColor?[] ShapeRow(IReadOnlyList<string> shapes, IReadOnlyList<EnemyColor> palette, bool randomize = true)
+        {
+            var candidates = new List<string>();
+            foreach (string shape in shapes)
+            {
+                var groups = new HashSet<char>(shape);
+                int ordinary = 0;
+                foreach (var color in palette) if (color != EnemyColor.Orange) ordinary++;
+                bool singleton = false;
+                foreach (char group in groups)
+                    if (shape.IndexOf(group) == shape.LastIndexOf(group)) singleton = true;
+                if (groups.Count <= ordinary || singleton && palette.Contains(EnemyColor.Orange) && groups.Count <= ordinary + 1)
+                    candidates.Add(shape);
+            }
+            if (candidates.Count == 0) return null;
+            string selected = candidates[randomize ? UnityEngine.Random.Range(0, candidates.Count) : 0];
+            var pool = new List<EnemyColor>(palette);
+            if (randomize) Shuffle(pool);
+            var bindings = new Dictionary<char, EnemyColor>();
+            // Repeated groups bind first so a singleton cannot consume their last ordinary color.
+            var ordered = new List<char>();
+            foreach (char group in selected) if (!ordered.Contains(group)) ordered.Add(group);
+            ordered.Sort((a, b) => (selected.IndexOf(a) == selected.LastIndexOf(a) ? 1 : 0)
+                .CompareTo(selected.IndexOf(b) == selected.LastIndexOf(b) ? 1 : 0));
+            foreach (char group in ordered)
+            {
+                bool repeated = selected.IndexOf(group) != selected.LastIndexOf(group);
+                int index = pool.FindIndex(color => !repeated || color != EnemyColor.Orange);
+                if (index < 0) return null;
+                bindings[group] = pool[index]; pool.RemoveAt(index);
+            }
+            return Decode(selected, bindings);
         }
 
         public static EnemyColor?[] Decode(string pattern, IReadOnlyDictionary<char, EnemyColor> bindings,

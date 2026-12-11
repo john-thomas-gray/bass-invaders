@@ -294,3 +294,11 @@ library references, mixed exact/random sequences, subset unions, repeat policies
 sequence retention and rerolls, independent fleet widths and palettes, optional required colors, incoming-line
 loops and resets, level/reset behavior, clear locks, full-clear advancement and shared
 fleet state. Runtime checks cover desktop and phone layouts.
+
+### Test level t
+
+Select `t` to the left of `D` in the menu, or press T on desktop. This endless test uses level 7 movement and ability timing. Each opening and replacement fleet contains seven full rows of five enemies (35 total). Rows independently draw from `12233`, `12221`, `11222`, `11211`, `12121` and their horizontal mirrors (symmetric shapes appear once). Each row independently assigns distinct colors to its numbered groups. Incoming lines use the same shapes and the current fleet palette, respecting cleared-color locks. If too few colors remain to form any shape, no incoming row is added. Orange is excluded. Every opening and replacement fleet must include Red, Blue, Green, Purple and Yellow; required-color coverage preserves each row’s shape and distinct group colors. Test runs do not advance numbered progression or enter the leaderboard.
+
+### Test level T2
+
+Select `T2` to the left of `t`, or type T then 2 on desktop. It follows the same rules as `t`, including endless level 7 difficulty, seven full rows (42 enemies), no Orange, and all five remaining colors in every opening and replacement fleet. Rows are six enemies wide and independently draw from `111222`, `112233`, `122221`, `122333`, `121121` and their horizontal reverses. Symmetric patterns appear once. Incoming rows use this same pool and respect the fleet palette and cleared-color locks.

@@ -6,7 +6,7 @@ namespace CandyCruisers
     {
         public const float SpecialGreenTempoIncrease = .03f;
 
-        public static float FleetSpeedMultiplier(int level) => Mathf.Min(2, 1 + .03f * Mathf.Max(0, level - 1));
+        public static float FleetSpeedMultiplier(int level) => Mathf.Min(2, 1 + .03f * Mathf.Max(0, RunProgress.DifficultyLevel(level) - 1));
 
         public static Vector2Int CooldownBeats(EnemyColor color, int level, bool special = false)
         {
@@ -23,7 +23,7 @@ namespace CandyCruisers
             // Level 9 preserves the former level-1 range, including its minimum variance.
             range.y = Mathf.Max(range.x + 3, range.y);
             // Each level shortens both endpoints by 10%. Keep the shared whole-beat floor.
-            float scale = Mathf.Pow(.9f, Mathf.Max(1, level) - 9);
+            float scale = Mathf.Pow(.9f, Mathf.Max(1, RunProgress.DifficultyLevel(level)) - 9);
             range.x = Mathf.Max(AbilityBeatClock.DefaultBeatSeconds, range.x * scale);
             range.y = Mathf.Max(AbilityBeatClock.DefaultBeatSeconds, range.y * scale);
             return range;

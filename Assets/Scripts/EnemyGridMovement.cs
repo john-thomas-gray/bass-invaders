@@ -28,7 +28,7 @@ namespace CandyCruisers
         public int Direction { get; private set; } = 1;
         public float CurrentSpeed => speed * CombatBalance.FleetSpeedMultiplier(GetComponent<GameSession>()?.Progress.Level ?? 1)
             // Keep the original beat cadence; each Green contributes 80% of its former distance.
-            * (useLegacyMovement ? 1 : .08f * GetComponent<EnemyGrid>().RegularGreenCount);
+            * (useLegacyMovement ? 1 : .08f * GetComponent<EnemyGrid>().MovementGreenCount);
         public event System.Action SweepEnded;
 
         private void Awake() => Initialize();
@@ -113,7 +113,7 @@ namespace CandyCruisers
                 if (currentSpeed <= 0 || !grid.OccupiedHorizontalBounds(out float left, out float right) ||
                     right - left >= 2f * PlayerMovement.HalfWidth)
                 {
-                    if (grid.RegularGreenCount == 0 || grid.Fleet.Count == 0)
+                    if (grid.MovementGreenCount == 0 || grid.Fleet.Count == 0)
                     {
                         greenOrder.Clear();
                         pulsedGreens.Clear();
@@ -177,7 +177,7 @@ namespace CandyCruisers
             for (int column = 0; column < GridModel.Columns; column++)
             {
                 var enemy = grid.Model.At(column, row);
-                if (enemy == null || (grid.View(enemy.Id)?.GetComponent<EnemyAbilities>()?.AbilityColor ?? enemy.Color) != EnemyColor.Green || grid.View(enemy.Id)?.IsSpecial == true) continue;
+                if (enemy == null || (grid.View(enemy.Id)?.GetComponent<EnemyAbilities>()?.AbilityColor ?? enemy.Color) != EnemyColor.Green) continue;
                 liveGreens.Add(enemy.Id);
                 if (!pulsedGreens.Contains(enemy.Id) && !greenOrder.Contains(enemy.Id)) greenOrder.Add(enemy.Id);
             }
@@ -190,7 +190,7 @@ namespace CandyCruisers
                 for (int column = 0; column < GridModel.Columns; column++)
                 {
                     var enemy = grid.Model.At(column, row);
-                    if (enemy != null && (grid.View(enemy.Id)?.GetComponent<EnemyAbilities>()?.AbilityColor ?? enemy.Color) == EnemyColor.Green && grid.View(enemy.Id)?.IsSpecial != true) greenOrder.Add(enemy.Id);
+                    if (enemy != null && (grid.View(enemy.Id)?.GetComponent<EnemyAbilities>()?.AbilityColor ?? enemy.Color) == EnemyColor.Green) greenOrder.Add(enemy.Id);
                 }
             }
             if (greenOrder.Count == 0) return;
@@ -206,7 +206,7 @@ namespace CandyCruisers
         {
             Initialize();
             if (!enabled || remaining < 0 || double.IsNaN(remaining) || double.IsInfinity(remaining)) return;
-            if (!useLegacyMovement && grid.RegularGreenCount == 0) return;
+            if (!useLegacyMovement && grid.MovementGreenCount == 0) return;
             int version = resetVersion;
             while (remaining >= 0 && enabled && version == resetVersion)
             {
@@ -227,7 +227,7 @@ namespace CandyCruisers
                 if (remaining <= 0) return;
                 // A callback may spawn, reindex, end the run, or reset the fleet.
                 // Re-read occupancy before spending the frame's remaining movement.
-                if (!useLegacyMovement && grid.RegularGreenCount == 0) return;
+                if (!useLegacyMovement && grid.MovementGreenCount == 0) return;
             }
         }
 

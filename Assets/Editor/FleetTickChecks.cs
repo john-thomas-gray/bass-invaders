@@ -7,8 +7,47 @@ namespace CandyCruisers.Editor
 {
     public static class FleetTickChecks
     {
+        private static void CheckSpecialOnlyMovement()
+        {
+            foreach (int rate in new[] { 1, 30, 60, 120 })
+                SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+                {
+                    var greens = Enumerable.Range(0, 3).Select(column =>
+                        ProgressionChecks.Add(grid, EnemyColor.Green, column, 0)).ToArray();
+                    grid.RefreshSpecials();
+                    SpecialGreenTempoChecks.Activate(greens[0]);
+                    var movement = grid.GetComponent<EnemyGridMovement>();
+                    var pulses = new List<int>();
+                    movement.GreenPulsed += pulses.Add;
+                    double duration = AbilityBeatClock.DefaultBeatSeconds * 6;
+                    int frames = rate == 1 ? 1 : (int)Math.Ceiling(duration * rate);
+                    float expected = movement.CurrentSpeed * (float)duration;
+                    for (int frame = 0; frame < frames; frame++) movement.Tick(duration / frames);
+                    Check(Mathf.Abs(grid.transform.position.x - expected) < .0001f &&
+                        pulses.SequenceEqual(Enumerable.Range(0, 6).Select(i => greens[i % 3].Id)),
+                        "Special-only fleets retain ordinary movement and fair beat rotation across frame rates");
+                    Check(greens[0].GetComponent<EnemyAbilities>().GreenTempoActive,
+                        "Movement preserves the special tempo activation");
+                    grid.SetColor(greens[0].Id, EnemyColor.Red);
+                    greens[0].GetComponent<EnemyAbilities>().Tick(0);
+                    Check(grid.MovementGreenCount == 2 && movement.CurrentSpeed > 0,
+                        "Recolored Greens leave the movement roster");
+                    foreach (var green in greens.Skip(1))
+                    {
+                        grid.SetColor(green.Id, EnemyColor.Red);
+                        green.GetComponent<EnemyAbilities>().Tick(0);
+                    }
+                    var position = grid.transform.position;
+                    int count = pulses.Count;
+                    movement.Tick(duration);
+                    Check(movement.CurrentSpeed == 0 && grid.transform.position == position && pulses.Count == count,
+                        "Removing the last Green stops movement and pulses");
+                });
+        }
+
         public static void Run()
         {
+            CheckSpecialOnlyMovement();
             foreach (int frames in new[] { 1, 60, 600 })
             {
                 var root = new GameObject("Fleet tick fixture", typeof(EnemyGrid), typeof(EnemyGridMovement));
@@ -263,8 +302,8 @@ namespace CandyCruisers.Editor
                 var regular = ProgressionChecks.Add(grid, EnemyColor.Green, 4, 2);
                 grid.RefreshSpecials();
                 SpecialGreenTempoChecks.Activate(special);
-                Check(grid.RegularGreenCount == 1 && grid.SpecialGreenCount == 3,
-                    "Mixed fleet counts only its ordinary Green toward movement");
+                Check(grid.RegularGreenCount == 1 && grid.SpecialGreenCount == 3 && grid.MovementGreenCount == 4,
+                    "Mixed fleet counts ordinary and special Greens toward movement");
                 var movement = grid.GetComponent<EnemyGridMovement>();
                 var music = grid.gameObject.AddComponent<GameplayMusicPlayer>();
                 music.PreviewTempo = 120;
@@ -272,10 +311,13 @@ namespace CandyCruisers.Editor
                 movement.GreenPulsed += pulses.Add;
                 music.PreviewTime = 20;
                 movement.Tick(.01);
-                music.PreviewTime = 20.5f;
-                movement.Tick(.01);
-                Check(pulses.SequenceEqual(new[] { regular.Id }),
-                    "An activated special does not block the regular Green's turn");
+                for (int beat = 1; beat <= 4; beat++)
+                {
+                    music.PreviewTime = 20 + beat * .5f;
+                    movement.Tick(.01);
+                }
+                Check(pulses.Count == 4 && pulses[0] == special.Id && pulses[3] == regular.Id && pulses.Distinct().Count() == 4,
+                    "Activated specials, unactivated specials and ordinary Greens each get a turn");
 
                 // A gap between songs can temporarily release movement to its fallback clock.
                 music.PreviewTime = null;
@@ -293,8 +335,8 @@ namespace CandyCruisers.Editor
                 Check(pulses.Count == before, "Acquiring a new song does not replay its earlier beats");
                 music.PreviewTime = 10.5f;
                 movement.Tick(.01);
-                Check(pulses.Count == before + 1 && pulses.All(id => id == regular.Id),
-                    "Regular Greens keep pulsing on the replacement song with specials present");
+                Check(pulses.Count == before + 1 && pulses.All(id => grid.View(id)?.GetComponent<EnemyAbilities>().AbilityColor == EnemyColor.Green),
+                    "All Greens keep pulsing on the replacement song");
 
                 var firstClip = AudioClip.Create("Movement clock A", 44100 * 40, 1, 44100, false);
                 var secondClip = AudioClip.Create("Movement clock B", 44100 * 40, 1, 44100, false);
@@ -322,7 +364,7 @@ namespace CandyCruisers.Editor
                         movement.Tick(.01);
                         AdvanceAudioBeat();
                         Check(pulses.Count == before + 1,
-                            "Regular Green movement and arrows resume while the restarted music continues");
+                            "Green movement and arrows resume while the restarted music continues");
 
                         var position = grid.transform.position;
                         before = pulses.Count;
@@ -334,7 +376,7 @@ namespace CandyCruisers.Editor
                         Check(pulses.Count == before && grid.transform.position == position,
                             "A later position in a replacement clip cannot fast-forward fleet movement");
                         AdvanceAudioBeat();
-                        Check(pulses.Count == before + 1 && pulses.All(id => id == regular.Id),
+                        Check(pulses.Count == before + 1 && pulses.All(id => grid.View(id)?.GetComponent<EnemyAbilities>().AbilityColor == EnemyColor.Green),
                             "Clip replacement preserves every-beat movement and excludes specials from the rotation");
                     }
                 }

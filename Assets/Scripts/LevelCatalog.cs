@@ -14,13 +14,19 @@ namespace CandyCruisers
         public readonly Dictionary<string, FleetDefinition> fleetLibrary = new Dictionary<string, FleetDefinition>(StringComparer.Ordinal);
         public readonly Dictionary<string, string[]> fleetSubsets = new Dictionary<string, string[]>(StringComparer.Ordinal);
         public LevelDefinition developmentLevel;
+        public LevelDefinition testLevel;
+        public LevelDefinition testLevel2;
         public LevelDefinition[] levels = Array.Empty<LevelDefinition>();
-        public LevelDefinition ForLevel(int number) => number == RunProgress.DevelopmentLevel ? developmentLevel : number < 1 || levels == null || levels.Length == 0 ? null :
+        public LevelDefinition ForLevel(int number) => number == RunProgress.TestLevel2 ? testLevel2 : number == RunProgress.TestLevel ? testLevel : number == RunProgress.DevelopmentLevel ? developmentLevel : number < 1 || levels == null || levels.Length == 0 ? null :
             levels[Math.Min(number, levels.Length) - 1];
 
         public List<string> ValidationErrors()
         {
             var errors = new List<string>();
+            if (testLevel2 != null)
+                foreach (string error in testLevel2.ValidationErrors()) errors.Add("Level T2: " + error);
+            if (testLevel != null)
+                foreach (string error in testLevel.ValidationErrors()) errors.Add("Level t: " + error);
             if (developmentLevel != null)
                 foreach (string error in developmentLevel.ValidationErrors()) errors.Add("Level D: " + error);
             if (levels == null || levels.Length == 0) errors.Add("The level map needs level 1.");
@@ -51,14 +57,16 @@ namespace CandyCruisers
                 if (version == 3) Fields(root, "schemaVersion", "levels");
                 else Fields(root, "schemaVersion", "fleetLibrary", "fleetSubsets", "levels");
                 if (!(root["levels"] is JObject entries) || entries.Count == 0) throw new FormatException("levels must be an object containing level 1.");
-                var catalog = new LevelCatalog { levels = new LevelDefinition[entries.Count - (entries.Property("D") != null ? 1 : 0)] };
+                var catalog = new LevelCatalog { levels = new LevelDefinition[entries.Count - (entries.Property("D") != null ? 1 : 0) - (entries.Property("t") != null ? 1 : 0) - (entries.Property("T2") != null ? 1 : 0)] };
                 if (version == 4) catalog.ReadLibrary(root);
                 foreach (var entry in entries.Properties())
                 {
                     bool development = entry.Name == "D";
+                    bool test = entry.Name == "t";
+                    bool test2 = entry.Name == "T2";
                     int number = RunProgress.DevelopmentLevel;
-                    if (!development && (!int.TryParse(entry.Name, out number) || number < 1 || number > catalog.levels.Length || entry.Name != number.ToString()))
-                        throw new FormatException("Level keys must be D or consecutive numbers starting at 1.");
+                    if (!development && !test && !test2 && (!int.TryParse(entry.Name, out number) || number < 1 || number > catalog.levels.Length || entry.Name != number.ToString()))
+                        throw new FormatException("Level keys must be D, t, T2 or consecutive numbers starting at 1.");
                     if (!(entry.Value is JObject data)) throw new FormatException("Level " + number + " must be an object.");
                     Fields(data, "backgroundImage", "possibleSoundtrackTracks", "fleets");
                     var level = new LevelDefinition {
@@ -75,7 +83,9 @@ namespace CandyCruisers
                         level.backgroundImage = Resources.Load<Sprite>(image);
                         if (level.backgroundImage == null) throw new FormatException("Level " + number + ": background sprite '" + image + "' was not found under Resources.");
                     }
-                    if (development) catalog.developmentLevel = level;
+                    if (test2) catalog.testLevel2 = level;
+                    else if (test) catalog.testLevel = level;
+                    else if (development) catalog.developmentLevel = level;
                     else catalog.levels[number - 1] = level;
                 }
                 var errors = catalog.ValidationErrors();
@@ -109,9 +119,10 @@ namespace CandyCruisers
         }
         private static FleetDefinition Fleet(JObject entry)
         {
-            Fields(entry, "possibleColors", "requiredColors", "initialFleet", "lineSpawns");
+            Fields(entry, "possibleColors", "requiredColors", "initialFleet", "lineSpawns", "rowShapes");
             return new FleetDefinition
             {
+                rowShapes = entry.Property("rowShapes") == null ? Array.Empty<string>() : Strings(entry, "rowShapes"),
                 possibleColors = Colors(entry, "possibleColors"),
                 requiredColors = entry.Property("requiredColors") == null ? Array.Empty<EnemyColor>() : Colors(entry, "requiredColors"),
                 initialFleet = Strings(entry, "initialFleet"),

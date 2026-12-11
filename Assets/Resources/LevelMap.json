@@ -629,6 +629,81 @@
       "lineSpawns": [
         "******"
       ]
+    },
+    "level-t-fleet-01": {
+      "possibleColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ],
+      "initialFleet": [
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****"
+      ],
+      "lineSpawns": [
+        "*****"
+      ],
+      "rowShapes": [
+        "12233",
+        "33221",
+        "12221",
+        "11222",
+        "22211",
+        "11211",
+        "12121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ]
+    },
+    "level-t2-fleet-01": {
+      "possibleColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ],
+      "initialFleet": [
+        "******",
+        "******",
+        "******",
+        "******",
+        "******",
+        "******",
+        "******"
+      ],
+      "lineSpawns": [
+        "******"
+      ],
+      "rowShapes": [
+        "111222",
+        "222111",
+        "112233",
+        "332211",
+        "122221",
+        "122333",
+        "333221",
+        "121121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ]
     }
   },
   "fleetSubsets": {
@@ -690,6 +765,12 @@
     ],
     "level-8": [
       "level-8-fleet-01"
+    ],
+    "level-t": [
+      "level-t-fleet-01"
+    ],
+    "level-t2": [
+      "level-t2-fleet-01"
     ]
   },
   "levels": {
@@ -849,6 +930,24 @@
             ],
             "allowRepeats": false
           }
+        }
+      ]
+    },
+    "t": {
+      "backgroundImage": "",
+      "possibleSoundtrackTracks": [],
+      "fleets": [
+        {
+          "fleet": "level-t-fleet-01"
+        }
+      ]
+    },
+    "T2": {
+      "backgroundImage": "",
+      "possibleSoundtrackTracks": [],
+      "fleets": [
+        {
+          "fleet": "level-t2-fleet-01"
         }
       ]
     }

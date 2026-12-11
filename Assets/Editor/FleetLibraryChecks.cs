@@ -144,9 +144,9 @@ namespace CandyCruisers.Editor
             Check(saved.fleetLibrary.Count > 0, "The shipped map has a shared fleet library");
             foreach (var entry in ((JObject)root["levels"]).Properties())
             {
-                var level = saved.ForLevel(entry.Name == "D" ? 0 : int.Parse(entry.Name));
+                var level = saved.ForLevel(entry.Name == "T2" ? RunProgress.TestLevel2 : entry.Name == "t" ? RunProgress.TestLevel : entry.Name == "D" ? 0 : int.Parse(entry.Name));
                 var ids = saved.fleetSubsets["level-" + entry.Name.ToLowerInvariant()];
-                bool random = entry.Name != "D" && int.Parse(entry.Name) >= 5;
+                bool random = entry.Name != "T2" && entry.Name != "t" && entry.Name != "D" && int.Parse(entry.Name) >= 5;
                 Check(level.fleets.Length == ids.Length, "Migration preserves completion count for " + entry.Name);
                 var sequence = level.ResolveFleets();
                 if (random)

@@ -329,17 +329,18 @@ mimic's temporary split-color material.
 
 ## Green: Count-Based Movement
 
-Default average movement is `0.024 * liveRegularGreenCount * levelSpeedMultiplier`
+Default average movement is `0.024 * liveMovementGreenCount * levelSpeedMultiplier`
 world units per second at a constant tempo. There is no movement with zero Greens, including the Red/Blue-only
 opening. Counts are read from the live grid, including Yellow conversions.
 Movement is spent on every song beat at the original cadence. Each tick travels 80% of the former
-single-beat distance, using the configured `0.024 * liveRegularGreenCount *
+single-beat distance, using the configured `0.024 * liveMovementGreenCount *
 levelSpeedMultiplier` rate multiplied by the completed beat duration. The fleet moves 20% slower;
 five beats cover the distance of four former ticks. Sweep boundaries and total sweep distance stay the same,
 so a full sweep takes more ticks. If a long frame crosses multiple beats, later ticks use the updated Green count.
 
-Tier-two Greens never contribute to count-based fleet movement or dash. Promotion
-starts their ability cooldown; promotion itself does not change tempo. When the
+Tier-two Greens retain the normal count-based movement contribution and participate
+in the same movement pulse rotation as ordinary Greens. Promotion
+starts their additional tempo ability cooldown; promotion itself does not change tempo. When the
 one-beat windup completes, each special raises the shared gameplay and music
 tempo by 3%. Each special can activate only once, and its boost lasts while it
 remains an active special Green. The track keeps its current playback position.

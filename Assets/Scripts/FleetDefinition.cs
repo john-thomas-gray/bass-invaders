@@ -7,6 +7,7 @@ namespace CandyCruisers
     // colors once; all incoming lines and summons must stay within that palette.
     public sealed class FleetDefinition
     {
+        public string[] rowShapes = Array.Empty<string>();
         public EnemyColor[] possibleColors = { EnemyColor.Red, EnemyColor.Blue };
         public EnemyColor[] requiredColors = Array.Empty<EnemyColor>();
         public string[] initialFleet = { "11221", "22112" };
@@ -34,6 +35,20 @@ namespace CandyCruisers
             if (orange > 1) errors.Add("initialFleet cannot spawn more than one Orange.");
             int ignoredOccupied = 0, ignoredOrange = 0;
             ValidateRows(lineSpawns, "lineSpawns", possible, errors, ref width, ref ignoredOccupied, ref ignoredOrange);
+            if (rowShapes == null) errors.Add("rowShapes must be a list.");
+            else if (rowShapes.Length > 0)
+            {
+                foreach (string shape in rowShapes)
+                {
+                    if (string.IsNullOrEmpty(shape) || shape.Length != width) { errors.Add("rowShapes must match the fleet width."); continue; }
+                    var groups = new HashSet<char>();
+                    foreach (char symbol in shape)
+                        if (symbol < '1' || symbol > '9') errors.Add("rowShapes must contain numbered groups only.");
+                        else groups.Add(symbol);
+                    if (groups.Count > possible.Count - (possible.Contains(EnemyColor.Orange) ? 1 : 0))
+                        errors.Add("rowShapes needs enough non-Orange colors for distinct groups.");
+                }
+            }
             if (errors.Count == 0 && SpawnScript.Plan(this, false) == null)
                 errors.Add("initialFleet and lineSpawns cannot satisfy numbered groups, required colors, the initial fleet palette and one-Orange limit; incoming lines cannot introduce colors absent from initialFleet.");
             return errors;
