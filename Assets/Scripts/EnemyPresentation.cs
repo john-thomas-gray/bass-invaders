@@ -83,6 +83,19 @@ namespace CandyCruisers
         private static Material movementArrowMaterial;
         public const float SummonFlashSeconds = .42f;
         private float summonFlashRemaining;
+        private bool summonChannel;
+        private float summonChannelProgress;
+        public void SetSummonChannel(bool active, float progress)
+        {
+            if (active && summonGlow == null) SummonFlash();
+            summonChannel = active;
+            summonChannelProgress = progress;
+            if (!active)
+            {
+                summonFlashRemaining = 0;
+                if (summonGlow != null) summonGlow.enabled = summonCore.enabled = false;
+            }
+        }
         private LineRenderer summonGlow, summonCore;
         public void SummonFlash()
         {
@@ -752,10 +765,10 @@ namespace CandyCruisers
         private void PresentSummonFlash(EnemyColor color)
         {
             if (summonGlow == null) return;
-            bool active = color == EnemyColor.Purple && summonFlashRemaining > 0;
+            bool active = color == EnemyColor.Purple && (summonChannel || summonFlashRemaining > 0);
             summonGlow.enabled = summonCore.enabled = active;
             if (!active) return;
-            float age = SummonFlashSeconds - summonFlashRemaining;
+            float age = summonChannel ? Mathf.Repeat(summonChannelProgress * 3, 1) * SummonFlashSeconds : SummonFlashSeconds - summonFlashRemaining;
             // A brief white hold makes the source readable before the violet afterglow fades.
             float flash = 1 - Mathf.Clamp01((age - .08f) / (SummonFlashSeconds - .08f));
             bool yellow = GetComponent<EnemyAbilities>()?.IsDisguised == true;
@@ -780,6 +793,7 @@ namespace CandyCruisers
 
         public void Clear()
         {
+            summonChannel = false;
             ClearHostAttachment();
             RestoreCloakAlpha();
             greenCloakActive = greenCloakPermanent = false;

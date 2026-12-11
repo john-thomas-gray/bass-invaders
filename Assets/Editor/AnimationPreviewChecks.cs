@@ -32,7 +32,8 @@ namespace CandyCruisers.Editor
             (AnimationPreviewStage.Animation[])Enum.GetValues(typeof(AnimationPreviewStage.Animation));
         private static readonly AnimationPreviewStage.Animation[] PerformanceAnimations = AllAnimations
             .Where(AnimationPreviewStage.IsPerformanceAnimation).ToArray();
-        private static AnimationPreviewStage.Animation[] Animations => SessionState.GetBool(Pending + ".PerformanceOnly", false) ?
+        private static AnimationPreviewStage.Animation[] Animations => SessionState.GetBool(Pending + ".PurpleOnly", false) ?
+            new[] { AnimationPreviewStage.Animation.PurpleSummon } : SessionState.GetBool(Pending + ".PerformanceOnly", false) ?
             PerformanceAnimations : AllAnimations;
 
         static AnimationPreviewChecks()
@@ -51,8 +52,11 @@ namespace CandyCruisers.Editor
         [MenuItem("Candy Cruisers/Run Performance Preview Checks")]
         public static void RunPerformance() => Begin(true);
 
-        private static void Begin(bool performanceOnly)
+        public static void RunPurpleSummon() => Begin(false, true);
+
+        private static void Begin(bool performanceOnly, bool purpleOnly = false)
         {
+            SessionState.SetBool(Pending + ".PurpleOnly", purpleOnly);
             SessionState.SetBool(Pending + ".PerformanceOnly", performanceOnly);
             AnimationPreviewWindow.CreateScene();
             Check(!EditorBuildSettings.scenes.Any(scene => scene.path == AnimationPreviewStage.ScenePath),
@@ -75,6 +79,15 @@ namespace CandyCruisers.Editor
                 if (stage == null || !stage.Ready) return;
                 if (index >= Animations.Length)
                 {
+                    if (SessionState.GetBool(Pending + ".PurpleOnly", false))
+                    {
+                        Check(LeaderboardSnapshot() == leaderboard, "Purple preview preserves leaderboard entries");
+                        SessionState.SetBool(Pending, false);
+                        SessionState.SetBool(Pending + ".PurpleOnly", false);
+                        Debug.Log("Purple summon animation preview passed: all six colors through the three-beat portal channel.");
+                        EditorApplication.Exit(0);
+                        return;
+                    }
                     if (SessionState.GetBool(Pending + ".PerformanceOnly", false))
                     { SessionState.SetBool(Pending, false); Debug.Log("All five performance previews and their combined sequence passed."); EditorApplication.Exit(0); }
                     else CheckTransport(stage);
@@ -215,7 +228,7 @@ namespace CandyCruisers.Editor
                 if (stage.Selected == AnimationPreviewStage.Animation.ShieldDeflection)
                     Check(stage.ShotsFired == 5 && deflections == 5, "All five shot contexts hit the live shield");
                 if (stage.Selected == AnimationPreviewStage.Animation.PurpleSummon)
-                    Check(stage.SummonsShown == 6, "Purple summons all six colors through the real spawner");
+                    Check(stage.SummonsShown == 6, "Purple summons all six colors through the real spawner; observed " + stage.SummonsShown);
                 if (stage.Selected == AnimationPreviewStage.Animation.GreenTempo)
                     Check(sawGreenTempo, "Special Green activates a persistent upward tempo arrow");
                 if (stage.Selected == AnimationPreviewStage.Animation.YellowImitation)

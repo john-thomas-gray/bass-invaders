@@ -1,0 +1,106 @@
+using UnityEngine;
+
+namespace CandyCruisers
+{
+    // A telegraph occupies no model cell: falling enemies can interrupt it.
+    public sealed class SummonPortal : MonoBehaviour
+    {
+        private EnemyGrid grid;
+        private GridEnemy source;
+        private LineRenderer rift;
+        private Color tint;
+        private float progress, disperseAge;
+        public Vector2Int Cell { get; private set; }
+        public EnemyColor Color { get; private set; }
+        public bool Dispersing { get; private set; }
+        public bool IsValid => !Dispersing && grid != null && grid.gameObject.activeInHierarchy &&
+            source != null && source.isActiveAndEnabled && grid.Model.Find(source.Id) != null &&
+            (source.GetComponent<EnemyAbilities>()?.AbilityColor ?? source.Color) == EnemyColor.Purple &&
+            grid.Model.At(Cell.x, Cell.y) == null;
+
+        public static SummonPortal Create(EnemyGrid grid, GridEnemy source, Vector2Int cell, EnemyColor color)
+        {
+            var go = new GameObject("Purple summoning portal", typeof(LineRenderer), typeof(SummonPortal));
+            go.transform.SetParent(grid.transform, false);
+            go.transform.localPosition = grid.CellPosition(cell.x, cell.y);
+            var portal = go.GetComponent<SummonPortal>();
+            portal.grid = grid;
+            portal.source = source;
+            portal.Cell = cell;
+            portal.Color = color;
+            portal.tint = EnemyPalette.Get(source.GetComponent<EnemyAbilities>()?.IsDisguised == true
+                ? EnemyColor.Yellow : EnemyColor.Purple);
+            portal.rift = go.GetComponent<LineRenderer>();
+            portal.rift.sharedMaterial = EnemyPresentation.StableEffectMaterial(source.Visuals.Body);
+            portal.rift.useWorldSpace = false;
+            portal.rift.positionCount = 65;
+            portal.rift.sortingLayerID = source.Visuals.Body.sortingLayerID;
+            portal.rift.sortingOrder = source.Visuals.Body.sortingOrder + 2;
+            grid.Model.Updated += portal.Validate;
+            grid.Model.ColumnsShifted += portal.ShiftColumns;
+            portal.SetProgress(0);
+            return portal;
+        }
+
+        private void ShiftColumns(int offset)
+        {
+            Cell += Vector2Int.right * offset;
+            transform.localPosition = grid.CellPosition(Cell.x, Cell.y);
+            if (!GridModel.InBounds(Cell.x, Cell.y)) Disperse();
+        }
+        private void Unsubscribe()
+        {
+            if (grid == null) return;
+            grid.Model.Updated -= Validate;
+            grid.Model.ColumnsShifted -= ShiftColumns;
+        }
+        private void Validate() { if (!IsValid) Disperse(); }
+        public void SetProgress(float value)
+        {
+            if (Dispersing) return;
+            progress = Mathf.Clamp01(value);
+            Draw();
+        }
+        public void Disperse()
+        {
+            if (Dispersing) return;
+            Dispersing = true;
+            Unsubscribe();
+            source?.GetComponent<EnemyPresentation>()?.SetSummonChannel(false, 0);
+            Draw();
+        }
+        private void Update() => Tick(Time.deltaTime);
+        public void Tick(float seconds)
+        {
+            if (!Dispersing) Validate();
+            var session = grid != null ? grid.GetComponent<GameSession>() : null;
+            if (session != null && session.IsPaused) return;
+            if (Dispersing)
+            {
+                disperseAge += Mathf.Max(0, seconds);
+                Draw();
+                if (disperseAge >= .35f)
+                {
+                    gameObject.SetActive(false);
+                    if (Application.isPlaying) Destroy(gameObject);
+                }
+            }
+        }
+        private void Draw()
+        {
+            float fade = Mathf.Clamp01(disperseAge / .35f);
+            float radius = Mathf.Lerp(.08f, .38f, progress) + fade * .4f;
+            var color = UnityEngine.Color.Lerp(tint, UnityEngine.Color.white, .25f);
+            color.a = Mathf.Lerp(.2f, 1, progress) * (1 - fade);
+            rift.startColor = rift.endColor = color;
+            rift.startWidth = rift.endWidth = Mathf.Lerp(.018f, .055f, progress) * (1 - fade);
+            for (int i = 0; i < rift.positionCount; i++)
+            {
+                float angle = i * Mathf.PI * 2 / (rift.positionCount - 1);
+                float ripple = 1 + .10f * Mathf.Sin(i * 7 + progress * 90 + fade * 12);
+                rift.SetPosition(i, new Vector3(Mathf.Cos(angle) * .7f, Mathf.Sin(angle), 0) * (radius * ripple));
+            }
+        }
+        private void OnDestroy() => Unsubscribe();
+    }
+}

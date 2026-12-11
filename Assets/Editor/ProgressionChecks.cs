@@ -149,7 +149,7 @@ namespace CandyCruisers.Editor
                 Check(candidates.Values.SelectMany(c => c).All(c => c.y <= 4), "Ordinary Purple cannot extend deepest row");
                 int count = grid.Model.Count;
                 purple.GetComponent<EnemyAbilities>().Tick(51);
-                purple.GetComponent<EnemyAbilities>().Tick(AbilityBeatClock.DefaultBeatSeconds);
+                purple.GetComponent<EnemyAbilities>().Tick(3 * AbilityBeatClock.DefaultBeatSeconds);
                 Check(grid.Model.Count == count + 1, "Purple summons one ordinary enemy");
                 foreach (var enemy in root.GetComponentsInChildren<GridEnemy>())
                     Check(grid.Model.At(enemy.Column, enemy.Row).Id == enemy.Id, "Summon preserves model/view agreement");

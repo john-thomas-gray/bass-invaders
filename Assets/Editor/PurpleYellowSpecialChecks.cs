@@ -74,10 +74,10 @@ namespace CandyCruisers.Editor
                             "Summon flash fades to Purple without changing geometry");
                         var ability = purple.GetComponent<EnemyAbilities>();
                         ability.Tick(ability.CooldownRemaining + .01f);
-                        Check(ability.IsCasting && ability.Warning, "Purple warns for one beat before summoning");
-                        ability.Tick(AbilityBeatClock.DefaultBeatSeconds);
-                        Check(purple.Visuals.Body.color == Color.white && halo.All(line => line.enabled),
-                            "The triggering frame cannot consume the new flash, even with a large frame delta");
+                        Check(ability.IsCasting && ability.Warning, "Purple warns while materializing its portal");
+                        ability.Tick(AbilityBeatClock.DefaultBeatSeconds * 3);
+                        Check(!ability.IsCasting && halo.All(line => !line.enabled),
+                            "The caster stops flashing when the enemy appears on beat four");
                         grid.SetColor(purple.Id, EnemyColor.Blue);
                         presentation.Tick(0, EnemyColor.Blue, 0);
                         Check(halo.All(line => !line.enabled), "Recoloring cancels the summon halo");
@@ -114,11 +114,172 @@ namespace CandyCruisers.Editor
                         "Special forward-row summons still respect color-clear locks and override restrictions");
                 });
 
+                CheckPortalChannel();
                 YellowTransformationChecks.RunHostRules();
             }
             finally { SpawnOverride.Enabled = previous; SpawnOverride.Types = types; }
             Debug.Log("Purple/Yellow special checks passed: safe forward rows, spawn locks, persistent host attachments and reversion.");
         }
+        public static void RunWithPortalPreview()
+        {
+            GameplayChecks.Run();
+            CapturePortalPreview();
+        }
+
+        public static void CapturePortalPreview()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene);
+            bool previous = SpawnOverride.Enabled;
+            int types = SpawnOverride.Types;
+            try
+            {
+                SpawnOverride.Enabled = true;
+                SpawnOverride.Types = 1 << (int)EnemyColor.Red;
+                SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+                {
+                    var cameraObject = new GameObject("Portal preview camera", typeof(Camera));
+                    var camera = cameraObject.GetComponent<Camera>();
+                    camera.orthographic = true;
+                    camera.orthographicSize = 2.8f;
+                    camera.transform.position = new Vector3(0, -1, -10);
+                    camera.clearFlags = CameraClearFlags.SolidColor;
+                    camera.backgroundColor = new Color(.025f, .018f, .06f);
+                    try
+                    {
+                        var music = grid.gameObject.AddComponent<GameplayMusicPlayer>();
+                        music.PreviewTime = 0;
+                        music.PreviewTempo = 120;
+                        var source = Add(grid, EnemyColor.Purple, 2, 1);
+                        Add(grid, EnemyColor.Red, 3, 1);
+                        var ability = source.GetComponent<EnemyAbilities>();
+                        Check(ability.BeginSummoning(), "Preview starts the real summon channel");
+                        for (int beat = 0; beat <= 3; beat++)
+                        {
+                            music.PreviewTime = beat * .5f;
+                            ability.Tick(0);
+                            RenderPortal(camera, 960, 540, "purple-portal-desktop-beat-" + (beat + 1));
+                            RenderPortal(camera, 390, 844, "purple-portal-phone-beat-" + (beat + 1));
+                        }
+                        var portal = grid.GetComponentInChildren<SummonPortal>();
+                        portal.Tick(.4f);
+                        Check(ability.BeginSummoning(), "Preview can start another portal");
+                        music.PreviewTime = 2.5f;
+                        ability.Tick(0);
+                        portal = grid.GetComponentInChildren<SummonPortal>();
+                        var blocker = Add(grid, EnemyColor.Blue, 0, 0);
+                        grid.TryMove(blocker.Id, portal.Cell.x, portal.Cell.y);
+                        portal.Tick(.15f);
+                        ability.Tick(0);
+                        RenderPortal(camera, 960, 540, "purple-portal-cancelled");
+                    }
+                    finally { UnityEngine.Object.DestroyImmediate(cameraObject); }
+                });
+            }
+            finally { SpawnOverride.Enabled = previous; SpawnOverride.Types = types; }
+            Debug.Log("Purple portal previews captured: beats one through four in desktop and phone layouts, plus cancellation.");
+        }
+
+        private static void RenderPortal(Camera camera, int width, int height, string name)
+        {
+            var target = new RenderTexture(width, height, 24);
+            var pixels = new Texture2D(width, height, TextureFormat.RGB24, false);
+            var previous = RenderTexture.active;
+            try
+            {
+                camera.targetTexture = target;
+                camera.Render();
+                RenderTexture.active = target;
+                pixels.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                pixels.Apply();
+                System.IO.Directory.CreateDirectory("TestResults");
+                System.IO.File.WriteAllBytes("TestResults/" + name + ".png", pixels.EncodeToPNG());
+            }
+            finally
+            {
+                camera.targetTexture = null;
+                RenderTexture.active = previous;
+                UnityEngine.Object.DestroyImmediate(target);
+                UnityEngine.Object.DestroyImmediate(pixels);
+            }
+        }
+
+        private static void CheckPortalChannel()
+        {
+            foreach (float tempo in new[] { 60f, 180f })
+            foreach (string outcome in new[] { "spawn", "rebase", "occupied", "killed", "recolored" })
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var music = grid.gameObject.AddComponent<GameplayMusicPlayer>();
+                music.PreviewTempo = tempo;
+                music.PreviewTime = 0;
+                var source = Add(grid, EnemyColor.Purple, 2, 1);
+                Add(grid, EnemyColor.Red, 3, 1);
+                var ability = source.GetComponent<EnemyAbilities>();
+                ability.Tick(0);
+                float beatSeconds = 60 / tempo;
+                float start = ability.CooldownRemaining;
+                music.PreviewTime = start;
+                ability.Tick(0);
+                var portal = grid.GetComponentInChildren<SummonPortal>();
+                Check(portal != null && portal.IsValid && ability.IsCasting && grid.Model.Count == 2,
+                    "First beat creates only a portal at an empty destination");
+                var line = portal.GetComponent<LineRenderer>();
+                Check(line.enabled && line.startColor.a > 0 &&
+                    portal.transform.localPosition == grid.CellPosition(portal.Cell.x, portal.Cell.y),
+                    "Portal is visible at the selected grid cell");
+                float initialWidth = line.startWidth;
+                ability.Tick(100);
+                Check(grid.Model.Count == 2 && ability.IsCasting, "Paused soundtrack cannot complete a summon");
+                for (int beat = 1; beat <= 2; beat++)
+                {
+                    music.PreviewTime = start + beat * beatSeconds;
+                    ability.Tick(0);
+                    Check(grid.Model.Count == 2 && ability.IsCasting &&
+                        source.GetComponentsInChildren<LineRenderer>().Any(l => l.name == "Purple summon flash glow" && l.enabled),
+                        "Second and third beats keep the caster flashing without spawning");
+                }
+                Check(line.startWidth > initialWidth, "Portal materializes progressively over the buildup");
+                if (outcome == "rebase")
+                {
+                    var position = portal.transform.position;
+                    Check(grid.Model.TryShiftColumns(1), "Grid can rebase its column origin");
+                    grid.transform.position -= grid.CellPosition(1, 0) - grid.CellPosition(0, 0);
+                    Check(portal.IsValid && Vector3.Distance(position, portal.transform.position) < .0001f,
+                        "Column rebasing preserves the portal's world destination without cancelling");
+                }
+                if (outcome == "occupied")
+                {
+                    var falling = Add(grid, EnemyColor.Blue, 0, 0);
+                    Check(grid.TryMove(falling.Id, portal.Cell.x, portal.Cell.y), "An enemy can fall into the portal cell");
+                    Check(portal.Dispersing, "Occupation immediately disperses the portal");
+                    Remove(grid, falling);
+                }
+                else if (outcome == "killed")
+                {
+                    Remove(grid, source);
+                    Check(portal.Dispersing, "Caster death immediately disperses its independent portal");
+                }
+                else if (outcome == "recolored") grid.SetColor(source.Id, EnemyColor.Blue);
+                music.PreviewTime = start + 3 * beatSeconds;
+                if (source != null) ability.Tick(0);
+                if (outcome == "spawn" || outcome == "rebase")
+                {
+                    var spawned = grid.Model.At(portal.Cell.x, portal.Cell.y);
+                    Check(spawned != null && grid.Model.Count == 3 && !ability.IsCasting &&
+                        !grid.View(spawned.Id).GetComponent<EnemyPresentation>().IsPhasing,
+                        "Enemy appears fully on the fourth beat at the telegraphed destination");
+                    ability.Tick(100);
+                    Check(grid.Model.Count == 3, "Fourth beat spawns only once");
+                }
+                else Check(grid.Model.At(portal.Cell.x, portal.Cell.y) == null,
+                    "Interrupted portal never spawns, even after its destination becomes empty again");
+                portal.Tick(.18f);
+                Check(portal.Dispersing && line.startColor.a < 1, "Interrupted or completed portal disperses outward");
+                portal.Tick(.2f);
+                Check(!portal.gameObject.activeSelf, "Dispersed portal cleans up");
+            });
+        }
+
         private static GridEnemy Add(EnemyGrid grid, EnemyColor color, int x, int y) => ProgressionChecks.Add(grid, color, x, y);
         private static void Remove(EnemyGrid grid, GridEnemy enemy)
         { grid.Unregister(enemy); UnityEngine.Object.DestroyImmediate(enemy.gameObject); }
