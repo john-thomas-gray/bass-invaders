@@ -20,9 +20,9 @@ namespace CandyCruisers
         public Color Tint => Color.Lerp(SourceColor, Color.white, Mathf.SmoothStep(0, 1, DrainProgress));
         public float SlashProgress => Mathf.Clamp01((Age - SlashStart) / SlashSeconds);
         public float SlashOpacity => Active && Age >= SlashStart ?
-            1 - Mathf.Clamp01((Age - SplitStart) / .14f) : 0;
+            .8f * (1 - Mathf.Clamp01((Age - SplitStart) / .14f)) : 0;
         public float SplitProgress => Mathf.Clamp01((Age - SplitStart) / SplitSeconds);
-        public float Opacity => Active ? 1 - SplitProgress * SplitProgress : 0;
+        public float Opacity => Active ? .8f * (1 - SplitProgress * SplitProgress) : 0;
 
         public void Begin(int multiplier, Color color) { Multiplier = multiplier; SourceColor = color; Age = 0; }
         public void Reset() { Multiplier = 0; Age = 0; SourceColor = Color.white; }
@@ -31,7 +31,7 @@ namespace CandyCruisers
         public Rect DisplayRect(Rect resting, float screenWidth, float screenHeight)
         {
             float travel = Mathf.SmoothStep(0, 1, Age / TravelSeconds);
-            float scale = Mathf.Min(3, screenWidth * .8f / resting.width);
+            float scale = Mathf.Min(3 * 1.75f, screenWidth * .8f / resting.width);
             var size = Vector2.Lerp(resting.size, resting.size * scale, travel);
             var center = Vector2.Lerp(resting.center, new Vector2(screenWidth / 2, screenHeight / 2), travel);
             return new Rect(center - size / 2, size);

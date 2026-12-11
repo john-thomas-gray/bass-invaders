@@ -30,6 +30,7 @@ namespace CandyCruisers
         private bool movingToTarget;
         private bool pointerActive, touchPointer, nearTouchStart, pointerDragging, pointerMovedCharacter;
         public int Lives { get; private set; } = MaxLives;
+        public float MovementSpeedFor(bool touch) => touch ? touchSpeed : speed;
         public int ExtraLives => Mathf.Max(0, Lives - 1);
         public PlayerLifeIcons LifeIcons { get; } = new PlayerLifeIcons();
         public EnemyColor? ReadyColor { get; private set; }
@@ -48,6 +49,7 @@ namespace CandyCruisers
         private EnemyColor? nextWaveColor;
         private EnemyColor? returnColor;
         private bool returnColorPrepared;
+        private Color returnAccentFrom;
         private bool reservedCelebrationColor;
         public bool ShotActive => tongue != null && tongue.Active;
         public bool HasFleet => grid != null && grid.Fleet.Count > 0;
@@ -86,10 +88,11 @@ namespace CandyCruisers
             return null;
         }
         public Color DisplayColor => body != null ? body.color : Color.gray;
-        public EnemyColor? ReturnColorPreview => returnColorPrepared ?
+        public EnemyColor? ReturnColorPreview => returnColorPrepared || tongue != null && tongue.ReturnPreviewFading ?
             returnColor ?? ReadyColor ?? (tongue != null && tongue.Active ? tongue.ShotColor : (EnemyColor?)null) : null;
         public Color AccentColor => LifeIcons.RewardColor.HasValue ? EnemyPalette.Get(LifeIcons.RewardColor.Value) :
-            ReturnColorPreview.HasValue ? EnemyPalette.Get(ReturnColorPreview.Value) : DisplayColor;
+            ReturnColorPreview.HasValue ? Color.Lerp(returnAccentFrom, EnemyPalette.Get(ReturnColorPreview.Value),
+                tongue.ReturnPreviewProgress) : DisplayColor;
         public void RefreshPresentation(float time)
         {
             if (body == null) return;
@@ -100,7 +103,13 @@ namespace CandyCruisers
             bool magic = MagicPowerActive;
             var music = Music;
             float flashPhase = music != null && music.InGameplayRun ? Mathf.Max(0, music.BeatPosition) * 4 : time * 10;
-            body.color = magic ? EnemyPalette.Get(EnemyPalette.CycleColor(Mathf.FloorToInt(flashPhase))) :
+            var magicColor = EnemyPalette.Get(EnemyPalette.CycleColor(Mathf.FloorToInt(flashPhase)));
+            if (tongue != null && tongue.Retracting && returnColorPrepared)
+            {
+                body.color = tongue.PlayerReturnColor(magicColor);
+                return;
+            }
+            body.color = magic ? magicColor :
                 tongue != null && tongue.Active ? EnemyPalette.Get(tongue.ShotColor) :
                 ReadyColor.HasValue ? EnemyPalette.Get(ReadyColor.Value) : Color.gray;
         }
@@ -127,6 +136,7 @@ namespace CandyCruisers
             UnsubscribeFromGrid();
             subscribedTongue = tongue;
             if (subscribedTongue != null) subscribedTongue.Finished += OnShotFinished;
+            if (subscribedTongue != null) subscribedTongue.ExtensionStarted += OnExtensionStarted;
             if (subscribedTongue != null) subscribedTongue.RetractionStarted += OnRetractionStarted;
             if (subscribedTongue != null) subscribedTongue.Deflected += OnDeflected;
             if (subscribedTongue != null) subscribedTongue.ShieldShockArrived += OnShieldShockArrived;
@@ -139,6 +149,7 @@ namespace CandyCruisers
         private void UnsubscribeFromGrid()
         {
             if (subscribedTongue != null) subscribedTongue.Finished -= OnShotFinished;
+            if (subscribedTongue != null) subscribedTongue.ExtensionStarted -= OnExtensionStarted;
             if (subscribedTongue != null) subscribedTongue.RetractionStarted -= OnRetractionStarted;
             if (subscribedTongue != null) subscribedTongue.Deflected -= OnDeflected;
             if (subscribedTongue != null) subscribedTongue.ShieldShockArrived -= OnShieldShockArrived;
@@ -180,17 +191,24 @@ namespace CandyCruisers
             shotClearedColor = false;
             shotHitEnemy = false;
         }
+        private void OnExtensionStarted() => PrepareReturnColor(true);
+
         private void OnRetractionStarted()
         {
-            PrepareReturnColor(true);
+            PrepareReturnColor(false);
             ShotRetractionStarted?.Invoke(shotHitEnemy);
         }
 
         private void PrepareReturnColor(bool reroll)
         {
-            returnColor = SelectColor(returnColorPrepared ? returnColor : ReadyColor, reroll);
+            var previousAccent = AccentColor;
+            var selected = SelectColor(returnColorPrepared ? returnColor : ReadyColor, reroll);
+            returnColor = selected;
             returnColorPrepared = true;
-            tongue.SetReturnColor(returnColor ?? ReadyColor ?? tongue.ShotColor, MagicCharges > 0);
+            // A magic shot spends the held charges when fired; only a new clear renews them.
+            bool nextMagic = MagicCharges > 0 && (!tongue.IsMagic || shotClearedColor);
+            if (tongue.SetReturnColor(returnColor ?? ReadyColor ?? tongue.ShotColor, nextMagic))
+                returnAccentFrom = previousAccent;
         }
         private void OnDeflected()
         {
@@ -210,6 +228,7 @@ namespace CandyCruisers
         private float recoveryRemaining;
         private float recoveryElapsed;
         private bool awaitingRespawn;
+        private bool selectingHitColor;
         private bool replacementJump;
         private Vector3 replacementApex;
         private float replacementLandingY, replacementLandingX, replacementLastX;
@@ -329,7 +348,15 @@ namespace CandyCruisers
             ClearRecoveryCue();
             Lives = Mathf.Max(0, Lives - 1);
             ResetMagic();
-            tongue.Cancel();
+            selectingHitColor = true;
+            try
+            {
+                bool hadActiveShot = tongue.Active;
+                tongue.Cancel();
+                // Cancelling commits the prepared return color; idle hits select once here.
+                if (!hadActiveShot) RefreshColor(true);
+            }
+            finally { selectingHitColor = false; }
             PlayerHit?.Invoke();
             movingToTarget = false;
             finger = -1;
@@ -360,7 +387,6 @@ namespace CandyCruisers
             seconds = Mathf.Max(0, seconds);
             LifeIcons.Tick(seconds, Music);
             if (recoveryRemaining <= 0 && !replacementJump && !LifeIcons.Animating && (recoveryCue == null || recoveryCue.Finished)) return;
-            bool wasAlive = Alive;
             if (recoveryCue != null) recoveryCue.Tick(seconds);
             if (replacementJump)
             {
@@ -404,7 +430,6 @@ namespace CandyCruisers
             else recoveryRemaining = Mathf.Max(0, recoveryRemaining - seconds);
             CharacterVisuals.Ensure(gameObject).SetJumpStretch(ReplacementFalling
                 ? PlayerLifeIcons.LossVerticalScale(recoveryElapsed / PlayerLifeIcons.Duration) : 1);
-            if (!wasAlive && Alive) RefreshColor(true);
             ShowPlayer(Alive && (!RespawnProtectionActive || Mathf.FloorToInt(recoveryRemaining * 8) % 2 == 0));
         }
 
@@ -473,7 +498,7 @@ namespace CandyCruisers
         {
             if (tongue.Active)
             {
-                if (tongue.Retracting) PrepareReturnColor(false);
+                PrepareReturnColor(false);
                 return;
             }
             ReadyColor = SelectColor(ReadyColor, reroll);
@@ -484,7 +509,10 @@ namespace CandyCruisers
         {
             if (grid == null) return current;
             RefreshColorChoices();
-            var weights = cachedColorWeights;
+            // A collision can leave no reachable shooting position, and the replacement
+            // crosses enemy rows while falling. Neither should invalidate the hit color.
+            var weights = selectingHitColor || replacementJump || RespawnProtectionActive
+                ? grid.PlayerColorWeights() : cachedColorWeights;
             if (nextWaveColor.HasValue)
             {
                 var chosen = nextWaveColor;
@@ -665,11 +693,12 @@ namespace CandyCruisers
                 if (!ReadyColor.HasValue) RefreshColor();
             }
             else RefreshColor();
+            if (tongue.Active) return false;
+            shotClearedColor = false;
+            shotHitEnemy = false;
             bool magic = MagicCharges > 0;
             if (!ReadyColor.HasValue || !tongue.TryFire(ReadyColor.Value,
                 Mathf.Max(0.1f, 5.3f - tongue.transform.position.y), magic)) return false;
-            shotClearedColor = false;
-            shotHitEnemy = false;
             ShotAccepted?.Invoke();
             // Only a new color clear during this shot can renew magic.
             if (magic) ResetMagic();

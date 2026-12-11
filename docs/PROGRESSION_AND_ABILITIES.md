@@ -39,6 +39,17 @@ retain their existing return speed, and stun ends when the tongue returns or is 
 
 ## Progression
 
+Enemy ability countdowns scale with the current level when a new countdown is
+scheduled. Level 9 uses the former level-1 timings for every regular and special
+color. The whole curve is shifted three levels later: level 9 uses the previous
+level-6 timings, level 10 uses the previous level-7 timings, and so on. Each level
+shortens both ends of each range by 10%: levels 1–8 use approximately 232%, 209%,
+188%, 169%, 152%, 137%, 123%, and 111% of the level-9 timings; levels 10 and 11
+use 90% and 81%, and the same reduction continues afterward. Countdown
+ranges are converted to whole soundtrack beats, so nearby levels can share a
+rounded endpoint. The minimum is one beat; eventually all ranges reach that
+floor. Existing countdowns finish on their scheduled beats.
+
 ## Orange: Singleton Swap
 
 Orange unlocks at level 9 and never receives a special tier. Each eligible new
@@ -51,7 +62,7 @@ The older retreat-explosion behavior remains as a defensive fallback for custom
 fleets, but normal spawning can no longer produce two Oranges.
 
 On its randomized
-cooldown (with level-based maximum reduction disabled),
+level-scaled cooldown,
 it flashes, casts for .35 seconds, then swaps positions with an eligible singleton.
 The target must have no same-color or active imitation-chain connections, and
 its color must match a different enemy next to the Orange's original position.
@@ -72,6 +83,18 @@ still apply; shot combos do not multiply these environmental points or receive
 hit credit. Orange explosions never create a special tier. Both ordinary and special Yellow can attach to Orange and gain its ability.
 
 ### Quiet Player Color Assistance
+
+The tongue keeps its shot color throughout extension. As retraction starts, it
+blends toward the reserved next color (or rainbow when a new magic charge is
+ready), completing the change when 75% of its actual return distance is covered.
+The return-start length is captured when retraction begins, including early
+hits and fleet clears: only 25% of that captured length remains when the fade
+finishes, regardless of the shot's possible maximum reach.
+The player and tongue tip share this progress; the accent preview retains its
+existing one-beat fade from firing. The player and tongue fades follow distance
+rather than song tempo
+or elapsed time, including short hits and faster magic returns;
+special-shield shock retains its grey tongue visual.
 
 `EnemyGrid.PlayerColorWeights` supplies both eligibility and selection weights
 when the player needs a new color. `SelectablePlayerColors` exposes the same
@@ -598,7 +621,8 @@ transition pauses with gameplay and does not delay enemy spawning.
 At fleet clear, the spawner prepares the exact next batch using the new level
 and current override. The player keeps the outgoing shot color until the tongue
 returns, then chooses a color from that prepared batch, preferring a different
-color when available. No neutral grey state is introduced. The same batch is
+color when available. Bar celebrations do not override this choice with white
+or an outgoing earned-bar color. The same batch is
 instantiated after the pause, guaranteeing that the selected color appears.
 Override edits during the pause apply to later spawning, not the reserved batch.
 

@@ -784,6 +784,7 @@ namespace CandyCruisers
             foreach (int rate in new[] { 30, 60, 120 })
             foreach (bool mirrored in new[] { false, true })
             foreach (bool chooseBelow in new[] { false, true })
+            foreach (int hitIndex in new[] { 0, 1, 2, 3 })
             using (var board = new Board(prefabs, missile, shield))
             {
                 var cells = new GridEnemy[2, 6];
@@ -806,6 +807,13 @@ namespace CandyCruisers
                     "The body shader colors the host-facing half and lower half Red, leaving one Yellow quarter");
                 Require(board.Grid.Model.HostGroup(yellow.Id).Count == 3 && yellow.Color == EnemyColor.Yellow && !yellow.IsSpecial,
                     "Yellow joins all three real Reds without joining adjacent Greens or changing its own tier");
+                var hits = new[] { cells[0, 0], cells[1, 1], cells[1, 2], yellow };
+                board.Grid.ResolveTongueHit(hits[hitIndex].Id, EnemyColor.Red);
+                foreach (var member in hits)
+                    Require(board.Grid.View(member.Id) == null,
+                        "A Red hit anywhere in the junction clears Yellow and every connected Red branch");
+                Require(board.Grid.Model.Count == 8,
+                    "Clearing the Red junction preserves all eight neighboring Greens");
                 cases++;
             }
             foreach (int rate in new[] { 30, 60, 120 })
@@ -895,11 +903,9 @@ namespace CandyCruisers
                 int yellowId = yellow.Id;
                 board.Grid.ResolveTongueHit(hosts[hitIndex].Id, EnemyColor.Blue);
                 board.Grid.RefreshSpecials();
-                var survivor = hosts[1 - hitIndex];
-                Require(hitIndex == targetIndex ? board.Grid.View(survivor.Id) == null && board.Grid.View(yellowId) == null :
-                    board.Grid.View(survivor.Id) == survivor && !survivor.IsSpecial &&
-                        board.Grid.View(yellowId) == yellow && board.Grid.Model.IsAttached(yellowId),
-                    "Removing the chosen host destroys its regular Yellow and both host branches; another host preserves the attachment");
+                Require(board.Grid.View(hosts[0].Id) == null && board.Grid.View(hosts[1].Id) == null &&
+                    board.Grid.View(yellowId) == null,
+                    "Hitting either host branch destroys the connected regular Yellow and both host branches");
                 cases++;
             }
             foreach (int rate in new[] { 30, 60, 120 })

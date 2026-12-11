@@ -85,6 +85,7 @@ namespace CandyCruisers.Editor
             SafeRespawnChecks.Run();
             FullPlayerRowChecks.Run();
             DeflectedTongueChecks.Run();
+            TongueTipChecks.CheckCollisions();
             MissilePersistenceChecks.Run();
             MagicMultiplierChecks.Run();
             AimedRedChecks.Run();

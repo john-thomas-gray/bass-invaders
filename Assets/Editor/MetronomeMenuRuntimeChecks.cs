@@ -63,6 +63,7 @@ namespace CandyCruisers.Editor
                     Check(!MetronomeSettings.VoiceEnabled && !MetronomeSettings.VisualEnabled && !MetronomeSettings.RoundClockEnabled &&
                         session.ElapsedRoundSeconds == 0 && music.ContainsTrack(music.Source.clip.name),
                         "Fresh playback uses regular music with both metronomes off");
+                    SoundEffectsChecks.CheckTongueToggle();
                     Directory.CreateDirectory("TestResults");
                     ScreenCapture.CaptureScreenshot(prefix + "main.png");
                     Next(1);
@@ -95,12 +96,15 @@ namespace CandyCruisers.Editor
                         MetronomeSettings.RoundClockEnabled && !session.RoundClockVisible &&
                         session.ElapsedRoundSeconds == pausedSeconds && !music.ShouldPlayMusic,
                         "All options can be enabled while pause freezes elapsed round time");
+                    Tap(session, GameSession.MetronomeMenuRowRect(panel, 3), screen, scale);
+                    Check(!TongueSoundSettings.Enabled && PlayerPrefs.GetInt(TongueSoundSettings.EnabledKey) == 0 &&
+                        session.IsPaused && session.MetronomeMenuOpen, "Touch disables and saves tongue sound");
                     ScreenCapture.CaptureScreenshot(prefix + "on.png");
                     Next(4);
                 }
                 else if (stage == 4 && Ready())
                 {
-                    Tap(session, GameSession.MetronomeMenuRowRect(panel, 3), screen, scale);
+                    Tap(session, GameSession.MetronomeMenuRowRect(panel, 4), screen, scale);
                     Check(session.IsPaused && !session.MetronomeMenuOpen, "Back returns to pause without resuming");
                     session.Resume();
                     Next(5);
@@ -119,6 +123,9 @@ namespace CandyCruisers.Editor
                     pausedSeconds = session.ElapsedRoundSeconds;
                     Tap(session, entry, screen, scale);
                     Check(session.MetronomeMenuOpen && session.IsPaused, "Pause reopens the saved options");
+                    Check(!TongueSoundSettings.Enabled, "Tongue sound stays disabled after resume and reopening settings");
+                    Tap(session, GameSession.MetronomeMenuRowRect(panel, 3), screen, scale);
+                    Check(TongueSoundSettings.Enabled, "Touch enables tongue sound again");
                     Tap(session, GameSession.MetronomeMenuRowRect(panel, 0), screen, scale);
                     Tap(session, GameSession.MetronomeMenuRowRect(panel, 1), screen, scale);
                     Tap(session, GameSession.MetronomeMenuRowRect(panel, 2), screen, scale);
@@ -131,7 +138,7 @@ namespace CandyCruisers.Editor
                 else if (stage == 7 && Ready())
                 {
                     Check(session.ElapsedRoundSeconds == pausedSeconds, "Rendered options do not advance the paused clock");
-                    Tap(session, GameSession.MetronomeMenuRowRect(panel, 3), screen, scale);
+                    Tap(session, GameSession.MetronomeMenuRowRect(panel, 4), screen, scale);
                     session.Resume();
                     Next(8);
                 }

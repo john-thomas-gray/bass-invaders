@@ -43,6 +43,8 @@ namespace CandyCruisers.Editor
                 RenderTexture.active = rendered;
                 image.ReadPixels(new Rect(0, 0, 256, 256), 0, 0);
                 image.Apply();
+                Require(image.GetPixel(128, 48).a > .3f,
+                    "Colored light reaches the bottom of the subtitle instead of fading below its center");
                 Require(image.GetPixel(10, 52).a < .01f && image.GetPixel(245, 52).a < .01f,
                     "Both outer wings are dark below the 15-degree boundary");
                 Require(image.GetPixel(10, 75).a > .1f && image.GetPixel(245, 75).a > .1f,

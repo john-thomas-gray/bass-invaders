@@ -432,8 +432,14 @@ namespace CandyCruisers
             while (pending.Count > 0)
             {
                 var enemy = pending.Dequeue();
+                // A completed regular Yellow is a junction for its copied color,
+                // regardless of which neighboring branch supplied the original host.
+                EnemyColor connectionColor = enemy.Color == EnemyColor.Yellow ? shotColor : enemy.Color;
                 foreach (var neighbor in Neighbors(enemy.Column, enemy.Row))
-                    if (neighbor.Color == enemy.Color) Visit(neighbor, depths[enemy.Id] + 1);
+                    if (neighbor.Color == connectionColor || connectionColor != EnemyColor.Yellow &&
+                        IsAttached(neighbor.Id) && !IsSpecialImitation(neighbor.Id) &&
+                        copiedColors[neighbor.Id] == connectionColor && HasHostConnection(neighbor.Id))
+                        Visit(neighbor, depths[enemy.Id] + 1);
             }
             // Regular Yellows and their hosts die together, including during copying.
             // Expand after color traversal so dependent deaths never spread into unrelated Yellow neighbors.

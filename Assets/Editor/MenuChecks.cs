@@ -204,14 +204,62 @@ namespace CandyCruisers.Editor
                 var subtitle = new GUIStyle { font = Resources.Load<Font>("Fonts/Bungee-Regular"), fontSize = 24,
                     wordWrap = false, padding = new RectOffset() };
                 GameSession.FitMainMenuSubtitle(subtitle, subtitleRect);
-                Check(subtitleRect.yMin >= resting.center.y + 26 && subtitleRect.yMin < peak.yMax && subtitleRect.yMax < size.y &&
+                Check(subtitleRect.yMax < size.y &&
                     subtitle.CalcSize(new GUIContent(GameSession.MainMenuSubtitle)).x <= subtitleRect.width,
                     "Larger subtitle fits closely beneath the title's visible lettering");
             }
-            Check(GameSession.MainMenuTitle == "BASS INVADERS",
-                "Main menu title uses the requested top line");
-            Check(GameSession.MainMenuSubtitle == "THE RHYTHM IS OUT THERE",
-                "Main menu subtitle uses the requested second line");
+            foreach (var screen in new[] { new Vector2(1280, 720), new Vector2(390, 844), new Vector2(844, 390),
+                new Vector2(1179, 2556), new Vector2(2556, 1179) })
+            foreach (bool mobile in new[] { false, true })
+            {
+                var canvas = screen / GameSession.GuiScaleFor(mobile, screen.x, screen.y);
+                var title = GameSession.MinimalTitleRect(canvas.x, canvas.y, 0);
+                var subtitle = GameSession.MinimalSubtitleRect(canvas.x, canvas.y);
+                var titleStyle = new GUIStyle { font = Resources.Load<Font>("Fonts/Bungee-Regular"),
+                    fontSize = GameSession.MainMenuTitleFontSize, wordWrap = false, padding = new RectOffset() };
+                GameSession.FitMainMenuTitle(titleStyle, title);
+                var rows = new[] { GameSession.MainMenuTitleTextRowRect(title, 0, titleStyle),
+                    GameSession.MainMenuTitleTextRowRect(title, 1, titleStyle),
+                    GameSession.MainMenuTextRowRect(subtitle, 0), GameSession.MainMenuTextRowRect(subtitle, 1) };
+                for (int i = 0; i < rows.Length; i++)
+                    Check(Mathf.Approximately(rows[i].center.x, canvas.x / 2) && rows[i].height > 0,
+                        "All four title lines remain centered");
+                float inkHeight = titleStyle.fontSize * .72f;
+                float originalGap = Mathf.Max(0, title.height / 2 - inkHeight) / 2;
+                Check(Mathf.Abs(rows[1].center.y - rows[0].center.y - inkHeight - originalGap * .4f) < .001f,
+                    "The visible gap between BASS and INVADERS is reduced to forty percent without overlapping letters");
+                foreach (string word in new[] { "BASS", "INVADERS" })
+                {
+                    Check(GameSession.MainMenuTitleWordWidth(word, titleStyle) <= title.width + .01f,
+                        "Expanded title character spacing still fits desktop and phone widths");
+                    for (int i = 0; i + 1 < word.Length; i++)
+                    {
+                        float natural = GameSession.MainMenuTitleCharacterGap(word[i], word[i + 1], titleStyle, 1);
+                        float expanded = GameSession.MainMenuTitleCharacterGap(word[i], word[i + 1], titleStyle,
+                            GameSession.MainMenuTitleCharacterSpacing);
+                        Check(Mathf.Approximately(expanded, natural * 2.5f), "Title character gaps expand by two and a half");
+                    }
+                }
+                var subtitleStyle = new GUIStyle(titleStyle) { fontSize = GameSession.MainMenuSubtitleFontSize };
+                GameSession.FitMainMenuSubtitle(subtitleStyle, subtitle);
+                Check(subtitleStyle.CalcSize(new GUIContent(GameSession.MainMenuSubtitle)).x <= subtitle.width + .01f &&
+                    subtitleStyle.CalcHeight(new GUIContent(GameSession.MainMenuSubtitle), subtitle.width) <= subtitle.height + .01f,
+                    "Doubled subtitle font fits both centered lines");
+                var previousSubtitle = new Rect(title.x, title.yMax + 6, subtitle.width, subtitle.height);
+                float titleBottom = MenuBacklight.TextInkBounds("INVADERS", rows[1], titleStyle).yMax;
+                float previousTop = MenuBacklight.TextInkBounds("THE RHYTHM IS",
+                    GameSession.MainMenuTextRowRect(previousSubtitle, 0), subtitleStyle).yMin;
+                float currentTop = MenuBacklight.TextInkBounds("THE RHYTHM IS", rows[2], subtitleStyle).yMin;
+                Check(currentTop >= titleBottom &&
+                    Mathf.Abs(currentTop - titleBottom - (previousTop - titleBottom) * .2f) < .001f,
+                    "The visible INVADERS-to-subtitle gap is reduced by eighty percent across screen sizes");
+                Check(rows[3].yMax < GameSession.MainMenuLevelSelectRect(canvas.x, canvas.y, mobile).yMin,
+                    "Four title lines clear the level controls on desktop and phone layouts");
+            }
+            Check(GameSession.MainMenuTitle == "BASS\nINVADERS",
+                "Main menu title uses the requested first two lines");
+            Check(GameSession.MainMenuSubtitle == "THE RHYTHM IS\nOUT THERE",
+                "Main menu subtitle uses the requested last two lines");
             CheckMenuIntro();
             Check(GameSession.MainMenuAnimatedWordCount == 7 &&
                 GameSession.MainMenuWordRevealProgress(0, .1f) == 1 &&
@@ -795,10 +843,10 @@ namespace CandyCruisers.Editor
                 "Main menu title stays on the visible menu canvas");
             Check(titleStyle.CalcSize(titleContent).x <= titleRect.width + .01f &&
                 titleHeight <= titleRect.height + .01f && titleSize >= 20,
-                "Main menu title fits on one large top line");
+                "Main menu title fits on two large centered lines");
             Check(subtitleStyle.CalcSize(subtitleContent).x <= subtitleRect.width + .01f &&
                 subtitleHeight <= subtitleRect.height + .01f && subtitleSize >= 11,
-                "Main menu subtitle fits on one smaller second line");
+                "Main menu subtitle fits on two smaller centered lines");
             Check(titleStyle.wordWrap == false && subtitleStyle.wordWrap == false && titleSize > subtitleSize,
                 "Main menu title is larger than the subtitle and neither line wraps");
             Check(titleRect.yMax <= subtitleRect.yMin + .01f && subtitleRect.yMax <= rect.yMax + .01f,

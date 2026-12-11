@@ -7,14 +7,18 @@ namespace CandyCruisers
     {
         [SerializeField, Min(0.1f)] private float extendSpeed = 14f;
         [SerializeField, Min(0.1f)] private float retractSpeed = 20f;
-        public const float NormalHitRadius = .055f;
-        public const float MagicHitRadius = .11f;
+        // The .17-unit gutter between .58-unit enemies needs at least .085 on each side.
+        // Collision width is independent of the larger magic artwork.
+        public const float NormalHitRadius = .1f;
+        public const float MagicHitRadius = NormalHitRadius;
+        private readonly System.Collections.Generic.HashSet<int> magicHitRows = new System.Collections.Generic.HashSet<int>();
         public const float TipBulbWidthMultiplier = 2.2f;
         private LineRenderer line;
         private SpriteRenderer tipBulb;
         private static Sprite tipBulbSprite;
         private float travel;
         private float maximumLength;
+        private float retractionStartLength;
         private float normalStartWidth, normalEndWidth;
         private bool widthInitialized;
         private float deflectedRetractSpeed;
@@ -27,6 +31,36 @@ namespace CandyCruisers
         public event System.Action ShieldShockArrived;
         private EnemyColor? returnPreviewColor;
         private bool returnPreviewMagic;
+        private float returnPreviewElapsed, returnPreviewDuration;
+        private float returnPreviewStartDistance;
+        public const float ReturnColorCompletionFraction = .75f;
+        private Gradient returnPreviewFrom, returnPreviewTo;
+        private readonly Gradient returnPreviewBlend = new Gradient();
+        private readonly GradientColorKey[] returnPreviewKeys = new GradientColorKey[5];
+        private static readonly GradientAlphaKey[] PreviewAlpha = {
+            new GradientAlphaKey(1, 0), new GradientAlphaKey(1, 1) };
+        public float ReturnPreviewProgress => returnPreviewDuration > 0 ?
+            Mathf.Clamp01(returnPreviewElapsed / returnPreviewDuration) : 1;
+        public float TongueReturnColorProgress
+        {
+            get
+            {
+                if (!Active || !returnPreviewColor.HasValue) return 1;
+                if (!Retracting) return 0;
+                float fadeDistance = retractionStartLength * ReturnColorCompletionFraction - returnPreviewStartDistance;
+                if (fadeDistance <= .00001f) return 1;
+                float retracted = Mathf.Max(0, retractionStartLength - Length);
+                return Mathf.Clamp01((retracted - returnPreviewStartDistance) / fadeDistance);
+            }
+        }
+        public bool ReturnPreviewFading => returnPreviewColor.HasValue && ReturnPreviewProgress < 1;
+        public Color PlayerReturnColor(Color magicColor)
+        {
+            // Retain the player's beat-driven magic colors while sharing the tongue's fade.
+            Color from = IsMagic ? magicColor : returnPreviewFrom.Evaluate(0);
+            Color to = returnPreviewMagic ? magicColor : returnPreviewTo.Evaluate(0);
+            return Color.Lerp(from, to, TongueReturnColorProgress);
+        }
         public bool IsDeflected => Active && deflectedRetractSpeed > 0;
         // legacy-v1 Tongue.cs: maxSpeed 20, speedFactor = -0.25 + 0.01 * level.
         public static float DeflectedReturnSpeed(int level) => 20f * Mathf.Max(.01f, .25f - .01f * Mathf.Max(1, level));
@@ -113,10 +147,14 @@ namespace CandyCruisers
             ShotColor = color;
             IsMagic = magic;
             MagicMultiplier = 0;
+            magicHitRows.Clear();
             deflectedRetractSpeed = 0;
             ResetShock();
             returnPreviewColor = null;
+            returnPreviewDuration = 0;
+            returnPreviewStartDistance = 0;
             maximumLength = length;
+            retractionStartLength = 0;
             travel = 0;
             Active = true;
             LastCompletionCancelled = false;
@@ -128,13 +166,23 @@ namespace CandyCruisers
             return true;
         }
 
-        public void SetReturnColor(EnemyColor color, bool magic)
+        public bool SetReturnColor(EnemyColor color, bool magic)
         {
-            if (IsDeflected) return;
-            if (!Retracting || returnPreviewColor == color && returnPreviewMagic == magic) return;
+            if (!Active || returnPreviewColor == color && returnPreviewMagic == magic) return false;
+            float remainingFade = ReturnPreviewFading ? returnPreviewDuration - returnPreviewElapsed : 0;
+            returnPreviewFrom = line.colorGradient;
             returnPreviewColor = color;
             returnPreviewMagic = magic;
-            SetVisualColor(color, magic);
+            if (!IsDeflected) SetVisualColor(color, magic);
+            returnPreviewTo = line.colorGradient;
+            // Retarget smoothly from the current tint, keeping the 75%-retracted deadline.
+            returnPreviewStartDistance = Retracting ? Mathf.Max(0, retractionStartLength - Length) : 0;
+            var music = GetComponentInParent<PlayerMovement>()?.Music;
+            returnPreviewDuration = Mathf.Max(.0001f, remainingFade > 0 ? remainingFade :
+                music != null ? music.SecondsForBeats(1) : AbilityBeatClock.DefaultBeatSeconds);
+            returnPreviewElapsed = 0;
+            RefreshReturnPreview();
+            return true;
         }
 
         private void SetVisualColor(EnemyColor color, bool magic)
@@ -157,9 +205,27 @@ namespace CandyCruisers
             }
         }
 
+        private void RefreshReturnPreview()
+        {
+            if (IsDeflected || !returnPreviewColor.HasValue) return;
+            float progress = TongueReturnColorProgress;
+            if (progress >= 1) { line.colorGradient = returnPreviewTo; return; }
+            for (int i = 0; i < returnPreviewKeys.Length; i++)
+            {
+                float t = i / (float)(returnPreviewKeys.Length - 1);
+                returnPreviewKeys[i] = new GradientColorKey(Color.Lerp(returnPreviewFrom.Evaluate(t),
+                    returnPreviewTo.Evaluate(t), progress), t);
+            }
+            returnPreviewBlend.SetKeys(returnPreviewKeys, PreviewAlpha);
+            line.colorGradient = returnPreviewBlend;
+        }
+
         public void Tick(float seconds, EnemyGrid grid = null)
         {
-            if (!Active || seconds <= 0) return;
+            if (seconds <= 0) return;
+            // The accent preview retains its independent one-beat fade from firing.
+            if (ReturnPreviewFading) returnPreviewElapsed += seconds;
+            if (!Active) return;
             bool wasRetracting = Retracting;
             float extensionRate = extendSpeed * (IsMagic ? 4 : 1);
             if (grid != null && grid.Fleet.Count == 0 && !Retracting)
@@ -174,12 +240,13 @@ namespace CandyCruisers
                 float nextLength = travel + extending * extensionRate;
                 if (IsMagic && grid != null)
                 {
-                    // Resolve every crossed enemy, even during a long frame. Each hit removes
-                    // its same-color chain before the next nearest contact is queried.
+                    // Pierce successive rows, but never directly hit both sides of a gutter.
+                    // Keep the selected rows across frames; chain clears still propagate normally.
                     bool clearedFleet = false;
                     while (grid.FindMatchingHit(transform.position, travel, nextLength,
-                        ShotColor, MagicHitRadius, out int magicId, out float magicHitLength, true))
+                        ShotColor, MagicHitRadius, out int magicId, out float magicHitLength, true, magicHitRows))
                     {
+                        magicHitRows.Add(grid.View(magicId).Row);
                         MagicMultiplier += grid.ClearMagicChain(magicId, MagicMultiplier);
                         if (!Active) return;
                         if (grid.Fleet.Count == 0)
@@ -229,11 +296,17 @@ namespace CandyCruisers
                     }
                 }
             }
-            if (!wasRetracting && Retracting) RetractionStarted?.Invoke();
+            if (!wasRetracting && Retracting)
+            {
+                // Capture the actual turning-point length, including early hits and fleet clears.
+                retractionStartLength = Length;
+                RetractionStarted?.Invoke();
+            }
             if (!Active) return;
             float returnRate = ReturnSpeed;
             AdvanceShock(seconds);
             if (seconds > 0) travel += seconds * returnRate;
+            RefreshReturnPreview();
             if (travel >= 2 * maximumLength)
             {
                 LastCompletionCancelled = false;
@@ -314,7 +387,7 @@ namespace CandyCruisers
             if (line == null) line = GetComponent<LineRenderer>();
             EnsureTipBulb();
             line.enabled = Active;
-            line.positionCount = IsMagic || Retracting && returnPreviewMagic || ShockActive ? 33 : 2;
+            line.positionCount = IsMagic || Active && returnPreviewMagic || ShockActive ? 33 : 2;
             for (int i = 0; i < line.positionCount; i++)
                 line.SetPosition(i, Vector3.up * (Length * i / (line.positionCount - 1)));
             tipBulb.enabled = Active;
@@ -333,6 +406,7 @@ namespace CandyCruisers
             bool wasActive = Active;
             LastCompletionCancelled = wasActive && !completed;
             Active = false;
+            if (!completed) returnPreviewDuration = 0;
             deflectedRetractSpeed = 0;
             ResetShock();
             if (line != null) line.enabled = false;

@@ -26,17 +26,19 @@ namespace CandyCruisers
 
         private void OnEnable() => Subscribe();
         private void OnDisable() { Unsubscribe(); Stop(); }
-        private void OnDestroy() => ReleaseVoice();
+        private void OnDestroy() { Unsubscribe(); ReleaseVoice(); }
         private void Subscribe()
         {
             if (tongue == null) return;
             Unsubscribe();
+            TongueSoundSettings.Changed += ApplySettings;
             tongue.ExtensionStarted += Extend;
             tongue.MotionUpdated += FollowMotion;
             tongue.Finished += Stop;
         }
         private void Unsubscribe()
         {
+            TongueSoundSettings.Changed -= ApplySettings;
             if (tongue == null) return;
             tongue.ExtensionStarted -= Extend;
             tongue.MotionUpdated -= FollowMotion;
@@ -44,7 +46,7 @@ namespace CandyCruisers
         }
         private void Extend()
         {
-            if (sounds == null) return;
+            if (sounds == null || !TongueSoundSettings.Enabled) return;
             sounds.SetGain(voice, 0);
             sounds.Play(SoundEffect.TongueWhistle, voice, MusicalPitch(0), true);
             FollowMotion();
@@ -55,6 +57,11 @@ namespace CandyCruisers
             // Follow physical length through scale notes, including slow deflections and early returns.
             voice.pitch = MusicalPitch(tongue.Length);
             sounds.SetGain(voice, .75f * Mathf.SmoothStep(0, 1, tongue.Length / fadeLength));
+        }
+        private void ApplySettings()
+        {
+            if (!TongueSoundSettings.Enabled) Stop();
+            else if (tongue != null && tongue.Active) Extend();
         }
         private float MusicalPitch(float length)
         {

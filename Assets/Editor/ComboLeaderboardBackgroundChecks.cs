@@ -7,12 +7,19 @@ namespace CandyCruisers.Editor
 {
     public static class ComboLeaderboardBackgroundChecks
     {
+        public static void RunDeathBreakChecks()
+        {
+            Run();
+            ShotColorComboChecks.Run();
+            PlayerDeathChecks.Run();
+        }
+
         public static void Run()
         {
             CheckRunProgressCombo();
             CheckComboMilestonePresentation();
             CheckComboBreakPresentation();
-            CheckComboDeathFade();
+            CheckComboDeathBreak();
             CheckComboColor();
             CheckGameplayTextLayout();
             CheckScoreCalculation();
@@ -133,17 +140,19 @@ namespace CandyCruisers.Editor
                 var center = animation.DisplayRect(resting, size.x, size.y);
                 Check(Close(center.center, size / 2) && center.width > resting.width && center.xMin >= 0 && center.xMax <= size.x,
                     "Lost multiplier enlarges at screen center and fits portrait and landscape views");
-                Check(animation.SplitProgress == 0 && animation.Opacity == 1, "Number remains whole until it reaches the center");
+                Check(Mathf.Abs(center.width - Mathf.Min(resting.width * 3 * 1.75f, size.x * .8f)) < .001f,
+                    "Broken combo grows 75 percent larger while retaining the screen-fit limit");
+                Check(animation.SplitProgress == 0 && animation.Opacity == .8f, "Number remains whole until it reaches the center");
                 Check(animation.Tint == originalColor, "Travel retains the original color until centerstage");
                 animation.Tick(ComboBreakAnimation.HoldSeconds / 2);
                 Check(animation.Tint == originalColor && animation.DrainProgress == 0 &&
-                    animation.SplitProgress == 0 && animation.SlashOpacity == 0 && animation.Opacity == 1,
+                    animation.SplitProgress == 0 && animation.SlashOpacity == 0 && animation.Opacity == .8f,
                     "Centerstage holds the last enemy color without draining, fading or separating early");
                 animation.Tick(ComboBreakAnimation.HoldSeconds / 2);
-                Check(animation.Tint == originalColor && animation.SplitProgress == 0 && animation.Opacity == 1,
+                Check(animation.Tint == originalColor && animation.SplitProgress == 0 && animation.Opacity == .8f,
                     "The whole combo retains its color before the slash");
                 animation.Tick(ComboBreakAnimation.SlashSeconds / 2);
-                Check(animation.SlashProgress > 0 && animation.SlashProgress < 1 && animation.SlashOpacity == 1 &&
+                Check(animation.SlashProgress > 0 && animation.SlashProgress < 1 && animation.SlashOpacity == .8f &&
                     animation.Tint == originalColor && animation.DrainProgress == 0 && animation.SplitProgress == 0,
                     "The slash crosses a fully colored number before the halves separate");
                 animation.Tick(ComboBreakAnimation.SlashSeconds / 2);
@@ -154,7 +163,7 @@ namespace CandyCruisers.Editor
                     animation.Tint.b >= originalColor.b, "Color drains only while the slashed halves are separating");
                 animation.Tick(ComboBreakAnimation.SplitSeconds / 2 - ComboBreakAnimation.DrainSeconds / 2);
                 Check(animation.HalfOffset(center.height, false).x < 0 && animation.HalfOffset(center.height, true).x > 0 &&
-                    animation.Opacity > 0 && animation.Opacity < 1 && animation.Tint == Color.white && animation.SlashOpacity == 0,
+                    animation.Opacity > 0 && animation.Opacity < .8f && animation.Tint == Color.white && animation.SlashOpacity == 0,
                     "White halves separate and fade after the slash");
                 float age = animation.Age;
                 animation.Tick(-1);
@@ -188,7 +197,7 @@ namespace CandyCruisers.Editor
                 "Travel, slash and post-split drain timing is stable across long and short frames");
         }
 
-        private static void CheckComboDeathFade()
+        private static void CheckComboDeathBreak()
         {
             foreach (bool shotInFlight in new[] { false, true })
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
@@ -208,35 +217,34 @@ namespace CandyCruisers.Editor
                         player.RefreshColor(true);
                         Check(player.Fire() && tongue.Active, "Damage fixture starts an uncompleted shot");
                     }
-                    Check(player.Hit() && player.LifeIcons.Active && !session.ComboBreak.Active &&
-                        !ComboMilestoneActive(session) && session.ComboDeathMultiplier == 5 &&
-                        session.ComboDeathOpacity == 1 && session.Progress.ComboMultiplier == 1,
-                        "Death keeps only the life-loss animation and a fading copy of the old corner combo");
-                    Check(session.ComboDeathColor == player.AccentColor,
-                        "Death fade follows the current player accent");
-                    session.Tick(GameSession.ComboDeathFadeSeconds / 2);
-                    Check(Mathf.Abs(session.ComboDeathOpacity - .5f) < .001f && !session.ComboBreak.Active,
-                        "Corner combo fades smoothly without launching a slash");
-                    float opacity = session.ComboDeathOpacity;
+                    Check(player.Hit() && player.LifeIcons.Active && session.ComboBreak.Active &&
+                        !ComboMilestoneActive(session) && session.ComboBreak.Multiplier == 5 &&
+                        session.ComboBreak.Age == 0 && session.Progress.ComboMultiplier == 1,
+                        "Life loss breaks the retained combo and clears its milestone, including canceled shots");
+                    Check(session.ComboBreak.SourceColor == player.AccentColor,
+                        "Death break starts in the current player accent");
+                    session.Tick(ComboBreakAnimation.TravelSeconds);
+                    Check(session.ComboBreak.Active && session.ComboBreak.SplitProgress == 0,
+                        "Death break travels to center before splitting");
+                    float age = session.ComboBreak.Age;
                     session.Tick(0); session.Tick(-1);
-                    Check(session.ComboDeathOpacity == opacity, "Nonpositive time leaves the fade unchanged");
+                    Check(session.ComboBreak.Age == age, "Nonpositive time leaves the break unchanged");
                     session.Pause();
                     session.Tick(5);
-                    Check(session.ComboDeathOpacity == opacity, "Pause freezes the corner fade");
+                    Check(session.ComboBreak.Age == age, "Pause freezes the death break");
                     session.Resume();
                     grid.ClearMatchingChain(sentinel.Id, EnemyColor.Red);
-                    Check(session.ComboColor == player.AccentColor &&
-                        session.ComboDeathColor == player.AccentColor,
-                        "Live and fading text share the player accent after further clears");
-                    session.Tick(GameSession.ComboDeathFadeSeconds);
-                    Check(session.ComboDeathOpacity == 0 && !session.ComboBreak.Active,
-                        "Fade finishes cleanly without bringing back the combo break");
+                    session.Tick(ComboBreakAnimation.HoldSeconds + ComboBreakAnimation.SlashSeconds * .5f);
+                    Check(session.ComboBreak.Active && session.ComboBreak.SlashProgress > 0 &&
+                        session.ComboBreak.SlashProgress < 1, "Life-loss break plays the slash");
+                    session.Tick(ComboBreakAnimation.Duration);
+                    Check(!session.ComboBreak.Active, "Death break finishes cleanly");
                     player.TickSurvival(4);
-                    Check(player.Hit() && session.ComboDeathOpacity == 0 && !session.ComboBreak.Active,
-                        "Dying at the baseline multiplier does not display a fading x1");
+                    Check(player.Hit() && !session.ComboBreak.Active,
+                        "Dying at the baseline multiplier does not display a broken x1");
                     InvokeLifecycle(session, "ResetComboPresentation");
-                    Check(session.ComboDeathMultiplier == 0 && session.ComboDeathOpacity == 0,
-                        "Reset clears the retained death-fade multiplier");
+                    Check(session.ComboBreak.Multiplier == 0 && !session.ComboBreak.Active,
+                        "Reset clears the death break");
                 }
                 finally
                 {
@@ -262,12 +270,18 @@ namespace CandyCruisers.Editor
                     Check(session.ComboBreak.Active, "Fixture starts a normal missed-shot combo break");
                     InvokeLifecycle(session, "BeginPlayerDeath");
                 }
-                Check(session.State == GameSession.RunState.Dying && !session.ComboBreak.Active &&
-                    session.ComboDeathMultiplier == 4 && session.ComboDeathOpacity == 1,
-                    "Fatal defeat also replaces any combo break with the corner fade");
-                session.Tick(GameSession.ComboDeathFadeSeconds + .01f);
-                Check(session.ComboDeathOpacity == 0 && !session.ComboBreak.Active,
-                    "Fatal blackout allows the corner combo to finish fading");
+                Check(session.State == GameSession.RunState.Dying && session.ComboBreak.Active &&
+                    session.ComboBreak.Multiplier == 4 && session.ComboBreak.Age == 0,
+                    "Fatal defeat retains the lost combo for its break animation");
+                session.Tick(ComboBreakAnimation.TravelSeconds);
+                float age = session.ComboBreak.Age;
+                InvokeLifecycle(session, "BreakComboOnDeath");
+                Check(session.ComboBreak.Age == age, "Repeated death notification does not restart the break");
+                session.Tick(ComboBreakAnimation.HoldSeconds + ComboBreakAnimation.SlashSeconds * .5f);
+                Check(session.ComboBreak.Active && session.ComboBreak.SlashProgress > 0 &&
+                    session.ComboBreak.SlashProgress < 1, "Fatal blackout allows the combo slash to play");
+                session.Tick(ComboBreakAnimation.Duration);
+                Check(!session.ComboBreak.Active, "Fatal combo break finishes cleanly");
             });
         }
 

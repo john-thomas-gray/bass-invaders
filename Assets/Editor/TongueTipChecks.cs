@@ -9,9 +9,64 @@ namespace CandyCruisers.Editor
     {
         public static void Run()
         {
+            CheckCollisions();
             CheckLifecycle();
             CheckRendering();
             Debug.Log("Tongue tip checks passed: visible bulb, endpoint tracking, normal/magic shots, restart, recovery, fatal hit and cleanup.");
+        }
+
+        public static void CheckCollisions()
+        {
+            foreach (bool magic in new[] { false, true })
+            foreach (bool reverse in new[] { false, true })
+            foreach (bool matchRight in new[] { false, true })
+            foreach (float offset in new[] { -.01f, 0, .01f })
+            foreach (float step in new[] { 1f / 30, 1f / 60, 1f / 120, .5f })
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                GridEnemy left, right;
+                if (reverse)
+                {
+                    right = ProgressionChecks.Add(grid, matchRight ? EnemyColor.Red : EnemyColor.Blue, 2, 2);
+                    left = ProgressionChecks.Add(grid, matchRight ? EnemyColor.Blue : EnemyColor.Red, 1, 2);
+                }
+                else
+                {
+                    left = ProgressionChecks.Add(grid, matchRight ? EnemyColor.Blue : EnemyColor.Red, 1, 2);
+                    right = ProgressionChecks.Add(grid, matchRight ? EnemyColor.Red : EnemyColor.Blue, 2, 2);
+                }
+                ProgressionChecks.Add(grid, EnemyColor.Purple, 4, 0);
+                float center = (left.HitBounds.center.x + right.HitBounds.center.x) * .5f;
+                Check(TongueShot.NormalHitRadius * 2 > right.HitBounds.min.x - left.HitBounds.max.x,
+                    "Default collision width bridges the gutter");
+                player.transform.position = new Vector3(center + offset, -4.6f, 0);
+                int expected = !magic || offset == 0 ? (matchRight ? right.Id : left.Id) :
+                    (offset < 0 ? left.Id : right.Id);
+                int contacts = 0;
+                grid.MatchCleared += (count, all, weight) => contacts++;
+                tongue.TryFire(EnemyColor.Red, 10, magic);
+                for (int i = 0; tongue.Active && i < 1000; i++) tongue.Tick(step, grid);
+                Check(!tongue.Active && grid.Model.Find(expected) == null && grid.Model.Count == 2 && contacts == 1,
+                    "Gutter shot picks one target across frames, preferring matching color at center; magic=" + magic +
+                    ", reverse=" + reverse + ", matchRight=" + matchRight + ", offset=" + offset + ", step=" + step);
+                if (magic)
+                {
+                    tongue.TryFire(EnemyColor.Red, 10, true);
+                    tongue.Tick(1, grid);
+                    Check(grid.Model.Count == 1 && contacts == 2, "A new magic shot can hit the surviving neighbor");
+                }
+            });
+            foreach (float step in new[] { 1f / 30, 1f / 60, 1f / 120, .5f })
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var lower = ProgressionChecks.Add(grid, EnemyColor.Red, 2, 2);
+                ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
+                player.transform.position = new Vector3(lower.transform.position.x, -4.6f, 0);
+                tongue.TryFire(EnemyColor.Red, 10, true);
+                for (int i = 0; tongue.Active && i < 1000; i++) tongue.Tick(step, grid);
+                Check(grid.Model.Count == 0, "Magic still pierces successive rows, including during long frames");
+            });
+            Debug.Log("Tongue collision checks passed: shared width, gutters, color ties, registration order, one target per row, refire and piercing at 30/60/120 Hz and long frames.");
         }
 
         private static void CheckLifecycle()
@@ -79,6 +134,7 @@ namespace CandyCruisers.Editor
                 {
                     tongue.Tick(4f / (magic ? 56 : 14));
                     tongue.SetReturnColor(EnemyColor.Red, true);
+                    tongue.Tick(tongue.RemainingReturnSeconds * .75f);
                     tongue.Draw();
                 }
                 else tongue.Tick(magic ? .025f : .1f);
@@ -122,7 +178,7 @@ namespace CandyCruisers.Editor
                         var midpoint = view.WorldToScreenPoint(tongue.transform.position + Vector3.up * (tongue.Length * .5f));
                         var tint = pixels.GetPixel(Mathf.RoundToInt(midpoint.x), Mathf.RoundToInt(midpoint.y));
                         Check(tint.g > tint.r + .2f && tint.g > tint.b + .2f,
-                            "The first return frame visibly renders the rainbow's green midpoint at " + size);
+                            "At 75% retraction the tongue visibly renders the new rainbow's green midpoint at " + size);
                     }
                     tongue.Cancel();
                     player.ResetForRun();

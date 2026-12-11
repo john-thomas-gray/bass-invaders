@@ -10,6 +10,7 @@ namespace CandyCruisers.Editor
     {
         private const string Pending = "CandyCruisers.LifeSlimeChecks";
         private static int stage;
+        private static bool capturedTakeoff;
         private static double began, changed;
         static LifeSlimeRuntimeChecks() => EditorApplication.update += Poll;
         public static void Run()
@@ -30,6 +31,9 @@ namespace CandyCruisers.Editor
             foreach (var existing in Resources.FindObjectsOfTypeAll(type)) ((EditorWindow)existing).Close();
             var window = (EditorWindow)ScriptableObject.CreateInstance(type);
             window.ShowUtility(); window.position = new Rect(40, 40, width, height);
+            type.GetProperty("selectedSizeIndex", System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic).SetValue(window, 0);
+            SessionState.SetBool(Pending + ".Phone", height > width);
             Run();
         }
         private static void Poll()
@@ -38,6 +42,10 @@ namespace CandyCruisers.Editor
             try
             {
                 Application.runInBackground = true;
+                bool phone = SessionState.GetBool(Pending + ".Phone", false);
+                GameSession.ForceMobileMenuForTests = phone;
+                GameplayFraming.ForceIphoneNotchOffsetForTests = phone;
+                Application.targetFrameRate = phone ? 30 : 60;
                 if (began == 0) began = EditorApplication.timeSinceStartup;
                 if (EditorApplication.timeSinceStartup - began > 45) throw new Exception("Life slime preview timed out at stage " + stage);
                 var session = UnityEngine.Object.FindFirstObjectByType<GameSession>();
@@ -56,7 +64,14 @@ namespace CandyCruisers.Editor
                 }
                 else if (stage == 1 && session.State == GameSession.RunState.Playing)
                 {
-                    player.Hit(); changed = EditorApplication.timeSinceStartup; stage++;
+                    player.Hit();
+                    player.LifeIcons.BeginLoss(player.LifeIcons.ConsumedSlot, true);
+                    changed = EditorApplication.timeSinceStartup; stage++;
+                }
+                else if (stage == 2 && !capturedTakeoff && EditorApplication.timeSinceStartup - changed > .4f)
+                {
+                    ScreenCapture.CaptureScreenshot("TestResults/life-slime-takeoff.png");
+                    capturedTakeoff = true;
                 }
                 else if (stage == 2 && EditorApplication.timeSinceStartup - changed > .65f)
                 {

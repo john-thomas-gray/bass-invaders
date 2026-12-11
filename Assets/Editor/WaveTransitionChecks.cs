@@ -92,20 +92,21 @@ namespace CandyCruisers.Editor
                 SpawnOverride.Types = 1 << (int)EnemyColor.Red;
                 tongue.Tick(10, grid);
                 player.RefreshColor(true);
-                Check(player.ReadyColor == EnemyColor.Red && player.DisplayColor == Color.white && !player.Fire(),
-                    "White/color celebration continues while the field is empty");
+                Check(player.ReadyColor == EnemyColor.Blue && player.DisplayColor == EnemyPalette.Get(EnemyColor.Blue) &&
+                    !player.CelebrationColor.HasValue && !player.Fire(),
+                    "Player holds the planned fleet color through the white bar phase while firing stays locked");
                 session.Tick(session.ClearCelebration.PlaybackDuration - firstWhitePhase - .001f);
-                Check(grid.Model.Count == 0 && player.DisplayColor == EnemyPalette.Get(EnemyColor.Red), "Final color appears before the beat-count spawn deadline");
+                Check(grid.Model.Count == 0 && player.DisplayColor == EnemyPalette.Get(EnemyColor.Blue), "Planned fleet color stays through the final bar phase");
                 session.Tick(.002f);
                 Check(grid.Model.Count == 0 && session.ClearCelebration.Finished,
                     "Last bar disappears before the following-beat spawn");
                 session.Tick(music.BeatDuration + .001f);
-                Check(grid.Model.ColorCount(EnemyColor.Red) == session.Progress.BatchEnemies && player.ReadyColor == EnemyColor.Red,
-                    "Last earned bar reserves a matching next fleet even when the override excluded it");
-                Check(player.DisplayColor == EnemyPalette.Get(EnemyColor.Red) && !player.CelebrationColor.HasValue,
-                    "Player takes the new fleet color on the spawn frame");
+                Check(grid.Model.ColorCount(EnemyColor.Blue) == session.Progress.BatchEnemies && player.ReadyColor == EnemyColor.Blue,
+                    "The reserved fleet keeps its planned colors even when the earned bar has a different color");
+                Check(player.DisplayColor == EnemyPalette.Get(EnemyColor.Blue) && !player.CelebrationColor.HasValue,
+                    "Player keeps the reserved color on the spawn frame");
 
-                tongue.TryFire(EnemyColor.Red, 10, true);
+                tongue.TryFire(EnemyColor.Blue, 10, true);
                 var bottom = grid.View(grid.Model.At(2, session.Progress.BatchRows - 1).Id).GetComponentInChildren<SpriteRenderer>().bounds.min.y;
                 tongue.Tick((bottom - tongue.transform.position.y) / 56 + .001f, grid);
                 Check(grid.Model.Count == 0 && tongue.Active && tongue.Retracting, "Last magic hit also returns visibly");
@@ -300,6 +301,24 @@ namespace CandyCruisers.Editor
                     float minimumBarBeats = partialSet ? 1 : GameSession.MinimumColorClearBarSequenceBeats(bars);
                     bool rewarded = lifeAwarded && !partialSet;
                     float downbeat = GameSession.RefillDownbeat(music, clearBeat, minimumBarBeats, !partialSet);
+                    if (rewarded)
+                    {
+                        float earliest = downbeat;
+                        downbeat = music.BeatPositionAtTime(began + session.ClearCelebration.PlaybackDuration) +
+                            GameSession.FullSetFleetArrivalBeats;
+                        Near((downbeat - earliest) / GameplayMusicPlayer.BeatsPerMeasure,
+                            Mathf.Round((downbeat - earliest) / GameplayMusicPlayer.BeatsPerMeasure),
+                            "An incoming life can add whole measures while preserving the arrival downbeat");
+                        Check(downbeat + .001f >= earliest, "An incoming life cannot bring the fleet in early");
+                        float entrance = player.LifeIcons.RewardEntranceDuration(player,
+                            player.LifeIcons.Gain.BarIndex, player.LifeIcons.Gain.BarCount);
+                        Check(session.ClearCelebration.FinalSpikeTime + .001f >= entrance,
+                            "The final tile waits for an entrance at the player's speed");
+                        if (downbeat > earliest + .001f)
+                            Check(music.SecondsAtBeat(downbeat - GameplayMusicPlayer.BeatsPerMeasure -
+                                minimumBarBeats / bars) - began < entrance,
+                                "Only the extra measures needed for the incoming life are added");
+                    }
                     float spawnBeat = downbeat - (partialSet ? 1 : GameSession.FullSetFleetArrivalBeats);
                     float barBeats = partialSet ? GameSession.ColorClearBarSequenceBeats(clearBeat, spawnBeat, 0) : bars;
                     float barStep = GameSession.ColorClearBarStepBeats(barBeats, bars);

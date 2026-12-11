@@ -200,8 +200,22 @@ namespace CandyCruisers
             ApplyMagicPulse(music != null ? music.BeatPosition : time / FullSetCelebration.StepDuration);
         }
 
+        private Color lastTint = Color.white, returnTintFrom;
+        private bool showingReturnPreview;
+        private float lastReturnProgress = 1;
         private void ApplyTint(Color color)
         {
+            bool preview = player != null && player.ReturnColorPreview.HasValue;
+            float progress = player != null && player.Tongue != null ? player.Tongue.ReturnPreviewProgress : 1;
+            if (preview)
+            {
+                if (!showingReturnPreview || progress < lastReturnProgress) returnTintFrom = lastTint;
+                var target = player.LifeIcons.RewardColor ?? player.ReturnColorPreview.Value;
+                color = Color.Lerp(returnTintFrom, EnemyPalette.Get(target), progress);
+            }
+            showingReturnPreview = preview;
+            lastReturnProgress = progress;
+            lastTint = color;
             boundary.startWidth = boundary.endWidth = BoundaryLineWidth;
             if (outline != null) outline.startWidth = outline.endWidth = OutlineLineWidth;
             Tint(boundary, color, .85f);

@@ -47,6 +47,7 @@ namespace CandyCruisers.Editor
             {
                 SpawnOverride.Enabled = true;
                 SpawnOverride.Types = 1 << (int)EnemyColor.Red;
+                CheckWaveWidth();
                 foreach (bool special in new[] { false, true })
                     SpecialEnemyChecks.Fixture((grid, player, tongue) =>
                     {
@@ -118,6 +119,44 @@ namespace CandyCruisers.Editor
             }
             finally { SpawnOverride.Enabled = previous; SpawnOverride.Types = types; }
             Debug.Log("Purple/Yellow special checks passed: safe forward rows, spawn locks, persistent host attachments and reversion.");
+        }
+        private static void CheckWaveWidth()
+        {
+            foreach (int width in new[] { 5, 6 })
+            foreach (bool special in new[] { false, true })
+                SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+                {
+                    var spawner = grid.GetComponent<EnemyRowSpawner>();
+                    // Explicit map dimensions override the usual five-column opening.
+                    var plan = new FleetPlan(Enumerable.Repeat<EnemyColor?>(EnemyColor.Red, width).ToArray(),
+                        width, lineSpawns: Array.Empty<string>());
+                    Check(spawner.SpawnBatch(plan), "Capture the original scripted wave width");
+                    foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>()) Remove(grid, enemy);
+                    Add(grid, EnemyColor.Purple, 1, 1);
+                    Add(grid, EnemyColor.Purple, 2, 1);
+                    Add(grid, EnemyColor.Purple, 3, 1);
+                    Add(grid, EnemyColor.Purple, 2, 2);
+                    var gaps = spawner.SummonCandidates(grid.Model, special).Values.SelectMany(cells => cells).ToArray();
+                    Check(gaps.Contains(new Vector2Int(0, 1)) && gaps.Contains(new Vector2Int(4, 1)),
+                        "A narrowed wave can expand on either side of its surviving columns");
+                    Add(grid, EnemyColor.Purple, 4, 0);
+                    gaps = spawner.SummonCandidates(grid.Model, special).Values.SelectMany(cells => cells).ToArray();
+                    Check(gaps.Contains(new Vector2Int(5, 0)),
+                        "Three surviving columns can regain two columns on the right");
+                    Add(grid, EnemyColor.Purple, 0, 2);
+                    gaps = spawner.SummonCandidates(grid.Model, special).Values.SelectMany(cells => cells).ToArray();
+                    Check(gaps.Any(cell => cell.x == 5) == (width == 6),
+                        "Only an explicitly six-wide wave can add a sixth column, even across different rows");
+                    foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>()) Remove(grid, enemy);
+                    Add(grid, EnemyColor.Purple, 3, 1);
+                    Add(grid, EnemyColor.Purple, 4, 1);
+                    Add(grid, EnemyColor.Purple, 5, 1);
+                    Add(grid, EnemyColor.Purple, 2, 0);
+                    Add(grid, EnemyColor.Purple, 3, 2);
+                    gaps = spawner.SummonCandidates(grid.Model, special).Values.SelectMany(cells => cells).ToArray();
+                    Check(gaps.Contains(new Vector2Int(1, 0)),
+                        "A shifted wave can regain two columns on the left without using fixed original coordinates");
+                });
         }
         private static GridEnemy Add(EnemyGrid grid, EnemyColor color, int x, int y) => ProgressionChecks.Add(grid, color, x, y);
         private static void Remove(EnemyGrid grid, GridEnemy enemy)

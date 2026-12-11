@@ -11,6 +11,7 @@ namespace CandyCruisers.Editor
             CheckChoreography();
             CheckBeatSynchronization();
             CheckLayout();
+            CheckBorderContainment();
             CheckApexHandoff();
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
@@ -296,6 +297,64 @@ namespace CandyCruisers.Editor
                     Vector2.Distance(beforeRise.size, afterRise.size) < .02f,
                     "Takeoff starts smoothly in position and size after the crouch");
             }
+        }
+
+        private static void CheckBorderContainment()
+        {
+            var viewObject = new GameObject("Respawn border camera", typeof(Camera));
+            var view = viewObject.GetComponent<Camera>();
+            view.enabled = false; view.orthographic = true;
+            try
+            {
+                foreach (var size in new[] { new Vector2(320, 320), new Vector2(390, 844),
+                    new Vector2(1280, 720), new Vector2(1206, 2622), new Vector2(2622, 1206) })
+                foreach (bool mobile in new[] { false, true })
+                {
+                    view.aspect = size.x / size.y;
+                    view.orthographicSize = Mathf.Max(6, 3.3f / view.aspect);
+                    view.transform.position = new Vector3(0, mobile ? .35f : 0, -10);
+                    float scale = GameSession.GuiScaleFor(mobile, size.x, size.y);
+                    float width = size.x / scale, height = size.y / scale;
+                    var field = PlayerLifeIcons.LossPlayfieldRect(view, width, height);
+                    var header = view.WorldToViewportPoint(new Vector3(-3, 5.3f));
+                    var row = PlayerLifeIcons.RowRect(header.x * width + 10, (1 - header.y) * height, (int)height);
+                    foreach (int slot in new[] { 0, 1, 2 })
+                    foreach (float landingX in new[] { -2.8f, 0, 2.8f })
+                    foreach (bool flip in new[] { false, true })
+                    foreach (int frameRate in new[] { 30, 60, 120 })
+                    {
+                        var lo = view.WorldToViewportPoint(new Vector3(landingX - .4f, -4.9f));
+                        var hi = view.WorldToViewportPoint(new Vector3(landingX + .4f, -4.1f));
+                        var destination = new Rect(lo.x * width, (1 - hi.y) * height,
+                            (hi.x - lo.x) * width, (hi.y - lo.y) * height);
+                        var resting = PlayerLifeIcons.IconRect(row, slot);
+                        for (int frame = 0; frame <= frameRate * PlayerLifeIcons.Duration; frame++)
+                        {
+                            float t = frame / (frameRate * PlayerLifeIcons.Duration);
+                            float rotation = flip ? -360 * Mathf.SmoothStep(0, 1,
+                                Mathf.Clamp01((t - PlayerLifeIcons.AnticipationProgress) /
+                                (PlayerLifeIcons.ApexProgress - PlayerLifeIcons.AnticipationProgress))) : 0;
+                            float stretch = PlayerLifeIcons.LossVerticalScale(t);
+                            const float growth = 1.35f;
+                            var rect = PlayerLifeIcons.LossDisplayRect(resting, destination, t,
+                                width / 2, field, rotation, stretch, growth);
+                            // Verify the same transform used to draw the full sprite, including every flipped corner.
+                            var matrix = LifeSlimeArtwork.AnimatedGuiMatrix(
+                                MagicPowerPresentation.ElementMatrix(Matrix4x4.identity, rect, growth), rect, rotation, stretch);
+                            for (int corner = 0; corner < 4; corner++)
+                            {
+                                var point = matrix.MultiplyPoint3x4(new Vector3((corner & 1) == 0 ? rect.xMin : rect.xMax,
+                                    (corner & 2) == 0 ? rect.yMin : rect.yMax));
+                                Check(point.x >= field.xMin - .002f && point.x <= field.xMax + .002f &&
+                                    point.y >= field.yMin - .002f && point.y <= field.yMax + .002f,
+                                    "Full respawn artwork stays within the border at " + size + ", mobile=" + mobile +
+                                    ", slot=" + slot + ", flip=" + flip + ", progress=" + t);
+                            }
+                        }
+                    }
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(viewObject); }
         }
 
         private static void CheckAnimatedGuiTransform()

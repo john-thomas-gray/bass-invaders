@@ -8,6 +8,7 @@ namespace CandyCruisers.Editor
     {
         public static void Run()
         {
+            CheckHitColorSelection();
             CheckRecoverableHits();
             CheckFatalTiming();
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
@@ -92,6 +93,58 @@ namespace CandyCruisers.Editor
                 finally { UnityEngine.Object.DestroyImmediate(custom.gameObject); }
             });
             Debug.Log("Player death checks passed: four-beat fade before fatal animation, frozen gameplay, no respawn, exactly-once transition and replacement cues.");
+        }
+
+        private static void CheckHitColorSelection()
+        {
+            foreach (float step in new[] { 1f / 60, 1f / 30, 2f })
+            foreach (bool activeShot in new[] { false, true })
+            foreach (bool contactHit in new[] { false, true })
+            for (int seed = 0; seed < 12; seed++)
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
+                ProgressionChecks.Add(grid, EnemyColor.Blue, 5, 0);
+                player.RefreshColor();
+                if (activeShot) Check(player.Fire(), "Color fixture fires before impact");
+                var prepared = player.ReturnColorPreview;
+                if (contactHit)
+                {
+                    grid.transform.position = Vector3.up * 3;
+                    var contact = ProgressionChecks.Add(grid, EnemyColor.Red, 2, GridModel.Rows - 1);
+                    player.transform.position = new Vector3(contact.transform.position.x, -4.6f, 0);
+                }
+                UnityEngine.Random.InitState(seed);
+                var before = UnityEngine.Random.state;
+                EnemyColor? selected = null;
+                player.PlayerHit += () => selected = player.ReadyColor;
+                Check(player.Hit(), "Hit starts the color selection");
+                var after = UnityEngine.Random.state;
+                if (activeShot)
+                    Check(selected == prepared && before.Equals(after),
+                        "An active-shot hit commits its existing preview without another random selection");
+                else
+                    Check(!before.Equals(after), "An idle hit chooses its color immediately on impact");
+                Check(selected.HasValue && player.DisplayColor == EnemyPalette.Get(selected.Value),
+                    "Hit listeners and replacement art immediately use the selected color");
+                Check(!player.Hit() && after.Equals(UnityEngine.Random.state),
+                    "Repeated impact during death cannot select another color");
+                for (float elapsed = 0; elapsed < 3.2f; elapsed += step)
+                {
+                    player.TickSurvival(step);
+                    // Update resumes selection as soon as the falling replacement is alive.
+                    if (player.Alive)
+                    {
+                        tongue.Tick(step);
+                        player.RefreshColor();
+                    }
+                    player.RefreshPresentation(elapsed);
+                    Check(player.ReadyColor == selected && player.DisplayColor == EnemyPalette.Get(selected.Value) &&
+                        after.Equals(UnityEngine.Random.state),
+                        "Takeoff, apex, landing and recovery retain the impact color without another roll");
+                }
+                Check(player.Alive && !player.Invulnerable, "Color check completes recovery");
+            });
         }
 
         private static void CheckFatalTiming()

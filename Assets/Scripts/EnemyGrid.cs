@@ -548,7 +548,8 @@ namespace CandyCruisers
         }
 
         public bool FindMatchingHit(Vector3 origin, float fromLength, float toLength,
-            EnemyColor color, float radius, out int id, out float hitLength, bool magic = false)
+            EnemyColor color, float radius, out int id, out float hitLength, bool magic = false,
+            ISet<int> excludedRows = null)
         {
             id = 0;
             hitLength = float.PositiveInfinity;
@@ -562,6 +563,7 @@ namespace CandyCruisers
             {
                 var enemy = pair.Value;
                 if (enemy == null || !enemy.isActiveAndEnabled) continue;
+                if (excludedRows != null && excludedRows.Contains(enemy.Row)) continue;
                 var abilities = enemy.GetComponent<EnemyAbilities>();
                 bool blocked = !magic && abilities != null && abilities.isActiveAndEnabled && abilities.ShieldActive &&
                     (abilities.YellowBlueShield ? color != EnemyColor.Yellow :
@@ -574,7 +576,26 @@ namespace CandyCruisers
                 float far = bounds.max.y - origin.y;
                 if (far < fromLength || near > toLength) continue;
                 float contact = Mathf.Max(fromLength, near);
-                if (contact >= hitLength) continue;
+                if (contact > hitLength) continue;
+                if (contact == hitLength && found)
+                {
+                    // Equal-height contacts go to the nearer center. At a centered gutter,
+                    // prefer the shot's color, then the left column for a stable final tie.
+                    var previous = View(id);
+                    float offset = Mathf.Abs(bounds.center.x - origin.x);
+                    float previousOffset = Mathf.Abs(previous.HitBounds.center.x - origin.x);
+                    if (Mathf.Abs(offset - previousOffset) > .00001f)
+                    {
+                        if (offset > previousOffset) continue;
+                    }
+                    else
+                    {
+                        bool matches = Model.MatchesShot(enemy.Id, color);
+                        bool previousMatches = Model.MatchesShot(previous.Id, color);
+                        if (matches != previousMatches) { if (!matches) continue; }
+                        else if (enemy.Column >= previous.Column) continue;
+                    }
+                }
                 found = true;
                 id = pair.Key;
                 hitLength = contact;

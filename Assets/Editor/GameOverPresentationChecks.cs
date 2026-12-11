@@ -39,11 +39,13 @@ namespace CandyCruisers.Editor
 
         private static void PollFatalPlayCheck()
         {
-            if (!SessionState.GetBool(FatalPlayCheck, false) || !EditorApplication.isPlaying || Time.timeSinceLevelLoad < GameSession.EpilepsyWarningSeconds + .5f) return;
+            if (!SessionState.GetBool(FatalPlayCheck, false) || !EditorApplication.isPlaying || Time.timeSinceLevelLoad < .5f) return;
             SessionState.SetBool(FatalPlayCheck, false);
             try
             {
                 using var metronomes = new MetronomeCheckSettings();
+                var session = UnityEngine.Object.FindFirstObjectByType<GameSession>();
+                if (session != null && session.OpeningWarningActive) session.HandleMenuKey(KeyCode.Return);
                 Run();
                 PlayerDeathChecks.Run();
                 Debug.Log("Fatal melt Play mode checks passed.");

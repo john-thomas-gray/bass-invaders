@@ -161,24 +161,21 @@ namespace CandyCruisers
                 candidates[anchor].RemoveAll(cell =>
                     (special ? cell.y > lowestOccupiedRow + 1 :
                         row == farthest / GridModel.Columns && (cell.y > row || anchor == farthest && cell.x > column)) ||
-                    !FitsWaveRowWidth(model, cell) ||
+                    !FitsWaveWidth(model, cell) ||
                     Mathf.Abs(transform.TransformPoint(GetComponent<EnemyGrid>().CellPosition(cell.x, cell.y)).x) + .375f > PlayerMovement.HalfWidth + .00001f);
                 if (candidates[anchor].Count == 0) candidates.Remove(anchor);
             }
             return candidates;
         }
 
-        private bool FitsWaveRowWidth(GridModel model, Vector2Int cell)
+        private bool FitsWaveWidth(GridModel model, Vector2Int cell)
         {
-            int maximum = Fleet.ActivePlan != null ? Fleet.ActivePlan.Columns : CurrentRowWidth;
-            int first = cell.x, last = cell.x;
-            for (int column = 0; column < GridModel.Columns; column++)
-            {
-                if (model.At(column, cell.y) == null) continue;
-                first = Mathf.Min(first, column);
-                last = Mathf.Max(last, column);
-            }
-            return last - first + 1 <= maximum;
+            // Survivors may shift the usable span, but no row may widen the whole wave.
+            if (!model.OccupiedColumns(out int first, out int last)) return true;
+            // Manually assembled preview formations have no captured opening plan.
+            int maximum = Fleet.ActivePlan != null ? Fleet.ActivePlan.Columns :
+                Mathf.Max(CurrentRowWidth, last - first + 1);
+            return Mathf.Max(last, cell.x) - Mathf.Min(first, cell.x) + 1 <= maximum;
         }
 
         private void OnEnable()
@@ -220,27 +217,32 @@ namespace CandyCruisers
 
         private int sequenceLevel = -1;
         private int nextFleet, nextLine;
-        public void ResetSequences() { sequenceLevel = -1; nextFleet = nextLine = 0; }
+        private FleetDefinition[] levelSequence;
+        private LevelDefinition sequenceDefinition;
+        public void ResetSequences()
+        { sequenceLevel = -1; nextFleet = nextLine = 0; levelSequence = null; sequenceDefinition = null; }
         private void EnsureSequenceLevel()
         {
-            if (sequenceLevel == Level) return;
+            if (sequenceLevel == Level && sequenceDefinition == Definition && levelSequence != null) return;
             sequenceLevel = Level; nextFleet = nextLine = 0;
+            sequenceDefinition = Definition;
+            levelSequence = sequenceDefinition.ResolveFleets();
         }
 
         public FleetPlan PlanNextFleet()
         {
             if (!UsesLevelDefinition)
                 return SnapshotPlan(Level == RunProgress.MinLevel ? PlanOpening() : PlanBatch(GetComponent<GameSession>().Progress.BatchRows));
-            EnsureSequenceLevel();
             var definition = Definition;
             var errors = definition.ValidationErrors();
             if (errors.Count > 0) { Debug.LogError(string.Join(" ", errors), this); return null; }
-            var plan = SpawnScript.Plan(definition.fleets[nextFleet]);
+            EnsureSequenceLevel();
+            var plan = SpawnScript.Plan(levelSequence[nextFleet]);
             if (plan == null) { Debug.LogError("Cannot resolve the scripted fleet for level " + Level, this); return null; }
             foreach (var color in plan.SpawnPalette)
                 if (Prefab(color) == null || Prefab(color).GetComponentInChildren<SpriteRenderer>() == null)
                 { Debug.LogError("Missing enemy prefab for scripted color " + color, this); return null; }
-            nextFleet = Level == RunProgress.DevelopmentLevel ? 0 : (nextFleet + 1) % definition.fleets.Length;
+            nextFleet = Level == RunProgress.DevelopmentLevel ? 0 : (nextFleet + 1) % levelSequence.Length;
             return plan;
         }
 

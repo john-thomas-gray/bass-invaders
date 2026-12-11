@@ -30,6 +30,7 @@ namespace CandyCruisers.Editor
             using var metronomes = new MetronomeCheckSettings();
             CheckClips();
             CheckTongue();
+            CheckTongueToggle();
             foreach (bool magic in new[] { false, true }) CheckEarlyReturn(magic);
             CheckShieldReturn();
             CheckSlowReturn();
@@ -95,6 +96,36 @@ namespace CandyCruisers.Editor
             for (int i = Mathf.Max(1, (int)(data.Length * start)); i < data.Length * end; i++)
                 if (data[i - 1] <= 0 && data[i] > 0) count++;
             return count;
+        }
+
+        internal static void CheckTongueToggle()
+        {
+            foreach (bool magic in new[] { false, true })
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var sounds = grid.gameObject.AddComponent<SoundEffects>();
+                var binding = tongue.gameObject.AddComponent<TongueSoundEffects>();
+                binding.Configure(tongue, sounds);
+                var voice = tongue.GetComponentInChildren<AudioSource>();
+                TongueSoundSettings.Enabled = false;
+                Check(tongue.TryFire(EnemyColor.Red, 10, magic), "Muted tongue still fires");
+                tongue.Tick(.01f);
+                Check(voice.clip == null && !voice.isPlaying && tongue.Length > 0, "Muted tongue animates silently");
+                TongueSoundSettings.Enabled = true;
+                Check(voice.clip != null && (!Application.isPlaying || voice.isPlaying), "Enabling tongue sound restores the current shot");
+                sounds.SetPaused(true);
+                TongueSoundSettings.Enabled = false;
+                Check(voice.clip == null && !voice.isPlaying, "Disabling stops the paused voice immediately");
+                sounds.SetPaused(false);
+                tongue.Tick(.01f);
+                Check(voice.clip == null, "Resume cannot revive disabled tongue sound");
+                tongue.Cancel();
+                tongue.TryFire(EnemyColor.Blue, 10, magic);
+                Check(voice.clip == null, "Future normal and magic shots respect the saved OFF choice");
+                TongueSoundSettings.Enabled = true;
+                Check(voice.clip != null && !sounds.Muted, "Tongue toggle leaves global sound settings unchanged");
+                tongue.Cancel();
+            });
         }
 
         private static void CheckTongue()

@@ -120,7 +120,7 @@ namespace CandyCruisers.Editor
                             return;
                         }
                         // The opening warning releases music before asynchronous audio loading finishes.
-                        if (!music.Source.isPlaying && Time.timeSinceLevelLoad < GameSession.EpilepsyWarningSeconds + 5) return;
+                        if (!music.Source.isPlaying && Time.timeSinceLevelLoad < 5) return;
                         Require(music.ContainsTrack(menuClip.name) && music.Source.isPlaying,
                             "Main menu starts with local menu music");
                         int menuPosition = music.Source.timeSamples;
@@ -493,6 +493,7 @@ namespace CandyCruisers.Editor
                     FleetTickChecks.Run();
                     MissilePersistenceChecks.Run();
                     MagicMultiplierChecks.Run();
+                    TongueTipChecks.CheckCollisions();
                     AimedRedChecks.Run();
                     OrangeChecks.Run();
                     ComboLeaderboardBackgroundChecks.Run();

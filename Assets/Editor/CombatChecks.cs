@@ -9,22 +9,7 @@ namespace CandyCruisers.Editor
     {
         public static void Run()
         {
-            foreach (EnemyColor color in Enum.GetValues(typeof(EnemyColor)))
-            foreach (bool special in new[] { false, true })
-            {
-                var first = CombatBalance.CooldownRange(color, 1, special);
-                var second = CombatBalance.CooldownRange(color, 2, special);
-                var final = CombatBalance.CooldownRange(color, 10000, special);
-                // Basic and upgraded enemies have independently tuned starting ranges.
-                Vector2[] basic = { new(3.75f, 7.5f), new(2.25f, 7.5f), new(6, 9), new(6, 9), new(2.25f, 9), new(.75f, 3.75f) };
-                Vector2[] upgraded = { new(3.75f, 13.5f), new(.75f, 3.75f), new(1.5f, 12), new(6, 33), new(2.25f, 7.5f), new(.75f, 3.75f) };
-                Check(first == (special ? upgraded : basic)[(int)color], "Cooldowns preserve the current independent starting ranges: " + color);
-                Check(first.x > 0 && first.y >= first.x + 3, "Cooldowns stay positive with room for variance");
-                Check(second == first, "Ability cooldown ranges stay fixed after the first level");
-                Check(final == first, "Ability cooldown ranges retain their starting cadence at late levels");
-            }
-            Check(CombatBalance.FleetSpeedMultiplier(1) == 1 && Mathf.Abs(CombatBalance.FleetSpeedMultiplier(6) - 1.15f) < .001f &&
-                CombatBalance.FleetSpeedMultiplier(1000) == 2, "Gentle capped fleet acceleration");
+            RunCooldownChecks();
 
             var image = new Texture2D(2, 2);
             image.LoadImage(File.ReadAllBytes("Assets/Art/ShieldArc.png"));
@@ -56,7 +41,40 @@ namespace CandyCruisers.Editor
             Check(shield.rect.size == new Vector2(128, 128) && shield.pivot == new Vector2(64, 64),
                 "Shield import retains the full circular frame and centered pivot");
             foreach (float step in new[] { .016f, .1f, 2f }) Magic(step);
-            Debug.Log("Combat checks passed: shield ring, independent basic/special cooldown ranges without level scaling, level speed, magic awards, piercing, shields, charge cap and resets.");
+            Debug.Log("Combat checks passed: shield ring, level-scaled basic/special cooldown ranges, level-9 baseline, level speed, magic awards, piercing, shields, charge cap and resets.");
+        }
+
+        public static void RunCooldownChecks()
+        {
+            foreach (EnemyColor color in Enum.GetValues(typeof(EnemyColor)))
+            foreach (bool special in new[] { false, true })
+            {
+                var baseline = CombatBalance.CooldownRange(color, 9, special);
+                var final = CombatBalance.CooldownRange(color, 10000, special);
+                // These are the exact former level-1 values, now anchored at level 9.
+                Vector2[] basic = { new(3.75f, 7.5f), new(2.25f, 7.5f), new(6, 9), new(6, 9), new(2.25f, 9), new(.75f, 3.75f) };
+                Vector2[] upgraded = { new(3.75f, 13.5f), new(.75f, 3.75f), new(1.5f, 12), new(6, 33), new(2.25f, 7.5f), new(.75f, 3.75f) };
+                Check(baseline == (special ? upgraded : basic)[(int)color], "Level 9 preserves former starting ranges: " + color);
+                for (int level = 1; level <= 40; level++)
+                {
+                    var current = CombatBalance.CooldownRange(color, level, special);
+                    var next = CombatBalance.CooldownRange(color, level + 1, special);
+                    float floor = AbilityBeatClock.DefaultBeatSeconds;
+                    Check(Mathf.Abs(next.x - Mathf.Max(floor, current.x * .9f)) < .0001f &&
+                        Mathf.Abs(next.y - Mathf.Max(floor, current.y * .9f)) < .0001f,
+                        "Each level shortens both cooldown endpoints by ten percent until the beat floor");
+                    if (level < 9) Check(current.x > baseline.x && current.y > baseline.y,
+                        "Levels 1 through 8 are more forgiving than level 9");
+                }
+                Check(final == Vector2.one * AbilityBeatClock.DefaultBeatSeconds,
+                    "Extreme levels retain a positive one-beat countdown");
+                Check(CombatBalance.CooldownRange(color, 0, special) == CombatBalance.CooldownRange(color, 1, special),
+                    "Development and invalid lower levels use the level-1 curve");
+            }
+            Check(CombatBalance.FleetSpeedMultiplier(1) == 1 && Mathf.Abs(CombatBalance.FleetSpeedMultiplier(6) - 1.15f) < .001f &&
+                CombatBalance.FleetSpeedMultiplier(1000) == 2, "Gentle capped fleet acceleration");
+
+            Debug.Log("Cooldown progression checks passed: exact level-9 baseline, ten-percent level ramp, beat floor and development fallback.");
         }
 
         private static void Magic(float step)

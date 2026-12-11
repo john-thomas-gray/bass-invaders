@@ -11,12 +11,10 @@ namespace CandyCruisers
         public const float GameOverBlackoutBeats = 4;
         public float GameOverBlackoutSeconds { get; private set; } = GameOverBlackoutBeats * FullSetCelebration.StepDuration;
         public const float GameOverTitleFadeSeconds = .65f;
-        public const float EpilepsyWarningSeconds = 4f;
         public const string EpilepsyWarningTitle = "PHOTOSENSITIVITY WARNING";
         public const string EpilepsyWarningMessage =
             "This game contains flashing lights and other visual effects that may trigger seizures in people with photosensitive epilepsy.\n\n" +
             "If you or anyone in your family has an epileptic condition, consult a doctor before playing. Player discretion is advised.";
-        private float epilepsyWarningElapsed;
         private float gameOverElapsed;
         public float GameOverMusicGain => 1 - GameOverBlackoutOpacity;
         public float GameOverBlackoutOpacity => State == RunState.GameOver ? 1 : State == RunState.Dying ?
@@ -50,6 +48,7 @@ namespace CandyCruisers
             greenTempoMultiplier : 1;
         public float MusicTempoMultiplier => State == RunState.Dying ? deathTempoMultiplier : TempoMultiplier;
         private int inputBlockedThrough = -1;
+        private int warningInputBlockedThrough = -1;
         private bool started;
         public bool IsPaused { get; private set; }
         public SongSelectionMenu SongSelection { get; } = new SongSelectionMenu();
@@ -72,8 +71,7 @@ namespace CandyCruisers
                 (wholeSeconds % 60).ToString("00", System.Globalization.CultureInfo.InvariantCulture);
         }
         public bool PresentationPreview { get; set; }
-        public bool OpeningWarningActive => Application.isPlaying && !PresentationPreview && !epilepsyWarningShown &&
-            epilepsyWarningElapsed < EpilepsyWarningSeconds;
+        public bool OpeningWarningActive => Application.isPlaying && !PresentationPreview && !epilepsyWarningShown;
         public bool BlocksGameplayInput => PresentationPreview || IsPaused || State == RunState.MainMenu || State == RunState.Dying ||
             State == RunState.GameOver || OpeningWarningActive || Time.frameCount <= inputBlockedThrough;
         [SerializeField] private PlayerMovement player;
@@ -178,7 +176,6 @@ namespace CandyCruisers
         public Color ProgressBarColor => player != null ? player.AccentColor : Color.gray;
         public const float ComboMilestoneAnimationSeconds = 1.1f;
         public const float ComboMilestonePulseSeconds = .45f;
-        public const float ComboDeathFadeSeconds = .5f;
         public const float LargePhoneGuiScale = 2f;
         public const float MediumPhoneGuiScale = 1.6f;
         public const float SmallPhoneGuiScale = 1.35f;
@@ -186,11 +183,6 @@ namespace CandyCruisers
         private int comboMilestoneMultiplier;
         private float comboMilestoneElapsed = ComboMilestoneAnimationSeconds;
         public ComboBreakAnimation ComboBreak { get; } = new ComboBreakAnimation();
-        private float comboDeathFadeElapsed = ComboDeathFadeSeconds;
-        public int ComboDeathMultiplier { get; private set; }
-        public Color ComboDeathColor => ComboColor;
-        public float ComboDeathOpacity => ComboDeathMultiplier > 1 ?
-            1 - Mathf.SmoothStep(0, 1, comboDeathFadeElapsed / ComboDeathFadeSeconds) : 0;
         public Color GameplayTextColor => ProgressBarColor;
         public Color ComboColor => GameplayTextColor;
         private Font gameplayFont;
@@ -711,7 +703,7 @@ namespace CandyCruisers
 
         private void OnPlayerHit()
         {
-            FadeComboOnDeath();
+            BreakComboOnDeath();
         }
 
         private void Update()
@@ -743,11 +735,13 @@ namespace CandyCruisers
         {
             if (OpeningWarningActive)
             {
-                if (key != KeyCode.Space && key != KeyCode.Return && key != KeyCode.KeypadEnter && key != KeyCode.Escape)
+                if (key != KeyCode.Space && key != KeyCode.Return && key != KeyCode.KeypadEnter)
                     return false;
                 DismissOpeningWarning();
                 return true;
             }
+            // Immediate-mode button events can precede the matching Update input event.
+            if (Time.frameCount <= warningInputBlockedThrough) return true;
             if (State == RunState.Dying || State == RunState.GameOver && !GameOverTitleReady) return false;
             if (SongSelection.IsOpen) return SongSelection.HandleKey(key, musicPlayer, SongMenuLayout);
             if (key == KeyCode.S && SongSelectionMenuAvailable)
@@ -831,9 +825,14 @@ namespace CandyCruisers
         {
             if (OpeningWarningActive)
             {
-                DismissOpeningWarning();
+                var safe = OpeningWarningSafeRect;
+                var local = MenuPointFromScreen(point, new Vector2(Screen.width, Screen.height), MobileMenuActive) - safe.position;
+                if (EpilepsyWarningButtonRect(safe.width, safe.height, false).Contains(local) ||
+                    EpilepsyWarningButtonRect(safe.width, safe.height, true).Contains(local))
+                    DismissOpeningWarning();
                 return true;
             }
+            if (Time.frameCount <= warningInputBlockedThrough) return true;
             var screen = new Vector2(Screen.width, Screen.height);
             if (TryActivateSongSelection(MenuPointFromScreen(point, screen, MobileMenuActive), screen, Screen.safeArea, MobileMenuActive)) return true;
             if (GetComponent<PlaytestHarness>()?.TryOpenPanelAtScreenPoint(point) == true) return true;
@@ -925,7 +924,9 @@ namespace CandyCruisers
                     MetronomeSettings.VisualEnabled = !MetronomeSettings.VisualEnabled;
                 else if (MetronomeMenuRowRect(panel, 2).Contains(point))
                     MetronomeSettings.RoundClockEnabled = !MetronomeSettings.RoundClockEnabled;
-                else if (MetronomeMenuRowRect(panel, 3).Contains(point)) MetronomeMenuOpen = false;
+                else if (MetronomeMenuRowRect(panel, 3).Contains(point))
+                    TongueSoundSettings.Enabled = !TongueSoundSettings.Enabled;
+                else if (MetronomeMenuRowRect(panel, 4).Contains(point)) MetronomeMenuOpen = false;
                 return true;
             }
             if (!MetronomeMenuButtonRect(screen, safe, scale, mobile).Contains(point)) return false;
@@ -935,9 +936,9 @@ namespace CandyCruisers
 
         private void DismissOpeningWarning()
         {
-            epilepsyWarningElapsed = EpilepsyWarningSeconds;
             epilepsyWarningShown = true;
-            inputBlockedThrough = Time.frameCount + 1;
+            warningInputBlockedThrough = Time.frameCount + 1;
+            inputBlockedThrough = warningInputBlockedThrough;
             player?.CancelPointer();
             musicPlayer?.UpdatePlayback();
         }
@@ -947,14 +948,7 @@ namespace CandyCruisers
             TickGreenTempo(seconds);
             RefreshGameplayTempo();
             if (IsPaused || SongSelection.IsOpen) return;
-            if (OpeningWarningActive)
-            {
-                epilepsyWarningElapsed = Mathf.Min(EpilepsyWarningSeconds,
-                    epilepsyWarningElapsed + Mathf.Max(0, seconds));
-                if (epilepsyWarningElapsed >= EpilepsyWarningSeconds)
-                    DismissOpeningWarning();
-                return;
-            }
+            if (OpeningWarningActive) return;
             if (State == RunState.MainMenu)
             {
                 float elapsed = Mathf.Max(0, seconds);
@@ -1052,7 +1046,6 @@ namespace CandyCruisers
             {
                 bool wasFinished = ClearCelebration.Finished;
                 ClearCelebration.Tick(celebrationSeconds);
-                player.SetCelebrationColor(ClearCelebration.Color);
                 if (!ClearCelebration.Finished) return;
                 if (!wasFinished)
                 {
@@ -1114,6 +1107,10 @@ namespace CandyCruisers
                 float barBeatCount = partialClearCelebration ? Mathf.Min(1, earned.Count) :
                     MinimumColorClearBarSequenceBeats(earned.Count);
                 float barStepBeats = ColorClearBarStepBeats(barBeatCount, earned.Count);
+                var rewardSlots = DisplayedColorClearBarColors;
+                int rewardBarIndex = earned.Count > 0 ? rewardSlots.IndexOf(earned[earned.Count - 1]) : 0;
+                float rewardEntrance = rewardedLifeSlot >= 0
+                    ? player.LifeIcons.RewardEntranceDuration(player, rewardBarIndex, rewardSlots.Count) : 0;
                 float holdDuration = 0;
                 float[] removalBeatDurations = null;
                 refillMusicClip = null;
@@ -1122,6 +1119,10 @@ namespace CandyCruisers
                     float now = musicPlayer.PlaybackSeconds;
                     float beat = musicPlayer.BeatPositionAtTime(now);
                     float arrivalBeat = RefillDownbeat(musicPlayer, beat, barBeatCount, !partialClearCelebration);
+                    // Keep the final bounce musical without accelerating an earned life's entrance.
+                    if (rewardEntrance > 0)
+                        while (musicPlayer.SecondsAtBeat(arrivalBeat - barStepBeats) - now < rewardEntrance)
+                            arrivalBeat += GameplayMusicPlayer.BeatsPerMeasure;
                     refillArrivalSeconds = musicPlayer.SecondsAtBeat(arrivalBeat);
                     float spawnBeat = arrivalBeat - (partialClearCelebration ? 1 : FullSetFleetArrivalBeats);
                     refillSpawnSeconds = musicPlayer.SecondsAtBeat(spawnBeat);
@@ -1144,6 +1145,12 @@ namespace CandyCruisers
                             musicPlayer.SecondsAtBeat(stepStart);
                     }
                 }
+                if (rewardEntrance > 0 && removalBeatDurations == null)
+                {
+                    float sequence = FullSetCelebration.DurationForBars(barBeatCount, CurrentBeatDuration);
+                    float finalSpike = sequence - sequence / Mathf.Max(1, earned.Count) * (1 - FullSetCelebration.SpikePhase);
+                    holdDuration = Mathf.Max(0, rewardEntrance - finalSpike);
+                }
                 float refillDuration = holdDuration + FullSetCelebration.DurationForBars(barBeatCount, CurrentBeatDuration);
                 if (removalBeatDurations != null)
                 {
@@ -1164,19 +1171,8 @@ namespace CandyCruisers
                     var slots = DisplayedColorClearBarColors;
                     int barIndex = ClearCelebration.LastColor.HasValue ? slots.IndexOf(ClearCelebration.LastColor.Value) : 0;
                     player.LifeIcons.ScheduleWaveGain(rewardedLifeSlot, musicPlayer,
-                        ClearCelebration.FinalSpikeTime, barIndex, slots.Count, ClearCelebration.FinalBarOverlaps, ClearCelebration.LastColor);
+                        ClearCelebration.FinalSpikeTime, barIndex, slots.Count, ClearCelebration.FinalBarOverlaps, ClearCelebration.LastColor, rewardEntrance, player.LifeIcons.RewardScreenSpeed(player));
                 }
-                // A developer override can exclude every earned color. Reserve the final reward color anyway.
-                if (CurrentLevelDefinition == null && plan != null && plan.Length > 0 && ClearCelebration.LastColor.HasValue &&
-                    System.Array.IndexOf(plan, ClearCelebration.LastColor.Value) < 0)
-                {
-                    var replaced = plan[0];
-                    if (ClearCelebration.LastColor == EnemyColor.Orange) plan[0] = EnemyColor.Orange;
-                    else for (int i = 0; i < plan.Length; i++)
-                        if (plan[i] == replaced) plan[i] = ClearCelebration.LastColor.Value;
-                }
-                player.SetCelebrationColor(ClearCelebration.Active ? ClearCelebration.Color : (Color?)null);
-                if (CurrentLevelDefinition == null) reservation = spawner.SnapshotPlan(plan);
                 BeginBatch(reservation, refillDuration);
                 return;
             }
@@ -1228,9 +1224,7 @@ namespace CandyCruisers
                 refillArrivalSeconds = musicPlayer.SecondsAtBeat(downbeat);
             }
             Fleet.Reserve(reservation);
-            var reserved = ClearCelebration.LastColor;
-            if (reservation == null || !reserved.HasValue || !reservation.Contains(reserved.Value)) reserved = null;
-            player.PrepareNextWave(reservation, reserved);
+            player.PrepareNextWave(reservation);
             Suspend(true);
         }
 
@@ -1300,7 +1294,7 @@ namespace CandyCruisers
         {
             if (DeveloperOptions.PlayerInvincible) return;
             if (State != RunState.Playing && State != RunState.Refilling) return;
-            FadeComboOnDeath();
+            BreakComboOnDeath();
             deathTempoMultiplier = TempoMultiplier;
             GameOverBlackoutSeconds = musicPlayer != null ? musicPlayer.SecondsForBeats(GameOverBlackoutBeats) :
                 GameOverBlackoutBeats * CurrentBeatDuration;
@@ -1414,13 +1408,13 @@ namespace CandyCruisers
         {
             var safe = MetronomeSafeRect(screen, safeArea, scale);
             float buttonHeight = mobile ? Mathf.Clamp(screen.x / scale * .12f, 44, 72) : 44;
-            var size = new Vector2(Mathf.Min(340, safe.width - 16), Mathf.Min(84 + buttonHeight * 4, safe.height - 16));
+            var size = new Vector2(Mathf.Min(340, safe.width - 16), Mathf.Min(92 + buttonHeight * 5, safe.height - 16));
             return new Rect(safe.center - size / 2, size);
         }
 
         public static Rect MetronomeMenuRowRect(Rect panel, int row)
         {
-            float height = (panel.height - 84) / 4;
+            float height = (panel.height - 92) / 5;
             return new Rect(panel.x + 12, panel.y + 48 + row * (height + 8), panel.width - 24, height);
         }
 
@@ -1428,8 +1422,8 @@ namespace CandyCruisers
         {
             var rect = MetronomeMenuButtonRect(new Vector2(Screen.width, Screen.height), Screen.safeArea, GuiScale, MobileMenuActive);
             var style = new GUIStyle(GUI.skin.button) { font = ComboFont, fontSize = 16 };
-            while (style.fontSize > 9 && style.CalcSize(new GUIContent("Beat & Clock")).x > rect.width - 8) style.fontSize--;
-            GUI.Box(rect, "Beat & Clock", style);
+            while (style.fontSize > 9 && style.CalcSize(new GUIContent("Settings")).x > rect.width - 8) style.fontSize--;
+            GUI.Box(rect, "Settings", style);
         }
 
         private void DrawMetronomeMenu()
@@ -1442,11 +1436,12 @@ namespace CandyCruisers
             GUI.Box(panel, "");
             var heading = new GUIStyle(GUI.skin.label) { font = ComboFont, fontSize = 20, alignment = TextAnchor.MiddleCenter };
             var title = new Rect(panel.x + 12, panel.y + 10, panel.width - 24, 30);
-            FitGameplayText(heading, "BEAT & CLOCK", title);
-            GUI.Label(title, "BEAT & CLOCK", heading);
+            FitGameplayText(heading, "SETTINGS", title);
+            GUI.Label(title, "SETTINGS", heading);
             string[] labels = { "Voice metronome: " + (MetronomeSettings.VoiceEnabled ? "ON" : "OFF"),
                 "Visual metronome: " + (MetronomeSettings.VisualEnabled ? "ON" : "OFF"),
-                "Round clock: " + (MetronomeSettings.RoundClockEnabled ? "ON" : "OFF"), "Back" };
+                "Round clock: " + (MetronomeSettings.RoundClockEnabled ? "ON" : "OFF"),
+                "Tongue sound: " + (TongueSoundSettings.Enabled ? "ON" : "OFF"), "Back" };
             for (int row = 0; row < labels.Length; row++)
             {
                 var rect = MetronomeMenuRowRect(panel, row);
@@ -1583,7 +1578,7 @@ namespace CandyCruisers
         public static Rect EpilepsyWarningRect(float screenWidth, float screenHeight)
         {
             float width = Mathf.Min(720, Mathf.Max(120, screenWidth - 32));
-            float height = Mathf.Min(320, Mathf.Max(200, screenHeight - 32));
+            float height = Mathf.Min(380, Mathf.Max(200, screenHeight - 32));
             return new Rect((screenWidth - width) / 2, (screenHeight - height) / 2, width, height);
         }
 
@@ -1597,14 +1592,17 @@ namespace CandyCruisers
         {
             var warning = EpilepsyWarningRect(screenWidth, screenHeight);
             var title = EpilepsyWarningTitleRect(screenWidth, screenHeight);
-            return new Rect(warning.x, title.yMax + 14, warning.width, warning.yMax - title.yMax - 58);
+            return new Rect(warning.x, title.yMax + 14, warning.width, warning.yMax - title.yMax - 116);
         }
 
-        public static Rect EpilepsyWarningSkipRect(float screenWidth, float screenHeight)
+        public static Rect EpilepsyWarningButtonRect(float screenWidth, float screenHeight, bool disableFlashing)
         {
             var warning = EpilepsyWarningRect(screenWidth, screenHeight);
-            return new Rect(warning.x, warning.yMax - 32, warning.width, 32);
+            return new Rect(warning.x, warning.yMax - (disableFlashing ? 44 : 96), warning.width, 44);
         }
+
+        private static Rect OpeningWarningSafeRect => MetronomeSafeRect(
+            new Vector2(Screen.width, Screen.height), Screen.safeArea, GuiScale);
 
         private void DrawEpilepsyWarning()
         {
@@ -1612,8 +1610,10 @@ namespace CandyCruisers
             GUI.color = Color.black;
             GUI.DrawTexture(new Rect(0, 0, GuiWidth, GuiHeight), Texture2D.whiteTexture);
             GUI.color = Color.white;
-            var titleRect = EpilepsyWarningTitleRect(GuiWidth, GuiHeight);
-            var messageRect = EpilepsyWarningMessageRect(GuiWidth, GuiHeight);
+            var safe = OpeningWarningSafeRect;
+            GUI.BeginGroup(safe);
+            var titleRect = EpilepsyWarningTitleRect(safe.width, safe.height);
+            var messageRect = EpilepsyWarningMessageRect(safe.width, safe.height);
             var title = new GUIStyle(GUI.skin.label)
             {
                 fontSize = GuiHeight < 400 ? 16 : GuiHeight < 600 ? 21 : 26,
@@ -1633,10 +1633,17 @@ namespace CandyCruisers
                 padding = new RectOffset()
             };
             message.normal.textColor = Color.white;
-            GUI.Label(messageRect, EpilepsyWarningMessage, message);
-            var skip = new GUIStyle(message) { fontSize = GuiHeight < 400 ? 12 : 14 };
-            GUI.Label(EpilepsyWarningSkipRect(GuiWidth, GuiHeight), MobileMenuActive ?
-                "Tap anywhere to skip" : "Click or press Space / Enter / Esc to skip", skip);
+            var content = new GUIContent(EpilepsyWarningMessage);
+            while (message.fontSize > 8 && message.CalcHeight(content, messageRect.width) > messageRect.height)
+                message.fontSize--;
+            GUI.Label(messageRect, content, message);
+            var button = new GUIStyle(GUI.skin.button) { fontSize = safe.height < 400 ? 12 : 16 };
+            if (GUI.Button(EpilepsyWarningButtonRect(safe.width, safe.height, false), "Continue", button))
+                DismissOpeningWarning();
+            // Both choices currently continue without changing effects or saved preferences.
+            if (GUI.Button(EpilepsyWarningButtonRect(safe.width, safe.height, true), "Disable Flashing Effects", button))
+                DismissOpeningWarning();
+            GUI.EndGroup();
             GUI.color = previous;
         }
 
@@ -1659,7 +1666,7 @@ namespace CandyCruisers
         public static int FitGameOverTitle(GUIStyle style, Rect rect)
         {
             var content = new GUIContent(GameOverTitle);
-            while (style.fontSize > 20 &&
+            while (style.fontSize > 8 &&
                 (style.CalcSize(content).x > rect.width || style.CalcHeight(content, rect.width) > rect.height))
                 style.fontSize--;
             return style.fontSize;
@@ -1708,8 +1715,12 @@ namespace CandyCruisers
             DeveloperOptions.Available ? (menu ? 138 : paused ? 208 : 104) : (menu ? 112 : paused ? 164 : 104);
         private static Rect DevInvincibleButtonRect(float x, float y, float width, bool menu, bool paused) =>
             new Rect(x, y + (menu ? 90 : paused ? 154 : 96), width, 40);
-        public const string MainMenuTitle = "BASS INVADERS";
-        public const string MainMenuSubtitle = "THE RHYTHM IS OUT THERE";
+        public const int MainMenuTitleFontSize = 144;
+        public const int MainMenuSubtitleFontSize = 64;
+        public const float MainMenuTitleCharacterSpacing = 2.5f;
+        public const float MainMenuTitleLineGapMultiplier = .4f;
+        public const string MainMenuTitle = "BASS\nINVADERS";
+        public const string MainMenuSubtitle = "THE RHYTHM IS\nOUT THERE";
         private static readonly string[] MainMenuTitleWords = { "BASS", "INVADERS" };
         private static readonly string[] MainMenuSubtitleWords = { "THE", "RHYTHM", "IS", "OUT", "THERE" };
         private static readonly Color[] MenuSubtitleBeatPalette = {
@@ -1745,7 +1756,7 @@ namespace CandyCruisers
             float width = Mathf.Min(560, Mathf.Max(120, screenWidth - 32));
             float previewTop = menuAnchorY - 136;
             float bottom = Mathf.Max(28, previewTop - 8);
-            float desiredHeight = screenHeight < 420 ? 62 : screenHeight < 700 ? 78 : 96;
+            float desiredHeight = screenHeight < 420 ? 124 : screenHeight < 700 ? 148 : 168;
             float y = Mathf.Max(12, bottom - desiredHeight);
             return new Rect((screenWidth - width) / 2, y, width, bottom - y);
         }
@@ -1766,7 +1777,8 @@ namespace CandyCruisers
         {
             var content = new GUIContent(MainMenuTitle);
             while (style.fontSize > 20 &&
-                (style.CalcSize(content).x > rect.width || style.CalcHeight(content, rect.width) > rect.height))
+                (Mathf.Max(MainMenuTitleWordWidth("BASS", style), MainMenuTitleWordWidth("INVADERS", style)) > rect.width ||
+                    style.CalcHeight(content, rect.width) > rect.height))
                 style.fontSize--;
             return style.fontSize;
         }
@@ -1774,7 +1786,7 @@ namespace CandyCruisers
         public static int FitMainMenuSubtitle(GUIStyle style, Rect rect)
         {
             var content = new GUIContent(MainMenuSubtitle);
-            while (style.fontSize > 11 &&
+            while (style.fontSize > 8 &&
                 (style.CalcSize(content).x > rect.width || style.CalcHeight(content, rect.width) > rect.height))
                 style.fontSize--;
             return style.fontSize;
@@ -1932,8 +1944,10 @@ namespace CandyCruisers
         public static Rect MinimalTitleRect(float width, float height, float pulse)
         {
             float scale = 1 + .075f * Mathf.Clamp01(pulse);
-            float w = Mathf.Min(640, width - 40) * scale;
-            return new Rect((width - w) / 2, height * .43f - 42 * scale, w, 84 * scale);
+            float w = Mathf.Min(1280, Mathf.Min(width - 40, (width - 16) / 1.075f)) * scale;
+            float lineHeight = Mathf.Min(144, height * (height < 420 ? .15f : .22f)) * scale;
+            float center = height * (height < 700 ? .36f : .4f);
+            return new Rect((width - w) / 2, center - lineHeight, w, lineHeight * 2);
         }
 
         public static float MenuArrivalJumpProgressFor(float elapsed) =>
@@ -1958,10 +1972,32 @@ namespace CandyCruisers
         private Rect PulsingTitleRect => MinimalTitleRect(GuiWidth, GuiHeight,
             musicPlayer != null ? GameplayMusicPlayer.BeatPulse(musicPlayer.BeatPosition) : 0);
 
+        public const float MainMenuSubtitleGapMultiplier = .2f;
+        private static Vector2 cachedSubtitleCanvas;
+        private static Rect cachedSubtitleRect;
+
         public static Rect MinimalSubtitleRect(float width, float height)
         {
+            var canvas = new Vector2(width, height);
+            if (cachedSubtitleCanvas == canvas && cachedSubtitleRect.width > 0) return cachedSubtitleRect;
             var title = MinimalTitleRect(width, height, 0);
-            return new Rect(title.x, title.center.y + 26, title.width, 34);
+            var subtitle = new Rect(title.x, title.yMax + 6, title.width,
+                Mathf.Min(68, height * (height < 420 ? .075f : .1f)) * 2);
+            var titleStyle = new GUIStyle { font = Resources.Load<Font>("Fonts/Bungee-Regular"),
+                fontSize = MainMenuTitleFontSize, alignment = TextAnchor.MiddleCenter,
+                wordWrap = false, padding = new RectOffset() };
+            FitMainMenuTitle(titleStyle, title);
+            var subtitleStyle = new GUIStyle(titleStyle) { fontSize = MainMenuSubtitleFontSize };
+            FitMainMenuSubtitle(subtitleStyle, subtitle);
+            float titleBottom = MenuBacklight.TextInkBounds("INVADERS",
+                MainMenuTitleTextRowRect(title, 1, titleStyle), titleStyle).yMax;
+            float subtitleTop = MenuBacklight.TextInkBounds("THE RHYTHM IS",
+                MainMenuTextRowRect(subtitle, 0), subtitleStyle).yMin;
+            // Reduce the visible letter-to-letter gap, including padding inside both text rows.
+            subtitle.y -= Mathf.Max(0, subtitleTop - titleBottom) * (1 - MainMenuSubtitleGapMultiplier);
+            cachedSubtitleCanvas = canvas;
+            cachedSubtitleRect = subtitle;
+            return subtitle;
         }
 
         public static Rect MainMenuLevelSelectRect(float width, float height, bool mobile = false)
@@ -1994,11 +2030,11 @@ namespace CandyCruisers
 
         private GUIStyle MenuTitleStyle(Rect rect)
         {
-            var style = new GUIStyle { font = ComboFont, fontSize = 56,
+            var style = new GUIStyle { font = ComboFont, fontSize = MainMenuTitleFontSize,
                 alignment = TextAnchor.MiddleCenter, wordWrap = false, padding = new RectOffset() };
             style.normal.textColor = Color.white;
             FitMainMenuTitle(style, MinimalTitleRect(GuiWidth, GuiHeight, 0));
-            style.fontSize = Mathf.RoundToInt(style.fontSize * rect.height / 84);
+            style.fontSize = Mathf.RoundToInt(style.fontSize * rect.height / MinimalTitleRect(GuiWidth, GuiHeight, 0).height);
             return style;
         }
 
@@ -2007,7 +2043,7 @@ namespace CandyCruisers
             var title = PulsingTitleRect;
             var style = MenuTitleStyle(title);
             // Bungee's capital ink sits above the line center; the feet follow that same pulsing edge.
-            float top = title.center.y - style.fontSize * .36f;
+            float top = MainMenuTitleTextRowRect(title, 0, style).center.y - style.fontSize * .36f;
             return PerchedPlayerRect(title.center.x, top, GameplayPlayerRect().size);
         }
 
@@ -2035,7 +2071,7 @@ namespace CandyCruisers
             float opacity = 1 - Mathf.SmoothStep(0, 1, fade * 1.8f);
             var titleStyle = MenuTitleStyle(title);
             var subtitleRect = MinimalSubtitleRect(GuiWidth, GuiHeight);
-            var subtitle = new GUIStyle(titleStyle) { fontSize = 24 };
+            var subtitle = new GUIStyle(titleStyle) { fontSize = MainMenuSubtitleFontSize };
             FitMainMenuSubtitle(subtitle, subtitleRect);
             float reveal = MenuIntroAnimation.SubtitleProgress(menuTitleElapsed);
             var subtitleTransform = MenuIntroAnimation.SubtitleTransform(subtitleRect, menuTitleElapsed);
@@ -2056,7 +2092,11 @@ namespace CandyCruisers
                         if (piece.enabled && piece.sprite != null)
                             MenuBacklight.Sprite(piece.sprite, MenuPieceRect(piece.bounds, art.Body.bounds, character.Body), character.Transform);
                 }
-                var sourceRect = MenuBacklight.TextInkBounds(MainMenuSubtitle, subtitleRect, subtitle);
+                var upperInk = MenuBacklight.TextInkBounds("THE RHYTHM IS", MainMenuTextRowRect(subtitleRect, 0), subtitle);
+                var lowerInk = MenuBacklight.TextInkBounds("OUT THERE", MainMenuTextRowRect(subtitleRect, 1), subtitle);
+                float basePadding = MenuBacklight.TextInkBounds("H", MainMenuTextRowRect(subtitleRect, 1), subtitle).width * .5f;
+                var sourceRect = Rect.MinMaxRect(lowerInk.xMin - basePadding, upperInk.yMin,
+                    lowerInk.xMax + basePadding, lowerInk.yMax);
                 MenuBacklight.End(MenuIntroAnimation.TransformRect(sourceRect, subtitleTransform), lightColor, beat, lightOpacity, reveal);
             }
             int wordIndex = 0;
@@ -2066,7 +2106,7 @@ namespace CandyCruisers
             var previousMatrix = GUI.matrix;
             // A fully edge-on subtitle has a singular transform; it is invisible at that point.
             GUI.matrix = reveal > .001f ? previousMatrix * subtitleTransform : previousMatrix;
-            // The subtitle stays saturated; its colored glow is the visible light source.
+            // The colored glow remains bright around the darkened letter faces.
             for (int i = 0; i < 8; i++)
             {
                 float angle = i * Mathf.PI / 4;
@@ -2087,7 +2127,7 @@ namespace CandyCruisers
                     opacity * .8f, Color.white, ref outlineWord);
             }
             DrawAnimatedMenuWords(MainMenuSubtitleWords, subtitleRect, subtitle, menuTitleElapsed, opacity,
-                lightColor, ref wordIndex);
+                new Color(lightColor.r * .2f, lightColor.g * .2f, lightColor.b * .2f, lightColor.a), ref wordIndex);
             GUI.matrix = previousMatrix;
             DrawMainMenuLevelSelect(beat, opacity);
             if (art != null && character.Visible)
@@ -2212,22 +2252,75 @@ namespace CandyCruisers
                 menuEyeDelayElapsed + Mathf.Max(0, seconds));
         }
 
-        private static void DrawAnimatedMenuWords(string[] words, Rect lineRect, GUIStyle style, float elapsed,
+        public static Rect MainMenuTextRowRect(Rect block, int row) =>
+            new Rect(block.x, block.y + row * block.height / 2, block.width, block.height / 2);
+
+        public static Rect MainMenuTitleTextRowRect(Rect block, int row, GUIStyle style)
+        {
+            float rowHeight = block.height / 2;
+            // Bungee's capital ink is .72 of its font size, matching the slime's perch calculation.
+            float inkHeight = style.fontSize * .72f;
+            // The text and its row height doubled; recover the previous gap before applying .4.
+            float gap = Mathf.Max(0, rowHeight - inkHeight) * .5f * MainMenuTitleLineGapMultiplier;
+            float center = block.center.y + (row - .5f) * (inkHeight + gap);
+            return new Rect(block.x, center - rowHeight / 2, block.width, rowHeight);
+        }
+
+        public static float MainMenuTitleCharacterGap(char left, char right, GUIStyle style, float multiplier)
+        {
+            style.font.RequestCharactersInTexture(new string(new[] { left, right }), style.fontSize, style.fontStyle);
+            if (!style.font.GetCharacterInfo(left, out var a, style.fontSize, style.fontStyle) ||
+                !style.font.GetCharacterInfo(right, out var b, style.fontSize, style.fontStyle)) return 0;
+            return Mathf.Max(0, a.advance - a.maxX + b.minX) * multiplier;
+        }
+
+        public static float MainMenuTitleCharacterAdvance(string text, int index, GUIStyle style)
+        {
+            float advance = style.CalcSize(new GUIContent(text[index].ToString())).x;
+            if (index + 1 < text.Length)
+                advance += MainMenuTitleCharacterGap(text[index], text[index + 1], style,
+                    MainMenuTitleCharacterSpacing - 1);
+            return advance;
+        }
+
+        public static float MainMenuTitleWordWidth(string text, GUIStyle style)
+        {
+            float width = 0;
+            for (int i = 0; i < text.Length; i++) width += MainMenuTitleCharacterAdvance(text, i, style);
+            return width;
+        }
+
+        private static void DrawAnimatedMenuWords(string[] words, Rect block, GUIStyle style, float elapsed,
             float opacity, Color color, ref int wordIndex, bool shadow = false)
         {
             if (words == null || words.Length == 0 || opacity <= 0) return;
+            int split = words == MainMenuTitleWords ? 1 : 3;
+            bool title = words == MainMenuTitleWords;
+            DrawAnimatedMenuWordLine(words, 0, split,
+                title ? MainMenuTitleTextRowRect(block, 0, style) : MainMenuTextRowRect(block, 0), style,
+                elapsed, opacity, color, ref wordIndex, shadow);
+            DrawAnimatedMenuWordLine(words, split, words.Length - split,
+                title ? MainMenuTitleTextRowRect(block, 1, style) : MainMenuTextRowRect(block, 1), style,
+                elapsed, opacity, color, ref wordIndex, shadow);
+        }
+
+        private static void DrawAnimatedMenuWordLine(string[] words, int start, int count, Rect lineRect,
+            GUIStyle style, float elapsed, float opacity, Color color, ref int wordIndex, bool shadow)
+        {
+            bool title = words == MainMenuTitleWords;
             float space = style.CalcSize(new GUIContent(" ")).x;
             float total = 0;
-            var widths = new float[words.Length];
-            for (int i = 0; i < words.Length; i++)
+            var widths = new float[count];
+            for (int i = 0; i < count; i++)
             {
-                widths[i] = style.CalcSize(new GUIContent(words[i])).x;
+                widths[i] = title ? MainMenuTitleWordWidth(words[start + i], style) :
+                    style.CalcSize(new GUIContent(words[start + i])).x;
                 total += widths[i];
             }
-            total += space * (words.Length - 1);
+            total += space * (count - 1);
             float x = lineRect.center.x - total / 2f;
             var wordStyle = new GUIStyle(style);
-            for (int i = 0; i < words.Length; i++, wordIndex++)
+            for (int i = 0; i < count; i++, wordIndex++)
             {
                 float progress = MainMenuWordRevealProgress(wordIndex, elapsed);
                 if (progress > .001f)
@@ -2235,8 +2328,23 @@ namespace CandyCruisers
                     color.a = opacity * progress;
                     wordStyle.normal.textColor = color;
                     var wordRect = new Rect(x, lineRect.y, widths[i], lineRect.height);
-                    if (shadow) MenuBacklight.Word(words[i], wordRect, wordStyle, progress);
-                    else GUI.Label(wordRect, words[i], wordStyle);
+                    if (title)
+                    {
+                        float characterX = wordRect.x;
+                        var characterStyle = new GUIStyle(wordStyle) { alignment = TextAnchor.MiddleLeft };
+                        string text = words[start + i];
+                        for (int character = 0; character < text.Length; character++)
+                        {
+                            string letter = text[character].ToString();
+                            var characterRect = new Rect(characterX, wordRect.y,
+                                style.CalcSize(new GUIContent(letter)).x, wordRect.height);
+                            if (shadow) MenuBacklight.Word(letter, characterRect, characterStyle, progress);
+                            else GUI.Label(characterRect, letter, characterStyle);
+                            characterX += MainMenuTitleCharacterAdvance(text, character, style);
+                        }
+                    }
+                    else if (shadow) MenuBacklight.Word(words[start + i], wordRect, wordStyle, progress);
+                    else GUI.Label(wordRect, words[start + i], wordStyle);
                 }
                 x += widths[i] + space;
             }
@@ -2338,24 +2446,20 @@ namespace CandyCruisers
                 if (previous > 0) ComboBreak.Begin(previous + 1, ComboColor);
                 return;
             }
-            comboDeathFadeElapsed = ComboDeathFadeSeconds;
             if (advanced && IsComboMilestone(Progress.ComboMultiplier)) BeginComboMilestone();
         }
 
-        private void FadeComboOnDeath()
+        private void BreakComboOnDeath()
         {
             // Cancelling an in-flight tongue can reset the combo before the hit event arrives.
             int multiplier = Progress.ComboMultiplier > 1 ? Progress.ComboMultiplier : ComboBreak.Active ? ComboBreak.Multiplier : 1;
-            if (multiplier > 1)
-            {
-                ComboDeathMultiplier = multiplier;
-                comboDeathFadeElapsed = 0;
-            }
+            // PlayerHit and FatalHit can both arrive for the same hit. Keep an already-started break running.
+            if (multiplier > 1 && (!ComboBreak.Active || Progress.ComboMultiplier > 1))
+                ComboBreak.Begin(multiplier, ComboColor);
             Progress.ResetCombo();
             observedComboStreak = Progress.ComboStreak;
             comboMilestoneMultiplier = 0;
             comboMilestoneElapsed = ComboMilestoneAnimationSeconds;
-            ComboBreak.Reset();
         }
 
         private void BeginComboMilestone()
@@ -2367,7 +2471,6 @@ namespace CandyCruisers
         private void TickComboPresentation(float seconds)
         {
             ComboBreak.Tick(seconds);
-            comboDeathFadeElapsed = Mathf.Min(ComboDeathFadeSeconds, comboDeathFadeElapsed + Mathf.Max(0, seconds));
             if (comboMilestoneMultiplier <= 1) return;
             comboMilestoneElapsed = Mathf.Min(ComboMilestoneAnimationSeconds,
                 comboMilestoneElapsed + Mathf.Max(0, seconds));
@@ -2379,8 +2482,6 @@ namespace CandyCruisers
             comboMilestoneMultiplier = 0;
             comboMilestoneElapsed = ComboMilestoneAnimationSeconds;
             ComboBreak.Reset();
-            ComboDeathMultiplier = 0;
-            comboDeathFadeElapsed = ComboDeathFadeSeconds;
         }
 
         public static bool IsComboMilestone(int multiplier) =>
@@ -2488,7 +2589,7 @@ namespace CandyCruisers
             if (State == RunState.Playing || State == RunState.Refilling || State == RunState.Dying)
             {
                 var comboStyle = GameplayTextStyle(comboFontSize, TextAnchor.MiddleRight);
-                if (ComboDeathOpacity > 0 || ShouldDrawComboMultiplier(Progress.ComboMultiplier))
+                if (ShouldDrawComboMultiplier(Progress.ComboMultiplier))
                     DrawComboMultiplier(comboRect, comboStyle, opacity, beat);
                 if (ComboBreak.Active)
                 {
@@ -2569,11 +2670,9 @@ namespace CandyCruisers
 
         private void DrawComboMultiplier(Rect resting, GUIStyle baseStyle, float opacity, float beat)
         {
-            bool fading = ComboDeathOpacity > 0;
-            bool animating = !fading && comboMilestoneMultiplier > 1 && comboMilestoneElapsed < ComboMilestoneAnimationSeconds;
-            int multiplier = fading ? ComboDeathMultiplier : Progress.ComboMultiplier;
+            bool animating = comboMilestoneMultiplier > 1 && comboMilestoneElapsed < ComboMilestoneAnimationSeconds;
+            int multiplier = Progress.ComboMultiplier;
             var color = GameplayTextColor;
-            if (fading) opacity *= ComboDeathOpacity;
             var rect = animating ? ComboMultiplierDisplayRect(resting, GuiWidth, GuiHeight, comboMilestoneElapsed) : resting;
             float scale = Mathf.Max(1, rect.height / resting.height);
             var style = new GUIStyle(baseStyle)

@@ -104,6 +104,7 @@ namespace CandyCruisers.Editor
                 CheckDevelopmentLevel();
                 CheckFleetRows(catalog);
                 CheckValidation();
+                FleetLibraryChecks.Run();
                 CheckFleetProgression(catalog);
                 CheckScripts();
                 CheckWildcards();
@@ -558,6 +559,10 @@ namespace CandyCruisers.Editor
                 Check(session.Progress.Level == 2 && session.Progress.ClearedFleets == 0 && session.Fleet.PendingPlan.CellCount == 2 &&
                     session.Fleet.PendingPlan.Colors.SequenceEqual(new[] { EnemyColor.Green }),
                     "Clearing the last scripted fleet advances once and reserves entry zero of the new level");
+                Check(player.ReadyColor == EnemyColor.Green && player.DisplayColor == EnemyPalette.Get(EnemyColor.Green) &&
+                    !player.CelebrationColor.HasValue, "A new level immediately selects its own planned fleet color before arrival");
+                session.Tick(session.ClearCelebration.PlaybackDuration * .25f);
+                Check(player.DisplayColor == EnemyPalette.Get(EnemyColor.Green), "White bar phases never override the planned player color");
                 session.Tick(100); session.Tick(100);
                 Check(grid.Model.Count == 2 && grid.Model.ColorCount(EnemyColor.Green) == 2, "The next level starts with its own first fleet");
                 if (!Application.isPlaying) typeof(GameSession).GetMethod("OnDisable", lifecycle).Invoke(session, null);

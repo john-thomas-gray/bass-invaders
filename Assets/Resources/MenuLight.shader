@@ -40,7 +40,8 @@ Shader "Hidden/CandyCruisers/MenuLight"
             visibility /= 7;
             // Keep tiny antialiased edge leaks from brightening otherwise solid shadows.
             visibility = saturate((visibility - .025) / .975);
-            float upper = smoothstep(-.025, .02, metric.y);
+            // Carry the light down to the subtitle's bottom edge, including both text rows.
+            float upper = smoothstep(-.025, .02, i.uv.y - _LowerEdge.x);
             float field = exp(-distance * 1.8) * upper;
             float glow = exp(-abs(metric.y) * 95) * exp(-pow(metric.x / max(.05, _Source.w * .42), 4));
             float illumination = field * pow(visibility, 4) * 1.5 + glow * .25;

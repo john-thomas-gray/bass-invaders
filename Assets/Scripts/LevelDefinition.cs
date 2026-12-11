@@ -11,6 +11,34 @@ namespace CandyCruisers
         public string[] possibleSoundtrackTracks = Array.Empty<string>();
         public FleetDefinition[] fleets = { new FleetDefinition() };
 
+        // Exact entries and random blocks share progress slots. Resolve a fresh sequence
+        // once per level visit; never mutate catalog definitions or draw during validation.
+        internal sealed class RandomSelection
+        {
+            internal readonly int Start, Count;
+            internal readonly FleetDefinition[] Candidates;
+            internal readonly bool AllowRepeats;
+            internal RandomSelection(int start, int count, FleetDefinition[] candidates, bool allowRepeats)
+            { Start = start; Count = count; Candidates = candidates; AllowRepeats = allowRepeats; }
+        }
+        internal readonly List<RandomSelection> RandomSelections = new List<RandomSelection>();
+
+        public FleetDefinition[] ResolveFleets()
+        {
+            var sequence = (FleetDefinition[])fleets.Clone();
+            foreach (var selection in RandomSelections)
+            {
+                var pool = new List<FleetDefinition>(selection.Candidates);
+                for (int i = 0; i < selection.Count; i++)
+                {
+                    int index = UnityEngine.Random.Range(0, pool.Count);
+                    sequence[selection.Start + i] = pool[index];
+                    if (!selection.AllowRepeats) pool.RemoveAt(index);
+                }
+            }
+            return sequence;
+        }
+
         public List<string> ValidationErrors()
         {
             var errors = new List<string>();

@@ -20,8 +20,12 @@ namespace CandyCruisers
         {
             Vector2 range = special ? SpecialCooldown(color) : BasicCooldown(color);
             range *= .75f;
-            // Keep the starting cadence at every level while the ability-speed ramp is disabled.
+            // Level 9 preserves the former level-1 range, including its minimum variance.
             range.y = Mathf.Max(range.x + 3, range.y);
+            // Each level shortens both endpoints by 10%. Keep the shared whole-beat floor.
+            float scale = Mathf.Pow(.9f, Mathf.Max(1, level) - 9);
+            range.x = Mathf.Max(AbilityBeatClock.DefaultBeatSeconds, range.x * scale);
+            range.y = Mathf.Max(AbilityBeatClock.DefaultBeatSeconds, range.y * scale);
             return range;
         }
 

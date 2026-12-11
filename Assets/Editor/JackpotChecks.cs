@@ -60,7 +60,7 @@ namespace CandyCruisers.Editor
             Check(!celebration.Active && colors.All(celebration.Visible), "Reset restores ordinary bar presentation");
             celebration.Begin(colors, new[] { EnemyColor.Green });
             Check(celebration.LastColor == colors.OrderBy(color => color).Last(),
-                "Full-set wave finishes on the rightmost bar; the session reserves that color in the next fleet");
+                "Full-set wave finishes on the rightmost bar independently of the next fleet");
             foreach (bool magic in new[] { false, true })
             foreach (bool fullLives in new[] { false, true })
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
@@ -84,8 +84,10 @@ namespace CandyCruisers.Editor
                 if (magic) grid.ClearMagicChain(blue.Id, 0); else grid.ClearMatchingChain(blue.Id, EnemyColor.Blue);
                 Check(jackpots == 1 && grid.AllColorClearBarsFilled && player.Lives == PlayerMovement.MaxLives,
                     "Completing the bars sounds once, including at maximum lives");
-                Check(session.ClearCelebration.Active && player.CelebrationColor == session.ClearCelebration.Color,
-                    "Full fleet clear begins the synchronized player celebration");
+                Check(session.ClearCelebration.Active && !player.CelebrationColor.HasValue &&
+                    player.ReadyColor.HasValue && session.Fleet.PendingPlan.Contains(player.ReadyColor.Value) &&
+                    player.DisplayColor == EnemyPalette.Get(player.ReadyColor.Value),
+                    "Full fleet clear animates the bars while the player holds a planned fleet color");
                 session.Pause();
                 var heldColor = player.DisplayColor;
                 session.Tick(10);

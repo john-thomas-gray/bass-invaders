@@ -8,7 +8,7 @@ namespace CandyCruisers.Editor
     {
         public static void Run()
         {
-            CheckTrajectory(); CheckFinalBarContact(); CheckCancellation();
+            CheckTrajectory(); CheckEntranceSpeed(); CheckFlipContainment(); CheckFinalBarContact(); CheckCancellation();
             foreach (bool full in new[] { false, true })
             foreach (bool room in new[] { false, true }) CheckSession(full, room);
             if (Application.isPlaying) CheckMusicClock();
@@ -29,8 +29,8 @@ namespace CandyCruisers.Editor
                 gain.Tick(gain.EnterAt);
                 var stage = PlayerLifeGainAnimation.StageClip(bars, screen.y);
                 var entrance = gain.DisplayRect(resting, bars, size, screen.x);
-                Check(gain.Visible && entrance.xMin >= stage.xMax && entrance.xMin < stage.xMax + size.x,
-                    "New slime begins hidden immediately behind the border");
+                Check(gain.Visible && entrance.xMin > screen.x,
+                    "New life starts completely off screen");
                 gain.Tick(gain.LaunchAt - gain.Age);
                 var contact = gain.DisplayRect(resting, bars, size, screen.x);
                 var bar = GameSession.ColorClearBarSlotRect(bars.x, bars.y, bars.width, 3, barIndex);
@@ -41,13 +41,113 @@ namespace CandyCruisers.Editor
                 gain.Tick((gain.FinishAt - gain.Age) / 2);
                 Check(gain.DisplayRect(resting, bars, size, screen.x).center.y < contact.center.y,
                     "Final spike launches the new life upward");
-                Check(gain.Rotation < -180 && gain.Rotation > -360, "Incoming life flips on its upward flight");
+                Check(gain.Rotation == 0, "The rebuilt bounce stays upright without the old spin");
                 gain.Tick((gain.FinishAt - gain.Age) * .8f);
                 Check(gain.DisplayRect(resting, bars, size, screen.x).center.y < resting.center.y,
                     "Incoming life clears the tally ledge before descending onto it");
                 gain.Tick(100);
                 Check(!gain.Active && Vector2.Distance(gain.DisplayRect(resting, bars, size, screen.x).center, resting.center) < .001f,
                     "Reward lands exactly in the life tally");
+            }
+        }
+
+        private static void CheckEntranceSpeed()
+        {
+            foreach (float width in new[] { 390f, 960f, 2622f })
+            foreach (float playerSpeed in new[] { 5f, 12f })
+            for (int count = 1; count <= FullSetCelebration.MaxRewardBars; count++)
+            for (int index = 0; index < count; index++)
+            {
+                var bars = new Rect(20, 500, width - 40, 5);
+                var size = new Vector2(40, 32);
+                float pixelsPerSecond = playerSpeed * width / 6;
+                float entrance = PlayerLifeGainAnimation.EntranceDurationFor(bars, size, width, pixelsPerSecond, index, count);
+                var gain = new PlayerLifeGainAnimation();
+                gain.Begin(0, launchDelay: entrance + .5f, barIndex: index, barCount: count, entranceDuration: entrance,
+                    screenWidthsPerSecond: pixelsPerSecond / width);
+                var resting = new Rect(30, 50, 20, 20);
+                gain.Tick(gain.EnterAt);
+                var start = gain.DisplayRect(resting, bars, size, width);
+                Check(start.xMin > width, "The entrance begins outside the screen");
+                gain.Tick(entrance * .25f);
+                var quarter = gain.DisplayRect(resting, bars, size, width);
+                gain.Tick(entrance * .25f);
+                // A live player pulse must not alter the incoming character's horizontal speed.
+                var half = gain.DisplayRect(resting, bars, size * 1.1f, width);
+                Near(start.center.x - quarter.center.x, pixelsPerSecond * entrance * .25f,
+                    "Entrance matches the configured player movement speed");
+                Near(quarter.center.x - half.center.x, pixelsPerSecond * entrance * .25f,
+                    "Entrance does not ease or accelerate");
+            }
+        }
+
+        private static void CheckFlipContainment()
+        {
+            var cameraObject = new GameObject("One-up border camera", typeof(Camera));
+            var camera = cameraObject.GetComponent<Camera>();
+            camera.enabled = false; camera.orthographic = true;
+            try
+            {
+                foreach (var screen in new[] { new Vector2(320, 320), new Vector2(390, 844),
+                    new Vector2(1280, 720), new Vector2(1206, 2622), new Vector2(2622, 1206) })
+                foreach (bool mobile in new[] { false, true })
+                {
+                    camera.aspect = screen.x / screen.y;
+                    camera.orthographicSize = Mathf.Max(6, 3.3f / camera.aspect);
+                    camera.transform.position = new Vector3(0, mobile ? .35f : 0, -10);
+                    float scale = GameSession.GuiScaleFor(mobile, screen.x, screen.y);
+                    float width = screen.x / scale, height = screen.y / scale;
+                    var field = PlayerLifeIcons.LossPlayfieldRect(camera, width, height);
+                    var header = camera.WorldToViewportPoint(new Vector3(-3, 5.3f));
+                    var row = PlayerLifeIcons.RowRect(header.x * width + 10, (1 - header.y) * height, (int)height);
+                    var left = camera.WorldToViewportPoint(new Vector3(-3, -5.25f));
+                    var right = camera.WorldToViewportPoint(new Vector3(3, -5.25f));
+                    var bars = new Rect(left.x * width + 10, (1 - left.y) * height, (right.x - left.x) * width - 20, 5);
+                    var size = new Vector2(width, height) * (.8f / (camera.orthographicSize * 2));
+                    size.x /= camera.aspect;
+                    foreach (int frameRate in new[] { 30, 60, 120 })
+                    for (int slot = 0; slot < PlayerMovement.MaxExtraLives; slot++)
+                    for (int barIndex = 0; barIndex < FullSetCelebration.MaxRewardBars; barIndex++)
+                    {
+                        var gain = new PlayerLifeGainAnimation();
+                        gain.Begin(slot, launchDelay: 1, barIndex: barIndex, barCount: FullSetCelebration.MaxRewardBars);
+                        gain.Tick(gain.LaunchAt);
+                        var resting = PlayerLifeIcons.IconRect(row, slot);
+                        const float growth = 1.35f;
+                        bool clearedTally = false;
+                        while (true)
+                        {
+                            var rect = gain.DisplayRect(resting, bars, size, width, field, growth);
+                            CheckInside(rect, field, gain.Rotation, 1, growth);
+                            clearedTally |= rect.center.y + rect.height * growth / 2 < resting.yMin;
+                            float t = gain.TravelProgress;
+                            var flipRect = PlayerLifeIcons.CapFlipDisplayRect(resting, t, field, growth);
+                            CheckInside(flipRect, field, 360 * Mathf.SmoothStep(0, 1, t), PlayerLifeIcons.LossVerticalScale(t), growth);
+                            if (!gain.Active) break;
+                            gain.Tick(1f / frameRate);
+                        }
+                        Check(clearedTally, "The complete character arcs above the extra-life area before landing");
+                        var arrived = gain.DisplayRect(resting, bars, size, width, field, growth);
+                        Check(Vector2.Distance(arrived.center, PlayerLifeIcons.ConstrainLossRect(resting, field, growth: growth).center) < .001f,
+                            "Bounded reward still lands in its reserved tally slot: " + screen + ", mobile=" + mobile +
+                            ", slot=" + slot + ", expected=" + resting + ", actual=" + arrived + ", field=" + field);
+                    }
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(cameraObject); }
+        }
+
+        private static void CheckInside(Rect rect, Rect field, float rotation, float stretch, float growth)
+        {
+            var matrix = LifeSlimeArtwork.AnimatedGuiMatrix(
+                MagicPowerPresentation.ElementMatrix(Matrix4x4.identity, rect, growth), rect, rotation, stretch);
+            for (int corner = 0; corner < 4; corner++)
+            {
+                var point = matrix.MultiplyPoint3x4(new Vector3((corner & 1) == 0 ? rect.xMin : rect.xMax,
+                    (corner & 2) == 0 ? rect.yMin : rect.yMax));
+                Check(point.x >= field.xMin - .002f && point.x <= field.xMax + .002f &&
+                    point.y >= field.yMin - .002f && point.y <= field.yMax + .002f,
+                    "Every rotated one-up corner stays inside the play border");
             }
         }
 
@@ -98,8 +198,7 @@ namespace CandyCruisers.Editor
                 Near(contact.yMax, rising.yMin, "The extra life's feet contact the actual final bar at takeoff");
                 Check(contact.center.x >= slot.xMin && contact.center.x <= slot.xMax,
                     "Shuffling cannot move the reward onto a different bar's display slot");
-                Near(contact.center.x, slot.xMax - Mathf.Min(slot.width / 2, 24),
-                    "The reward approaches the final bar from its right edge");
+                Near(contact.center.x, slot.center.x, "The reward bounces from the center of the final tile");
                 gain.Tick(.01f);
                 Check(gain.DisplayRect(resting, bars, new Vector2(40, 32), screen.x).center.y < contact.center.y,
                     "Contact with the rising bar sends the extra life upward");
@@ -125,6 +224,9 @@ namespace CandyCruisers.Editor
                 if (rewarded)
                 {
                     Near(player.LifeIcons.Gain.LaunchAt, spike, "Earned life shares the final bar's spike time");
+                    Check(spike + .001f >= player.LifeIcons.RewardEntranceDuration(player,
+                        player.LifeIcons.Gain.BarIndex, player.LifeIcons.Gain.BarCount),
+                        "The final bounce leaves enough time to enter at the player's movement speed");
                     Check(player.LifeIcons.RewardColor == session.ClearCelebration.LastColor &&
                         session.ProgressBarColor == EnemyPalette.Get(player.LifeIcons.RewardColor.Value),
                         "Reward color is reserved before the incoming life begins moving");

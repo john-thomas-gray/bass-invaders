@@ -24,16 +24,34 @@ settings and complete fleet sequence; their spawn cursors still reset.
 
 ```json
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
+  "fleetLibrary": {
+    "red-intro": {
+      "possibleColors": ["Red", "Blue"],
+      "initialFleet": ["r0rr0r"],
+      "lineSpawns": ["0r0r0r"]
+    },
+    "blue-intro": {
+      "possibleColors": ["Blue"],
+      "initialFleet": ["b0bb0b"],
+      "lineSpawns": []
+    }
+  },
+  "fleetSubsets": {
+    "intro": ["red-intro", "blue-intro"]
+  },
   "levels": {
     "1": {
       "backgroundImage": "",
       "possibleSoundtrackTracks": [],
       "fleets": [
+        { "fleet": "red-intro" },
         {
-          "possibleColors": ["Red", "Blue"],
-          "initialFleet": ["r0rr0r"],
-          "lineSpawns": ["0r0r0r"]
+          "random": {
+            "count": 2,
+            "fromSubsets": ["intro"],
+            "allowRepeats": false
+          }
         },
         {
           "possibleColors": ["Red", "Blue", "Purple"],
@@ -53,7 +71,7 @@ Level settings:
 | --- | --- |
 | `backgroundImage` | Sprite resource path relative to `Assets/Resources`, without an extension; empty or null means black. |
 | `possibleSoundtrackTracks` | Names from Gameplay Music Player's soundtrack registry, without extensions. An empty list permits the full soundtrack. |
-| `fleets` | Ordered, nonempty list of independently authored fleet objects. |
+| `fleets` | Ordered, nonempty list of inline fleet objects, exact library references, or random selection blocks. |
 
 Fleet settings:
 
@@ -64,17 +82,62 @@ Fleet settings:
 | `initialFleet` | Nonempty list of opening row strings, from top to bottom; at least one position must contain an enemy. |
 | `lineSpawns` | Ordered list of incoming top-row patterns for this fleet. An empty list adds no enemies on descent; existing enemies still descend normally. |
 
-`schemaVersion` is currently 3. Each fleet owns its color pool, opening layout
-and incoming lines. Version 2's level-wide `possibleColors`, `requiredColors`,
-`fleetSpawns` and `lineSpawns` have been replaced by `fleets` objects. Older
-versions are rejected with a version error. `spawnPaletteSource` is not a setting:
+`schemaVersion` is currently 4. Its root contains `fleetLibrary`,
+`fleetSubsets` and `levels`. Version 3 inline-only maps remain supported without
+changes. Versions 1 and 2 are rejected. `spawnPaletteSource` is not a setting:
 using the resolved opening palette is a fixed fleet rule.
 
-All fields above are required except `requiredColors`. Unknown settings, missing
-required fields, nonconsecutive level keys, duplicate keys, invalid colors and
-impossible spawn patterns are reported as errors. Invalid maps block Play from
-starting a run and also block player builds; they do not silently select
-procedural defaults. The authoring file is JSON (JavaScript Object Notation).
+All level and inline/library fleet fields above are required except
+`requiredColors`. Unknown settings, missing required fields, nonconsecutive level
+keys, duplicate keys, invalid colors and impossible spawn patterns are reported
+as errors. Invalid maps block Play from starting a run and also block player
+builds; they do not silently select procedural defaults. The authoring file is
+JSON (JavaScript Object Notation).
+
+## Shared library and random selection
+
+`fleetLibrary` maps unique, case-sensitive names to complete fleet configurations,
+including colors, opening rows and incoming lines. Even unused library entries
+are validated. `fleetSubsets` maps names to nonempty lists of library names;
+references must exist and a subset cannot list the same fleet twice. Empty
+library and subset objects are allowed for maps using only inline fleets.
+
+Each `fleets` entry is exactly one of:
+
+- An inline fleet object, using the original granular format.
+- `{ "fleet": "red-intro" }`, selecting that exact configuration.
+- `{ "random": { "count": 3, "fromSubsets": ["easy", "medium"], "allowRepeats": false } }`.
+
+Entries execute in list order. A random block expands into `count` fleet slots
+at its position; exact entries before and after it keep their positions. The
+example above completes four fleets: the exact Red opening, two random fleets,
+then the inline numbered fleet.
+
+Random selection combines all named subsets into one pool and deduplicates
+library names across subsets. Every configuration in that union has equal
+selection probability; belonging to several subsets does not increase its odds.
+`count` must be a positive integer. Optional `allowRepeats` defaults to `true`.
+When false, selections are made without replacement within that block, and
+`count` cannot exceed the pool size. Separate random blocks draw independently;
+a fixed fleet can also occur in a later random block.
+
+The spawner resolves and retains a complete sequence when first planning a fleet
+for that level visit. Pauses and subsequent fleet planning keep that sequence.
+Starting/restarting a run or entering another level draws a fresh sequence.
+Levels beyond the last map entry also draw again for each new level number.
+The library remains unchanged. Selecting a configuration does not resolve its
+colors early: numbered groups, wildcards and incoming lines still follow the
+per-fleet rules below. Parsing and validation do not consume random draws.
+
+The shipped map stores all 38 original fleet occurrences under names such as
+`level-1-fleet-01`, including their original incoming lines. `level-1` through
+`level-8` and `level-d` are subsets of those configurations. Development and
+levels 1–4 use exact references in their original order. Levels 5–8 draw all
+configurations from their respective level subsets without replacement,
+preserving each level's completion count and difficulty pool. Level 6's six
+configurations currently have identical patterns, and levels 7–8 each have one
+configuration; these still vary through their existing wildcard colors. Add
+new library entries to their subsets to introduce more layout variety.
 
 ## Spawn characters and positions
 
@@ -160,13 +223,13 @@ captured allowed palette and cleared-color locks.
 
 ## Fleet completion and incoming lines
 
-Each level starts at `fleets` entry zero. Clear every enemy from that fleet,
+Each level starts at fleet slot zero of its resolved sequence. Clear every enemy from that fleet,
 including incoming-line enemies and Purple summons, before the next entry can
 spawn. Partial clears and high scores never skip entries. Clearing the last
 fleet advances exactly one level and starts entry zero of the new level.
 
-- Each full clear completes one `fleets` entry.
-- The progress bar shows completed fleets divided by the number of entries.
+- Each full clear completes one resolved fleet slot. A random block contributes `count` slots.
+- The progress bar shows completed fleets divided by the number of resolved slots.
 - A successful descent consumes one entry in the active fleet's `lineSpawns`
   when that list is nonempty.
 - The incoming-line cursor loops to zero at the end of its list. Activating a
@@ -175,16 +238,18 @@ fleet advances exactly one level and starts entry zero of the new level.
   and completed-fleet progress.
 - Pause and failed descents do not consume line entries.
 
-For three `fleets` entries, the bar moves to one third after the first full
+For a resolved sequence of three fleets, the bar moves to one third after the first full
 clear and two thirds after the second. The third full clear advances the level
-and resets the bar. Fleet entries do not loop within normal progression; the
+and resets the bar. Fleet slots do not loop within normal progression; the
 next level begins when the last entry is cleared. Levels beyond the map repeat
 the final level's entire sequence under each new level number.
 
 ## Configuration, plans and live state
 
 `LevelCatalog` contains ordered `LevelDefinition` objects. Each level owns its
-background, music settings and ordered `FleetDefinition` objects. A fleet
+background, music settings, fleet slots and random selection blocks. The catalog
+also owns the shared library and named subsets. `LevelDefinition.ResolveFleets`
+returns a fresh sequence; `EnemyRowSpawner` retains it for the level visit. A fleet
 definition owns the candidate colors, optional required colors, opening rows and
 incoming lines. No separate data transfer classes are needed by the explicit
 loader.
@@ -225,6 +290,7 @@ Incoming reservations cannot change outgoing bar slots; they switch together whe
 Run **Candy Cruisers > Run Level Map Checks** for focused validation, or
 **Candy Cruisers > Run Checks** for the full gameplay suite. These checks cover
 parsing, invalid maps, required colors, sparse layouts, numbered bindings,
-independent fleet widths and palettes, optional required colors, incoming-line
+library references, mixed exact/random sequences, subset unions, repeat policies,
+sequence retention and rerolls, independent fleet widths and palettes, optional required colors, incoming-line
 loops and resets, level/reset behavior, clear locks, full-clear advancement and shared
 fleet state. Runtime checks cover desktop and phone layouts.

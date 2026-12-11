@@ -235,14 +235,23 @@ namespace CandyCruisers.Editor
                     Check(player.ReturnColorPreview == null && session.ProgressBarColor == player.DisplayColor,
                         "Border and progress start on the player's current color");
                     Check(tongue.TryFire(EnemyColor.Red, 1), "Preview fixture starts a return shot");
-                    tongue.Tick(1f / 14f, grid);
-                    Check(tongue.Retracting && player.ReturnColorPreview == EnemyColor.Blue,
-                        "Retraction prepares the next reachable player color");
+                    Check(!tongue.Retracting && player.ReturnColorPreview == EnemyColor.Blue && tongue.ReturnPreviewFading,
+                        "Firing prepares the next reachable player color immediately");
                     var expected = EnemyPalette.Get(EnemyColor.Blue);
+                    Check(session.ProgressBarColor == EnemyPalette.Get(EnemyColor.Red),
+                        "Progress bar keeps its previous color at the start of the fade");
+                    frame.Refresh(.1f);
+                    tongue.Tick(AbilityBeatClock.DefaultBeatSeconds / 2, grid);
+                    var halfway = Color.Lerp(EnemyPalette.Get(EnemyColor.Red), expected, .5f);
+                    Check(Mathf.Abs(session.ProgressBarColor.r - halfway.r) + Mathf.Abs(session.ProgressBarColor.g - halfway.g) +
+                        Mathf.Abs(session.ProgressBarColor.b - halfway.b) < .005f &&
+                        player.ReturnColorPreview == EnemyColor.Blue,
+                        "Preview continues at half progress after a short tongue has returned");
+                    tongue.Tick(AbilityBeatClock.DefaultBeatSeconds / 2, grid);
                     Check(session.ProgressBarColor == expected && player.AccentColor == expected,
-                        "Progress bar follows the prepared return color immediately");
+                        "Progress bar reaches the prepared color after one beat");
                     frame.Refresh(.1f); CheckTint(frame, expected);
-                    frame.RefreshBeat(0); CheckTint(frame, expected);
+                    frame.RefreshBeat(0); CheckTint(frame, Color.white);
                     frame.RefreshBeat(.75f); CheckTint(frame, expected);
                 }
                 finally { UnityEngine.Object.DestroyImmediate(frameRoot); }

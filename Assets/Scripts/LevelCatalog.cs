@@ -11,6 +11,8 @@ namespace CandyCruisers
     public sealed class LevelCatalog
     {
         public const string FilePath = "Assets/Resources/LevelMap.json";
+        public readonly Dictionary<string, FleetDefinition> fleetLibrary = new Dictionary<string, FleetDefinition>(StringComparer.Ordinal);
+        public readonly Dictionary<string, string[]> fleetSubsets = new Dictionary<string, string[]>(StringComparer.Ordinal);
         public LevelDefinition developmentLevel;
         public LevelDefinition[] levels = Array.Empty<LevelDefinition>();
         public LevelDefinition ForLevel(int number) => number == RunProgress.DevelopmentLevel ? developmentLevel : number < 1 || levels == null || levels.Length == 0 ? null :
@@ -44,10 +46,13 @@ namespace CandyCruisers
             try
             {
                 var root = JObject.Parse(json, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
-                Fields(root, "schemaVersion", "levels");
-                if (Integer(root, "schemaVersion") != 3) throw new FormatException("schemaVersion must be 3; levels contain fleet objects with possibleColors, initialFleet and lineSpawns.");
+                int version = Integer(root, "schemaVersion");
+                if (version != 3 && version != 4) throw new FormatException("schemaVersion must be 3 or 4.");
+                if (version == 3) Fields(root, "schemaVersion", "levels");
+                else Fields(root, "schemaVersion", "fleetLibrary", "fleetSubsets", "levels");
                 if (!(root["levels"] is JObject entries) || entries.Count == 0) throw new FormatException("levels must be an object containing level 1.");
                 var catalog = new LevelCatalog { levels = new LevelDefinition[entries.Count - (entries.Property("D") != null ? 1 : 0)] };
+                if (version == 4) catalog.ReadLibrary(root);
                 foreach (var entry in entries.Properties())
                 {
                     bool development = entry.Name == "D";
@@ -57,9 +62,9 @@ namespace CandyCruisers
                     if (!(entry.Value is JObject data)) throw new FormatException("Level " + number + " must be an object.");
                     Fields(data, "backgroundImage", "possibleSoundtrackTracks", "fleets");
                     var level = new LevelDefinition {
-                        possibleSoundtrackTracks = Strings(data, "possibleSoundtrackTracks"),
-                        fleets = Fleets(data)
+                        possibleSoundtrackTracks = Strings(data, "possibleSoundtrackTracks")
                     };
+                    catalog.ReadFleets(data, level, version);
                     if (data.Property("backgroundImage") == null) throw new FormatException(data.Path + ".backgroundImage is required.");
                     var background = data["backgroundImage"];
                     if (background != null && background.Type != JTokenType.String && background.Type != JTokenType.Null)
@@ -102,25 +107,97 @@ namespace CandyCruisers
             }
             return result;
         }
-        private static FleetDefinition[] Fleets(JObject data)
+        private static FleetDefinition Fleet(JObject entry)
+        {
+            Fields(entry, "possibleColors", "requiredColors", "initialFleet", "lineSpawns");
+            return new FleetDefinition
+            {
+                possibleColors = Colors(entry, "possibleColors"),
+                requiredColors = entry.Property("requiredColors") == null ? Array.Empty<EnemyColor>() : Colors(entry, "requiredColors"),
+                initialFleet = Strings(entry, "initialFleet"),
+                lineSpawns = Strings(entry, "lineSpawns")
+            };
+        }
+
+        private FleetDefinition Reference(string id, string path)
+        {
+            if (string.IsNullOrWhiteSpace(id) || !fleetLibrary.TryGetValue(id, out var fleet))
+                throw new FormatException(path + " references unknown fleet '" + id + "'.");
+            return fleet;
+        }
+
+        private void ReadLibrary(JObject root)
+        {
+            if (!(root["fleetLibrary"] is JObject library)) throw new FormatException("fleetLibrary must be an object of named fleets.");
+            foreach (var item in library.Properties())
+            {
+                if (string.IsNullOrWhiteSpace(item.Name) || !(item.Value is JObject data))
+                    throw new FormatException(item.Path + " must be a named fleet object.");
+                var fleet = Fleet(data);
+                var errors = fleet.ValidationErrors();
+                if (errors.Count > 0) throw new FormatException(item.Path + ": " + string.Join(" ", errors));
+                fleetLibrary.Add(item.Name, fleet);
+            }
+            if (!(root["fleetSubsets"] is JObject subsets)) throw new FormatException("fleetSubsets must be an object of named fleet lists.");
+            foreach (var item in subsets.Properties())
+            {
+                var ids = Strings(subsets, item.Name);
+                if (string.IsNullOrWhiteSpace(item.Name) || ids.Length == 0)
+                    throw new FormatException(item.Path + " must be a named, nonempty fleet list.");
+                var unique = new HashSet<string>(StringComparer.Ordinal);
+                foreach (string id in ids)
+                {
+                    Reference(id, item.Path);
+                    if (!unique.Add(id)) throw new FormatException(item.Path + " contains duplicate fleet '" + id + "'.");
+                }
+                fleetSubsets.Add(item.Name, ids);
+            }
+        }
+
+        private void ReadFleets(JObject data, LevelDefinition level, int version)
         {
             string name = data.Path + ".fleets";
-            if (!(data["fleets"] is JArray fleets)) throw new FormatException(name + " must be a list of fleet objects.");
-            var result = new FleetDefinition[fleets.Count];
-            for (int fleet = 0; fleet < fleets.Count; fleet++)
+            if (!(data["fleets"] is JArray entries)) throw new FormatException(name + " must be a list of fleet objects.");
+            var fleets = new List<FleetDefinition>();
+            foreach (var token in entries)
             {
-                string label = name + "[" + fleet + "]";
-                if (!(fleets[fleet] is JObject entry)) throw new FormatException(label + " must be a fleet object.");
-                Fields(entry, "possibleColors", "requiredColors", "initialFleet", "lineSpawns");
-                result[fleet] = new FleetDefinition
+                if (!(token is JObject entry)) throw new FormatException(token.Path + " must be a fleet object.");
+                if (version == 4 && entry.Property("fleet") != null)
                 {
-                    possibleColors = Colors(entry, "possibleColors"),
-                    requiredColors = entry.Property("requiredColors") == null ? Array.Empty<EnemyColor>() : Colors(entry, "requiredColors"),
-                    initialFleet = Strings(entry, "initialFleet"),
-                    lineSpawns = Strings(entry, "lineSpawns")
-                };
+                    Fields(entry, "fleet");
+                    if (entry["fleet"].Type != JTokenType.String) throw new FormatException(entry.Path + ".fleet must be a string.");
+                    fleets.Add(Reference(entry["fleet"].Value<string>(), entry.Path));
+                }
+                else if (version == 4 && entry.Property("random") != null)
+                {
+                    Fields(entry, "random");
+                    if (!(entry["random"] is JObject random)) throw new FormatException(entry.Path + ".random must be an object.");
+                    Fields(random, "count", "fromSubsets", "allowRepeats");
+                    int count = Integer(random, "count");
+                    if (count < 1) throw new FormatException(random.Path + ".count must be positive.");
+                    bool repeats = true;
+                    if (random.Property("allowRepeats") != null)
+                    {
+                        if (random["allowRepeats"].Type != JTokenType.Boolean) throw new FormatException(random.Path + ".allowRepeats must be a boolean.");
+                        repeats = random["allowRepeats"].Value<bool>();
+                    }
+                    var candidates = new List<FleetDefinition>();
+                    var seen = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (string subset in Strings(random, "fromSubsets"))
+                    {
+                        if (!fleetSubsets.TryGetValue(subset, out var ids)) throw new FormatException(random.Path + " references unknown subset '" + subset + "'.");
+                        foreach (string id in ids)
+                            if (seen.Add(id)) candidates.Add(fleetLibrary[id]);
+                    }
+                    if (candidates.Count == 0) throw new FormatException(random.Path + " needs at least one candidate fleet.");
+                    if (!repeats && count > candidates.Count) throw new FormatException(random.Path + ".count exceeds available fleets with allowRepeats false.");
+                    level.RandomSelections.Add(new LevelDefinition.RandomSelection(fleets.Count, count, candidates.ToArray(), repeats));
+                    // Reserve progress slots without drawing randomness while parsing or validating.
+                    for (int i = 0; i < count; i++) fleets.Add(candidates[0]);
+                }
+                else fleets.Add(Fleet(entry));
             }
-            return result;
+            level.fleets = fleets.ToArray();
         }
         private static EnemyColor[] Colors(JObject data, string name)
         {

@@ -32,17 +32,63 @@ namespace CandyCruisers.Editor
             foreach (EnemyColor color in Enum.GetValues(typeof(EnemyColor)))
             foreach (bool special in new[] { false, true })
             {
-                var beats = CombatBalance.CooldownBeats(color, 1, special);
-                Check(beats.x >= 1 && beats.y >= beats.x, "All ability ranges contain positive whole beats");
-                foreach (int level in new[] { 2, 50, 10000 })
-                    Check(CombatBalance.CooldownBeats(color, level, special) == beats,
-                        "Later levels retain the starting ability beat range");
+                var previous = CombatBalance.CooldownBeats(color, 1, special);
+                for (int level = 2; level <= 100; level++)
+                {
+                    var beats = CombatBalance.CooldownBeats(color, level, special);
+                    Check(beats.x >= 1 && beats.y >= beats.x, "All ability ranges contain positive whole beats");
+                    Check(beats.x <= previous.x && beats.y <= previous.y,
+                        "Whole-beat rounding never makes a later level easier");
+                    previous = beats;
+                }
+                Check(CombatBalance.CooldownBeats(color, 1, special).y > CombatBalance.CooldownBeats(color, 9, special).y &&
+                    CombatBalance.CooldownBeats(color, 10, special).y < CombatBalance.CooldownBeats(color, 9, special).y,
+                    "Scheduled countdowns get harder before and immediately after level 9");
+                Check(CombatBalance.CooldownBeats(color, int.MaxValue, special) == Vector2Int.one,
+                    "Extreme levels stay at one beat without overflow");
             }
+            CheckLevelSchedules();
             CheckSharedWarnings();
             CheckYellowBeats();
             CheckRetreatBeats();
             if (Application.isPlaying) CheckAudioDrivenRed();
             Debug.Log("Ability beat checks passed: phase alignment, pause, track changes, seeks and cooldown ranges.");
+        }
+        private static void CheckLevelSchedules()
+        {
+            foreach (int level in new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12 })
+            foreach (float tempo in new[] { 60f, 180f })
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var session = grid.gameObject.AddComponent<GameSession>();
+                session.Progress.Reset(level);
+                var music = grid.GetComponent<GameplayMusicPlayer>();
+                if (music == null) music = grid.gameObject.AddComponent<GameplayMusicPlayer>();
+                music.PreviewTime = 0;
+                music.PreviewTempo = tempo;
+                var red = ProgressionChecks.Add(grid, EnemyColor.Red, 2, 0);
+                var ability = red.GetComponent<EnemyAbilities>();
+                var range = CombatBalance.CooldownBeats(EnemyColor.Red, level);
+                float due = ability.CooldownRemaining;
+                float beats = due * tempo / 60;
+                Check(beats >= range.x - .0001f && beats <= range.y + .0001f,
+                    "Enemy scheduling reads the session's current level at either tempo");
+                foreach (float step in new[] { 1f / 30, 1f / 60, 1f / 120 })
+                {
+                    ability.Tick(step);
+                    Check(Mathf.Abs(ability.CooldownRemaining - due) < .0001f,
+                        "Frame rate cannot advance a paused soundtrack countdown");
+                }
+                int missiles = UnityEngine.Object.FindObjectsByType<EnemyMissile>(FindObjectsSortMode.None).Length;
+                music.PreviewTime = due - .001f;
+                ability.Tick(100);
+                Check(UnityEngine.Object.FindObjectsByType<EnemyMissile>(FindObjectsSortMode.None).Length == missiles,
+                    "Level-scaled countdown cannot fire before its scheduled music beat");
+                music.PreviewTime = due;
+                ability.Tick(0);
+                Check(UnityEngine.Object.FindObjectsByType<EnemyMissile>(FindObjectsSortMode.None).Length == missiles + 1,
+                    "Level-scaled countdown fires on its scheduled music beat");
+            });
         }
         private static void CheckSharedWarnings()
         {

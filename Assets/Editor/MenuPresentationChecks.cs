@@ -62,6 +62,7 @@ namespace CandyCruisers.Editor
                 var session = UnityEngine.Object.FindFirstObjectByType<GameSession>();
                 var player = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
                 if (session == null || player == null) return;
+                if (session.OpeningWarningActive) session.HandleMenuKey(KeyCode.Return);
                 if (since == 0) since = EditorApplication.timeSinceStartup;
                 if (EditorApplication.timeSinceStartup - since < .4) return;
                 if (stage == 0)
