@@ -9,6 +9,7 @@ namespace CandyCruisers.Editor
         {
             CheckMagicFrame();
             CheckReturnPreview();
+            CheckCelebrationFrame();
         }
         public static void Run()
         {
@@ -44,6 +45,7 @@ namespace CandyCruisers.Editor
             finally { body.color = original; frame.Refresh(); }
             CheckMagicFrame();
             CheckReturnPreview();
+            CheckCelebrationFrame();
             CheckPlayerClip(frame);
             Debug.Log("Playfield frame checks passed: geometry, player colors, earned-color magic flashes, increasing speed and player clipping at every rim edge.");
         }
@@ -262,6 +264,52 @@ namespace CandyCruisers.Editor
                 finally { UnityEngine.Object.DestroyImmediate(frameRoot); }
             });
         }
+        private static void CheckCelebrationFrame()
+        {
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var root = new GameObject("Celebration frame", typeof(LineRenderer), typeof(PlayfieldFrame));
+                try
+                {
+                    ProgressionChecks.Add(grid, EnemyColor.Blue, 4, 0);
+                    var session = grid.gameObject.AddComponent<GameSession>(); session.Configure(player);
+                    if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(session, null);
+                    var music = grid.GetComponent<GameplayMusicPlayer>(); music.StopPlayback();
+                    var frame = root.GetComponent<PlayfieldFrame>(); frame.Configure(player);
+                    Check(tongue.TryFire(EnemyColor.Red, 1) && player.ReturnColorPreview.HasValue,
+                        "Celebration fixture has a competing return-color preview");
+                    session.ClearCelebration.Begin(new System.Collections.Generic.List<EnemyColor> {
+                        EnemyColor.Purple, EnemyColor.Red, EnemyColor.Green }, duration: 4, holdDuration: 1,
+                        order: FullSetCelebration.BarOrder.ClearOrder);
+                    typeof(GameSession).GetMethod("BeginBatch", System.Reflection.BindingFlags.Instance |
+                        System.Reflection.BindingFlags.NonPublic).Invoke(session, new object[] {
+                            grid.GetComponent<EnemyRowSpawner>().PlanNextFleet(), 4f });
+                    player.LifeIcons.ScheduleWaveGain(0, music, 3, 2, 3, rewardColor: EnemyColor.Green);
+                    void Verify(EnemyColor color)
+                    {
+                        var expected = EnemyPalette.Get(color);
+                        player.RefreshPresentation(0);
+                        Check(player.DisplayColor == expected && player.AccentColor == expected &&
+                            session.ProgressBarColor == expected,
+                            "Player and edge accents match the next celebration bar despite reward and shot previews");
+                        frame.Refresh(0); CheckTint(frame, expected);
+                        frame.RefreshBeat(0); CheckTint(frame, expected);
+                        frame.RefreshBeat(.75f); CheckTint(frame, expected);
+                    }
+                    Verify(EnemyColor.Purple);
+                    session.Tick(1.001f); Verify(EnemyColor.Red);
+                    session.Pause(); session.Tick(10); Verify(EnemyColor.Red);
+                    session.Resume(); music.StopPlayback();
+                    session.Tick(1); Verify(EnemyColor.Green);
+                    player.SetCelebrationColor(null);
+                    Check(player.AccentColor == EnemyPalette.Get(EnemyColor.Green),
+                        "Removing the celebration override restores the existing reward accent");
+                }
+                finally { UnityEngine.Object.DestroyImmediate(root); }
+            });
+        }
+
         private static void CheckTint(PlayfieldFrame frame, Color expected)
         {
             foreach (var line in frame.GetComponentsInChildren<LineRenderer>())

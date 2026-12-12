@@ -1046,6 +1046,7 @@ namespace CandyCruisers
             {
                 bool wasFinished = ClearCelebration.Finished;
                 ClearCelebration.Tick(celebrationSeconds);
+                player.SetCelebrationColor(ClearCelebration.NextBarColor.HasValue ? (Color?)ClearCelebration.Color : null);
                 if (!ClearCelebration.Finished) return;
                 if (!wasFinished)
                 {
@@ -1225,6 +1226,7 @@ namespace CandyCruisers
             }
             Fleet.Reserve(reservation);
             player.PrepareNextWave(reservation);
+            player.SetCelebrationColor(ClearCelebration.NextBarColor.HasValue ? (Color?)ClearCelebration.Color : null);
             Suspend(true);
         }
 

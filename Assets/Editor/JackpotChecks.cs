@@ -15,15 +15,17 @@ namespace CandyCruisers.Editor
             var visited = new System.Collections.Generic.HashSet<EnemyColor>();
             for (int i = 0; i < colors.Count; i++)
             {
-                Check(celebration.Color == Color.white, "Every earned-bar beat starts white");
+                var animating = colors[i];
+                var next = colors[Math.Min(i + 1, colors.Count - 1)];
+                Check(celebration.Color == EnemyPalette.Get(next), "Every earned-bar beat accents the upcoming bar");
                 celebration.Tick(FullSetCelebration.StepDuration * .75f);
-                var flashed = colors.First(c => EnemyPalette.Get(c) == celebration.Color);
-                visited.Add(flashed);
-                Check(celebration.Visible(flashed), "Bar stays visible through its color half-beat");
-                if (i == colors.Count - 1) Check(celebration.LastColor == flashed, "Final flash reserves the player's new color");
+                visited.Add(animating);
+                Check(celebration.Color == EnemyPalette.Get(next) && celebration.Visible(animating),
+                    "The moving bar remains visible while the next-bar accent holds");
+                if (i == colors.Count - 1) Check(celebration.LastColor == animating, "The final bar keeps its own accent");
                 else Check(celebration.Visible(celebration.LastColor.Value), "Final bar remains until the last flash");
                 celebration.Tick(FullSetCelebration.StepDuration * .25f + .00001f);
-                Check(!celebration.Visible(flashed), "Each beat removes exactly its displayed bar");
+                Check(!celebration.Visible(animating), "Each beat removes exactly its animating bar");
             }
             Check(visited.Count == colors.Count && colors.All(c => !celebration.Visible(c)), "All earned colors cycle and all bars are removed");
             Check(celebration.Finished && celebration.Color == EnemyPalette.Get(celebration.LastColor.Value), "Transition finishes on the reserved color, never white");
@@ -84,10 +86,10 @@ namespace CandyCruisers.Editor
                 if (magic) grid.ClearMagicChain(blue.Id, 0); else grid.ClearMatchingChain(blue.Id, EnemyColor.Blue);
                 Check(jackpots == 1 && grid.AllColorClearBarsFilled && player.Lives == PlayerMovement.MaxLives,
                     "Completing the bars sounds once, including at maximum lives");
-                Check(session.ClearCelebration.Active && !player.CelebrationColor.HasValue &&
+                Check(session.ClearCelebration.Active && player.CelebrationColor == session.ClearCelebration.Color &&
                     player.ReadyColor.HasValue && session.Fleet.PendingPlan.Contains(player.ReadyColor.Value) &&
-                    player.DisplayColor == EnemyPalette.Get(player.ReadyColor.Value),
-                    "Full fleet clear animates the bars while the player holds a planned fleet color");
+                    player.DisplayColor == session.ClearCelebration.Color,
+                    "Full fleet clear colors the player for the next bar while retaining the planned firing color");
                 session.Pause();
                 var heldColor = player.DisplayColor;
                 session.Tick(10);

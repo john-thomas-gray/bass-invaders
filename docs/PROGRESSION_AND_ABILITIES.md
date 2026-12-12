@@ -633,10 +633,12 @@ existing slots narrow into the new equal-width layout. This presentation-only
 transition pauses with gameplay and does not delay enemy spawning.
 
 At fleet clear, the spawner prepares the exact next batch using the new level
-and current override. The player keeps the outgoing shot color until the tongue
-returns, then chooses a color from that prepared batch, preferring a different
-color when available. Bar celebrations do not override this choice with white
-or an outgoing earned-bar color. The same batch is
+and current override. The outgoing firing color stays reserved until the tongue
+returns, then the next firing color comes from that prepared batch, preferring a
+different color when available. During full-set celebrations, the player, playfield edges
+and border show the next bar's color. During the existing wait before the first
+rise, the first bar glows and supplies that color. The final bar color holds until
+the next fleet spawns, when the reserved player color returns. The same batch is
 instantiated after the pause, guaranteeing that the selected color appears.
 Override edits during the pause apply to later spawning, not the reserved batch.
 

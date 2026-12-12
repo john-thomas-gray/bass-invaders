@@ -255,21 +255,24 @@ namespace CandyCruisers.Editor
                 var order = new List<EnemyColor> { EnemyColor.Blue, EnemyColor.Red, EnemyColor.Green };
                 wave.Begin(order, holdDuration: 1, beatDurations: new[] { 1f, .5f, .75f },
                     order: FullSetCelebration.BarOrder.ClearOrder);
-                Check(order.All(color => !wave.IsNextBar(color) && wave.IlluminationFor(color) == 0),
-                    "The hold has no added illumination or outline");
+                Check(wave.IsNextBar(EnemyColor.Blue) && wave.IlluminationFor(EnemyColor.Blue) >= .7f &&
+                    wave.NextBarColor == EnemyColor.Blue && wave.Color == EnemyPalette.Get(EnemyColor.Blue) &&
+                    order.Skip(1).All(color => !wave.IsNextBar(color) && wave.IlluminationFor(color) == 0),
+                    "The first bar glows and supplies the celebration color during the hold");
                 for (int i = 0; i < Mathf.RoundToInt(.5f / frame); i++) wave.Tick(frame);
-                Check(wave.Waiting && order.All(color => !wave.IsNextBar(color) && wave.IlluminationFor(color) == 0),
-                    "The hold stays unchanged at every frame rate");
+                Check(wave.Waiting && wave.IlluminationFor(EnemyColor.Blue) >= .949f && wave.Color == EnemyPalette.Get(EnemyColor.Blue),
+                    "The first bar builds light while its celebration color holds at every frame rate");
                 wave.Tick(.501f);
                 Check(!wave.IsNextBar(EnemyColor.Blue) && wave.IsNextBar(EnemyColor.Red) &&
                     wave.IlluminationFor(EnemyColor.Blue) == 1 && wave.IlluminationFor(EnemyColor.Red) >= .7f &&
-                    wave.IlluminationFor(EnemyColor.Green) == 0,
+                    wave.IlluminationFor(EnemyColor.Green) == 0 && wave.Color == EnemyPalette.Get(EnemyColor.Red),
                     "The outline passes to the next bar while the jumping bar stays brightest");
                 wave.Tick(.4f);
                 Check(wave.IlluminationFor(EnemyColor.Red) >= .949f,
                     "The next bar builds a strong light before the preceding jump peaks");
                 wave.Tick(.6f);
-                Check(wave.IlluminationFor(EnemyColor.Blue) == 0 && wave.IsNextBar(EnemyColor.Green),
+                Check(wave.IlluminationFor(EnemyColor.Blue) == 0 && wave.IsNextBar(EnemyColor.Green) &&
+                    wave.Color == EnemyPalette.Get(EnemyColor.Green),
                     "Removed bars lose their light and the outline follows uneven beat lengths");
                 wave.Tick(10);
                 Check(order.All(color => !wave.IsNextBar(color) && wave.IlluminationFor(color) == 0),
@@ -282,8 +285,9 @@ namespace CandyCruisers.Editor
                 Check(order.All(color => !wave.IsNextBar(color) && wave.IlluminationFor(color) == 0),
                     "Partial sets and lost bars do not show jump cues");
                 wave.Begin(new List<EnemyColor> { EnemyColor.Green }, duration: 2, holdDuration: 1);
-                Check(!wave.IsNextBar(EnemyColor.Green) && wave.IlluminationFor(EnemyColor.Green) == 0,
-                    "Single-bar celebrations have no added cue during their hold");
+                Check(wave.IsNextBar(EnemyColor.Green) && wave.IlluminationFor(EnemyColor.Green) >= .7f &&
+                    wave.Color == EnemyPalette.Get(EnemyColor.Green),
+                    "Single-bar celebrations glow and supply the same color during their hold");
                 wave.Tick(1);
                 Check(!wave.IsNextBar(EnemyColor.Green) && wave.IlluminationFor(EnemyColor.Green) == 1,
                     "Single-bar celebrations have no invented next bar after the jump begins");

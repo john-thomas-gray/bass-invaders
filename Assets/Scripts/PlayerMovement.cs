@@ -90,9 +90,9 @@ namespace CandyCruisers
         public Color DisplayColor => body != null ? body.color : Color.gray;
         public EnemyColor? ReturnColorPreview => returnColorPrepared || tongue != null && tongue.ReturnPreviewFading ?
             returnColor ?? ReadyColor ?? (tongue != null && tongue.Active ? tongue.ShotColor : (EnemyColor?)null) : null;
-        public Color AccentColor => LifeIcons.RewardColor.HasValue ? EnemyPalette.Get(LifeIcons.RewardColor.Value) :
+        public Color AccentColor => CelebrationColor ?? (LifeIcons.RewardColor.HasValue ? EnemyPalette.Get(LifeIcons.RewardColor.Value) :
             ReturnColorPreview.HasValue ? Color.Lerp(returnAccentFrom, EnemyPalette.Get(ReturnColorPreview.Value),
-                tongue.ReturnPreviewProgress) : DisplayColor;
+                tongue.ReturnPreviewProgress) : DisplayColor);
         public void RefreshPresentation(float time)
         {
             if (body == null) return;

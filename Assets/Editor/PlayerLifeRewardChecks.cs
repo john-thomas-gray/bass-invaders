@@ -228,8 +228,8 @@ namespace CandyCruisers.Editor
                         player.LifeIcons.Gain.BarIndex, player.LifeIcons.Gain.BarCount),
                         "The final bounce leaves enough time to enter at the player's movement speed");
                     Check(player.LifeIcons.RewardColor == session.ClearCelebration.LastColor &&
-                        session.ProgressBarColor == EnemyPalette.Get(player.LifeIcons.RewardColor.Value),
-                        "Reward color is reserved before the incoming life begins moving");
+                        session.ProgressBarColor == session.ClearCelebration.Color,
+                        "The incoming life reserves its final-bar color while the frame follows the upcoming bar");
                 }
                 session.Tick(Mathf.Max(0, spike - .001f)); player.TickSurvival(Mathf.Max(0, spike - .001f));
                 Check(!player.LifeIcons.Choreography.Flipping, "Full-cap flip does not occur before the last spike");

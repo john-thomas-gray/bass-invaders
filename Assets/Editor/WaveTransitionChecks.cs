@@ -92,11 +92,11 @@ namespace CandyCruisers.Editor
                 SpawnOverride.Types = 1 << (int)EnemyColor.Red;
                 tongue.Tick(10, grid);
                 player.RefreshColor(true);
-                Check(player.ReadyColor == EnemyColor.Blue && player.DisplayColor == EnemyPalette.Get(EnemyColor.Blue) &&
-                    !player.CelebrationColor.HasValue && !player.Fire(),
-                    "Player holds the planned fleet color through the white bar phase while firing stays locked");
+                Check(player.ReadyColor == EnemyColor.Blue && player.DisplayColor == EnemyPalette.Get(EnemyColor.Red) &&
+                    player.CelebrationColor == session.ClearCelebration.Color && !player.Fire(),
+                    "The player shows the celebration bar color while retaining its reserved firing color");
                 session.Tick(session.ClearCelebration.PlaybackDuration - firstWhitePhase - .001f);
-                Check(grid.Model.Count == 0 && player.DisplayColor == EnemyPalette.Get(EnemyColor.Blue), "Planned fleet color stays through the final bar phase");
+                Check(grid.Model.Count == 0 && player.DisplayColor == EnemyPalette.Get(EnemyColor.Red), "The final bar color stays until the next fleet spawns");
                 session.Tick(.002f);
                 Check(grid.Model.Count == 0 && session.ClearCelebration.Finished,
                     "Last bar disappears before the following-beat spawn");

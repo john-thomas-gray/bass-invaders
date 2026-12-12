@@ -134,7 +134,7 @@ namespace CandyCruisers
         public void RefreshBeat(float beatPosition)
         {
             if (boundary == null) return;
-            if (player != null && player.ReturnColorPreview.HasValue)
+            if (player != null && (player.CelebrationColor.HasValue || player.ReturnColorPreview.HasValue))
             {
                 ApplyTint(player.AccentColor);
                 ApplyMagicPulse(beatPosition);
@@ -205,7 +205,7 @@ namespace CandyCruisers
         private float lastReturnProgress = 1;
         private void ApplyTint(Color color)
         {
-            bool preview = player != null && player.ReturnColorPreview.HasValue;
+            bool preview = player != null && !player.CelebrationColor.HasValue && player.ReturnColorPreview.HasValue;
             float progress = player != null && player.Tongue != null ? player.Tongue.ReturnPreviewProgress : 1;
             if (preview)
             {

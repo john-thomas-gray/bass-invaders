@@ -60,19 +60,10 @@ namespace CandyCruisers
                 return step;
             }
         }
-        private float StepProgress
-        {
-            get
-            {
-                if (!Active) return 0;
-                int step = Step;
-                float start = step == 0 ? holdSeconds : stepEnds[step - 1];
-                return Mathf.Clamp01((age - start) / (stepEnds[step] - start));
-            }
-        }
-        private int ColorIndex => Mathf.Clamp(Step, 0, Mathf.Max(0, colors.Count - 1));
-        public Color Color => Active && simultaneousPowerDown ? Finished ? EnemyPalette.Get(LastColor.Value) : UnityEngine.Color.white :
-            Active && (Finished || StepProgress >= .5f) ? EnemyPalette.Get(colors[ColorIndex]) : UnityEngine.Color.white;
+        public EnemyColor? NextBarColor => Active && !simultaneousPowerDown ?
+            colors[Waiting ? 0 : Mathf.Min(Step + 1, colors.Count - 1)] : (EnemyColor?)null;
+        public Color Color => NextBarColor.HasValue ? EnemyPalette.Get(NextBarColor.Value) :
+            Active && Finished ? EnemyPalette.Get(LastColor.Value) : UnityEngine.Color.white;
         public bool SimultaneousPowerDown => Active && simultaneousPowerDown;
         public float PowerDownProgress => SimultaneousPowerDown ?
             Mathf.Clamp01((age - holdSeconds) / Mathf.Max(.0001f, PlaybackDuration - holdSeconds)) : 0;
@@ -85,14 +76,15 @@ namespace CandyCruisers
             float peak = Mathf.Lerp(start, stepEnds[index], .5f);
             return Mathf.Clamp01((age - peak) / Mathf.Max(.0001f, stepEnds[index] - peak));
         }
-        public bool IsNextBar(EnemyColor color) => Active && !Waiting && !Finished && !simultaneousPowerDown &&
-            colors.IndexOf(color) == Step + 1;
+        public bool IsNextBar(EnemyColor color) => Active && !Finished && !simultaneousPowerDown &&
+            colors.IndexOf(color) == (Waiting ? 0 : Step + 1);
         private static float AnticipationIllumination(float progress) =>
             Mathf.Lerp(.7f, .95f, Mathf.SmoothStep(0, 1, Mathf.Clamp01(progress / .4f)));
         public float IlluminationFor(EnemyColor color)
         {
             int index = colors.IndexOf(color);
-            if (!Active || Waiting || simultaneousPowerDown || index < 0 || age >= stepEnds[index]) return 0;
+            if (!Active || simultaneousPowerDown || index < 0 || age >= stepEnds[index]) return 0;
+            if (Waiting) return index == 0 ? AnticipationIllumination(age / holdSeconds) : 0;
             float start = index == 0 ? holdSeconds : stepEnds[index - 1];
             if (age < start)
             {
