@@ -26,13 +26,13 @@ namespace CandyCruisers.Editor
             Check(progress.Level == 4 && progress.EarnedLevel == 6 && progress.BatchRows == 5 &&
                 progress.RowWidth == RunProgress.StandardRowWidth, "Purple level banks without changing current-row tuning");
             progress.RegisterClear(1, true);
-            Check(progress.Level == 6 && progress.BatchRows == 5 && progress.RowWidth == RunProgress.StandardRowWidth,
+            Check(progress.Level == 6 && progress.BatchRows == 6 && progress.RowWidth == RunProgress.StandardRowWidth,
                 "Fleet clear commits the banked Purple level");
             var wideProgress = new RunProgress();
             while (wideProgress.Level < RunProgress.WideRowsStartLevel)
                 wideProgress.RegisterClear(wideProgress.NextThreshold - wideProgress.Defeated, true);
-            Check(wideProgress.Level == 7 && wideProgress.BatchRows == 6 && wideProgress.RowWidth == RunProgress.WideRowWidth &&
-                wideProgress.BatchEnemies == 36, "Level seven expands refill rows to six wide");
+            Check(wideProgress.Level == 7 && wideProgress.BatchRows == 5 && wideProgress.RowWidth == RunProgress.WideRowWidth &&
+                wideProgress.BatchEnemies == 30, "Level seven expands refill rows to six wide");
             long before = wideProgress.Score;
             Check(wideProgress.RegisterClear(0, true) == 0 && wideProgress.Score == before, "No duplicate empty-clear bonus");
             var bonusProgress = new RunProgress();

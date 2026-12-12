@@ -14,6 +14,11 @@ namespace CandyCruisers.Editor
         {
             var frame = GameObject.Find("Playfield Border").GetComponent<PlayfieldFrame>();
             Check(frame != null, "Scene includes the arcade frame");
+            // Earlier gameplay checks may leave a returning shot or reward accent active.
+            // This geometry/color fixture starts from a neutral player presentation.
+            var player = GameObject.Find("Player").GetComponent<PlayerMovement>();
+            player.ResetForRun();
+            Check(player.ReturnColorPreview == null, "A fresh run clears any previous shot's reserved accent");
             var body = CharacterVisuals.Ensure(GameObject.Find("Player")).Body;
             Color original = body.color;
             try
@@ -31,7 +36,7 @@ namespace CandyCruisers.Editor
                     {
                         var actual = line.startColor;
                         Check(Mathf.Abs(actual.r - expected.r) < .005f && Mathf.Abs(actual.g - expected.g) < .005f &&
-                            Mathf.Abs(actual.b - expected.b) < .005f, "Every frame element follows the player's displayed color");
+                            Mathf.Abs(actual.b - expected.b) < .005f, "Every frame element follows the player's displayed color: " + line.name + ", actual=" + actual + ", expected=" + expected);
                     }
                     Check(boundary.startColor.a > .8f && boundary.startWidth > .04f, "Boundary is brighter and thicker");
                 }

@@ -325,6 +325,8 @@ namespace CandyCruisers
             ClearRecoveryCue();
             ResetMagic();
             if (tongue != null) tongue.Cancel();
+            returnColorPrepared = false;
+            returnColor = null;
             ShowPlayer(true);
             RefreshColor(true);
         }

@@ -12,6 +12,8 @@ namespace CandyCruisers.Editor
         private const string PendingKey = "CandyCruisers.RuntimeChecks";
         private static int phase;
         private static double started;
+        private static int deadlinePhase = -1;
+        private static double phaseStarted;
         private static PlayerMovement player;
         private static TongueShot tongue;
         private static EnemyGrid grid;
@@ -87,7 +89,14 @@ namespace CandyCruisers.Editor
             if (Time.timeSinceLevelLoad < 0.1f) return;
             try
             {
-                if (phase > 0 && EditorApplication.timeSinceStartup - started > 60)
+                // Synchronous contract checks can take longer than the live sequences.
+                // Bound each phase independently so they cannot consume a later phase's wait budget.
+                if (deadlinePhase != phase)
+                {
+                    deadlinePhase = phase;
+                    phaseStarted = EditorApplication.timeSinceStartup;
+                }
+                if (phase > 0 && EditorApplication.timeSinceStartup - phaseStarted > 60)
                     throw new Exception("Runtime gameplay phase " + phase + " timed out.");
                 if (phase == 0)
                 {
@@ -470,6 +479,7 @@ namespace CandyCruisers.Editor
                     SpecialGreenTempoChecks.Run();
                     AbilityBeatChecks.Run();
                     PurpleYellowSpecialChecks.Run();
+                    LevelProgressionChecks.RunIncomingSpawnChecks();
                     PresentationChecks.Run();
                     MenuChecks.Run();
                     MetronomeOptionsChecks.Run();
@@ -614,6 +624,9 @@ namespace CandyCruisers.Editor
             grid.enabled = false;
             foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
             { enemy.gameObject.SetActive(false); UnityEngine.Object.Destroy(enemy.gameObject); }
+            // Nested gameplay contracts may leave a reward accent or recovery tint.
+            // The preview starts from a fresh player, just like its isolated entry point.
+            player.ResetForRun();
             var session = grid.GetComponent<GameSession>();
             movement.UseLegacyMovement = false;
             session.Progress.Reset(5);
@@ -653,12 +666,20 @@ namespace CandyCruisers.Editor
                 "Live color clear earns one of five encountered-color segments");
             player.transform.position = new Vector3(0, -4.6f, 0);
             Require(player.Fire() && tongue.IsMagic && player.MagicCharges == 0, "Live next shot consumes magic");
+            // Fire refreshes the player's magic flash before reserving the return accent.
+            var accentAtMagicLaunch = player.AccentColor;
             tongue.Tick(.0625f, grid);
             player.RefreshPresentation(.41f);
             var beatMusic = grid.GetComponent<GameplayMusicPlayer>();
             var beatColor = (EnemyColor)(Mathf.FloorToInt(Mathf.Max(0, beatMusic.BeatPosition) * 4) % 6);
-            Require(session.ProgressBarColor == player.DisplayColor && player.DisplayColor == EnemyPalette.Get(beatColor),
-                "Progress fill follows the magic player's displayed flash color");
+            var previewColor = player.ReturnColorPreview ?? tongue.ShotColor;
+            var expectedAccent = Color.Lerp(accentAtMagicLaunch, EnemyPalette.Get(previewColor), tongue.ReturnPreviewProgress);
+            Require(Vector4.Distance(session.ProgressBarColor, expectedAccent) < .0001f &&
+                player.DisplayColor == EnemyPalette.Get(beatColor),
+                "Progress fill previews the next color while the magic player's body keeps its beat-driven flash: progress=" + session.ProgressBarColor +
+                ", expected=" + expectedAccent + ", body=" + player.DisplayColor + ", beatColor=" + EnemyPalette.Get(beatColor) +
+                ", previous=" + accentAtMagicLaunch + ", preview=" + previewColor + ", fade=" + tongue.ReturnPreviewProgress +
+                ", retracting=" + tongue.Retracting + ", magic=" + player.MagicPowerActive + ", celebration=" + player.CelebrationColor);
             player.enabled = false;
         }
 

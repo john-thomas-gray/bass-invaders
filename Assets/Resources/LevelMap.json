@@ -304,14 +304,30 @@
         "Yellow"
       ],
       "initialFleet": [
-        "12g21",
-        "g121g",
-        "24342",
-        "g121g",
-        "12g21"
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****"
       ],
       "lineSpawns": [
         "*****"
+      ],
+      "rowShapes": [
+        "12233",
+        "33221",
+        "12221",
+        "11222",
+        "22211",
+        "11211",
+        "12121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
       ]
     },
     "level-5-fleet-02": {
@@ -323,14 +339,30 @@
         "Yellow"
       ],
       "initialFleet": [
-        "g1g1g",
-        "1g1g1",
-        "21212",
-        "12121",
-        "3bbb3"
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****"
       ],
       "lineSpawns": [
         "*****"
+      ],
+      "rowShapes": [
+        "12233",
+        "33221",
+        "12221",
+        "11222",
+        "22211",
+        "11211",
+        "12121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
       ]
     },
     "level-5-fleet-03": {
@@ -342,14 +374,30 @@
         "Yellow"
       ],
       "initialFleet": [
-        "bgbrrr",
-        "g1g222",
-        "bgbrrr",
-        "222222",
-        "rrrrrr"
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****"
       ],
       "lineSpawns": [
-        "******"
+        "*****"
+      ],
+      "rowShapes": [
+        "12233",
+        "33221",
+        "12221",
+        "11222",
+        "22211",
+        "11211",
+        "12121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
       ]
     },
     "level-5-fleet-04": {
@@ -361,14 +409,30 @@
         "Yellow"
       ],
       "initialFleet": [
-        "1gg22",
-        "11gg2",
-        "g111g",
-        "2gg11",
-        "22gg1"
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****"
       ],
       "lineSpawns": [
         "*****"
+      ],
+      "rowShapes": [
+        "12233",
+        "33221",
+        "12221",
+        "11222",
+        "22211",
+        "11211",
+        "12121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
       ]
     },
     "level-5-fleet-05": {
@@ -380,14 +444,30 @@
         "Yellow"
       ],
       "initialFleet": [
-        "g434g",
-        "41114",
-        "31213",
-        "31113",
-        "g333g"
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****"
       ],
       "lineSpawns": [
         "*****"
+      ],
+      "rowShapes": [
+        "12233",
+        "33221",
+        "12221",
+        "11222",
+        "22211",
+        "11211",
+        "12121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
       ]
     },
     "level-5-fleet-06": {
@@ -399,14 +479,30 @@
         "Yellow"
       ],
       "initialFleet": [
-        "g1g1g",
-        "11g11",
-        "44144",
-        "11311",
-        "12221"
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****"
       ],
       "lineSpawns": [
         "*****"
+      ],
+      "rowShapes": [
+        "12233",
+        "33221",
+        "12221",
+        "11222",
+        "22211",
+        "11211",
+        "12121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
       ]
     },
     "level-5-fleet-07": {
@@ -418,14 +514,30 @@
         "Yellow"
       ],
       "initialFleet": [
-        "222g1",
-        "g333g",
-        "gg4g1",
-        "g333g",
-        "222g1"
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****"
       ],
       "lineSpawns": [
         "*****"
+      ],
+      "rowShapes": [
+        "12233",
+        "33221",
+        "12221",
+        "11222",
+        "22211",
+        "11211",
+        "12121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
       ]
     },
     "level-6-fleet-01": {
@@ -437,209 +549,6 @@
         "Yellow"
       ],
       "initialFleet": [
-        "******",
-        "******",
-        "******",
-        "******"
-      ],
-      "lineSpawns": [
-        "******"
-      ]
-    },
-    "level-6-fleet-02": {
-      "possibleColors": [
-        "Red",
-        "Blue",
-        "Green",
-        "Purple",
-        "Yellow"
-      ],
-      "initialFleet": [
-        "gg**gg",
-        "**gg**",
-        "gg**gg",
-        "**gg**"
-      ],
-      "lineSpawns": [
-        "******"
-      ]
-    },
-    "level-6-fleet-03": {
-      "possibleColors": [
-        "Red",
-        "Blue",
-        "Green",
-        "Purple",
-        "Yellow"
-      ],
-      "initialFleet": [
-        "y5y321",
-        "2y5y32",
-        "32y5y3",
-        "632y5y"
-      ],
-      "lineSpawns": [
-        "******"
-      ]
-    },
-    "level-6-fleet-04": {
-      "possibleColors": [
-        "Red",
-        "Blue",
-        "Green",
-        "Purple",
-        "Yellow"
-      ],
-      "initialFleet": [
-        "422433",
-        "422433",
-        "411322",
-        "411322"
-      ],
-      "lineSpawns": [
-        "******"
-      ]
-    },
-    "level-6-fleet-05": {
-      "possibleColors": [
-        "Red",
-        "Blue",
-        "Green",
-        "Purple",
-        "Yellow"
-      ],
-      "initialFleet": [
-        "151151",
-        "323322",
-        "223323",
-        "445544"
-      ],
-      "lineSpawns": [
-        "******"
-      ]
-    },
-    "level-6-fleet-06": {
-      "possibleColors": [
-        "Red",
-        "Blue",
-        "Green",
-        "Purple",
-        "Yellow"
-      ],
-      "initialFleet": [
-        "111223",
-        "122335",
-        "144335",
-        "122444"
-      ],
-      "lineSpawns": [
-        "******"
-      ]
-    },
-    "level-6-fleet-07": {
-      "possibleColors": [
-        "Red",
-        "Blue",
-        "Green",
-        "Purple",
-        "Yellow"
-      ],
-      "initialFleet": [
-        "154335",
-        "111223",
-        "522435",
-        "122444"
-      ],
-      "lineSpawns": [
-        "******"
-      ]
-    },
-    "level-6-fleet-08": {
-      "possibleColors": [
-        "Red",
-        "Blue",
-        "Green",
-        "Purple",
-        "Yellow"
-      ],
-      "initialFleet": [
-        "*g7*7*",
-        "g*g76*",
-        "*g86*6",
-        "*8*86*"
-      ],
-      "lineSpawns": [
-        "******"
-      ]
-    },
-    "level-6-fleet-09": {
-      "possibleColors": [
-        "Red",
-        "Blue",
-        "Green",
-        "Purple",
-        "Yellow"
-      ],
-      "initialFleet": [
-        "422211",
-        "3**144",
-        "1555**",
-        "*33**3"
-      ],
-      "lineSpawns": [
-        "******"
-      ]
-    },
-    "level-7-fleet-01": {
-      "possibleColors": [
-        "Red",
-        "Blue",
-        "Green",
-        "Purple",
-        "Yellow",
-        "Orange"
-      ],
-      "initialFleet": [
-        "*****",
-        "*****",
-        "*****",
-        "*****",
-        "*****"
-      ],
-      "lineSpawns": [
-        "*****"
-      ]
-    },
-    "level-8-fleet-01": {
-      "possibleColors": [
-        "Red",
-        "Blue",
-        "Green",
-        "Purple",
-        "Yellow",
-        "Orange"
-      ],
-      "initialFleet": [
-        "******",
-        "******",
-        "******",
-        "******",
-        "******"
-      ],
-      "lineSpawns": [
-        "******"
-      ]
-    },
-    "level-t-fleet-01": {
-      "possibleColors": [
-        "Red",
-        "Blue",
-        "Green",
-        "Purple",
-        "Yellow"
-      ],
-      "initialFleet": [
-        "*****",
         "*****",
         "*****",
         "*****",
@@ -667,13 +576,414 @@
         "Yellow"
       ]
     },
-    "level-t2-fleet-01": {
+    "level-6-fleet-02": {
       "possibleColors": [
         "Red",
         "Blue",
         "Green",
         "Purple",
         "Yellow"
+      ],
+      "initialFleet": [
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****"
+      ],
+      "lineSpawns": [
+        "*****"
+      ],
+      "rowShapes": [
+        "12233",
+        "33221",
+        "12221",
+        "11222",
+        "22211",
+        "11211",
+        "12121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ]
+    },
+    "level-6-fleet-03": {
+      "possibleColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ],
+      "initialFleet": [
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****"
+      ],
+      "lineSpawns": [
+        "*****"
+      ],
+      "rowShapes": [
+        "12233",
+        "33221",
+        "12221",
+        "11222",
+        "22211",
+        "11211",
+        "12121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ]
+    },
+    "level-6-fleet-04": {
+      "possibleColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ],
+      "initialFleet": [
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****"
+      ],
+      "lineSpawns": [
+        "*****"
+      ],
+      "rowShapes": [
+        "12233",
+        "33221",
+        "12221",
+        "11222",
+        "22211",
+        "11211",
+        "12121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ]
+    },
+    "level-6-fleet-05": {
+      "possibleColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ],
+      "initialFleet": [
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****"
+      ],
+      "lineSpawns": [
+        "*****"
+      ],
+      "rowShapes": [
+        "12233",
+        "33221",
+        "12221",
+        "11222",
+        "22211",
+        "11211",
+        "12121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ]
+    },
+    "level-6-fleet-06": {
+      "possibleColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ],
+      "initialFleet": [
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****"
+      ],
+      "lineSpawns": [
+        "*****"
+      ],
+      "rowShapes": [
+        "12233",
+        "33221",
+        "12221",
+        "11222",
+        "22211",
+        "11211",
+        "12121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ]
+    },
+    "level-6-fleet-07": {
+      "possibleColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ],
+      "initialFleet": [
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****"
+      ],
+      "lineSpawns": [
+        "*****"
+      ],
+      "rowShapes": [
+        "12233",
+        "33221",
+        "12221",
+        "11222",
+        "22211",
+        "11211",
+        "12121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ]
+    },
+    "level-6-fleet-08": {
+      "possibleColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ],
+      "initialFleet": [
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****"
+      ],
+      "lineSpawns": [
+        "*****"
+      ],
+      "rowShapes": [
+        "12233",
+        "33221",
+        "12221",
+        "11222",
+        "22211",
+        "11211",
+        "12121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ]
+    },
+    "level-6-fleet-09": {
+      "possibleColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ],
+      "initialFleet": [
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****",
+        "*****"
+      ],
+      "lineSpawns": [
+        "*****"
+      ],
+      "rowShapes": [
+        "12233",
+        "33221",
+        "12221",
+        "11222",
+        "22211",
+        "11211",
+        "12121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ]
+    },
+    "level-7-fleet-01": {
+      "possibleColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ],
+      "initialFleet": [
+        "******",
+        "******",
+        "******",
+        "******",
+        "******"
+      ],
+      "lineSpawns": [
+        "******"
+      ],
+      "rowShapes": [
+        "111222",
+        "222111",
+        "112233",
+        "332211",
+        "122221",
+        "122333",
+        "333221",
+        "121121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ]
+    },
+    "level-8-fleet-01": {
+      "possibleColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ],
+      "initialFleet": [
+        "******",
+        "******",
+        "******",
+        "******",
+        "******",
+        "******"
+      ],
+      "lineSpawns": [
+        "******"
+      ],
+      "rowShapes": [
+        "111222",
+        "222111",
+        "112233",
+        "332211",
+        "122221",
+        "122333",
+        "333221",
+        "121121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow"
+      ]
+    },
+    "level-9-fleet-01": {
+      "possibleColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow",
+        "Orange"
+      ],
+      "initialFleet": [
+        "******",
+        "******",
+        "******",
+        "******",
+        "******",
+        "******"
+      ],
+      "lineSpawns": [
+        "******"
+      ],
+      "rowShapes": [
+        "111222",
+        "222111",
+        "112233",
+        "332211",
+        "122221",
+        "122333",
+        "333221",
+        "121121"
+      ],
+      "requiredColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow",
+        "Orange"
+      ]
+    },
+    "level-10-fleet-01": {
+      "possibleColors": [
+        "Red",
+        "Blue",
+        "Green",
+        "Purple",
+        "Yellow",
+        "Orange"
       ],
       "initialFleet": [
         "******",
@@ -702,7 +1012,8 @@
         "Blue",
         "Green",
         "Purple",
-        "Yellow"
+        "Yellow",
+        "Orange"
       ]
     }
   },
@@ -766,11 +1077,11 @@
     "level-8": [
       "level-8-fleet-01"
     ],
-    "level-t": [
-      "level-t-fleet-01"
+    "level-9": [
+      "level-9-fleet-01"
     ],
-    "level-t2": [
-      "level-t2-fleet-01"
+    "level-10": [
+      "level-10-fleet-01"
     ]
   },
   "levels": {
@@ -933,21 +1244,33 @@
         }
       ]
     },
-    "t": {
+    "9": {
       "backgroundImage": "",
       "possibleSoundtrackTracks": [],
       "fleets": [
         {
-          "fleet": "level-t-fleet-01"
+          "random": {
+            "count": 1,
+            "fromSubsets": [
+              "level-9"
+            ],
+            "allowRepeats": false
+          }
         }
       ]
     },
-    "T2": {
+    "10": {
       "backgroundImage": "",
       "possibleSoundtrackTracks": [],
       "fleets": [
         {
-          "fleet": "level-t2-fleet-01"
+          "random": {
+            "count": 1,
+            "fromSubsets": [
+              "level-10"
+            ],
+            "allowRepeats": false
+          }
         }
       ]
     }

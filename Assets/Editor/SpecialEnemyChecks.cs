@@ -368,8 +368,9 @@ namespace CandyCruisers.Editor
                 grid.RefreshSpecials();
                 ability.Tick(0);
                 Check(!ability.IsCasting && !ability.Warning, "Promotion starts a fresh cooldown instead of releasing an overdue dash");
-                Check(movement.CurrentSpeed == 0, "Special Greens do not contribute count-based movement");
-                for (int i = 0; i < 160 && !ability.IsCasting; i++) ability.Tick(.1f);
+                Check(grid.MovementGreenCount == 3 && Mathf.Approximately(movement.CurrentSpeed, .024f * 3),
+                    "Promoted Greens retain their count-based movement contribution");
+                ability.Tick(ability.CooldownRemaining + .001f);
                 Check(ability.IsCasting && ability.Warning && grid.transform.position == Vector3.zero, "Special Green warns before its tempo boost");
                 ability.Suspended = true;
                 ability.Tick(5);

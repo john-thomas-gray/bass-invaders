@@ -171,12 +171,7 @@ namespace CandyCruisers
             {
                 cues[nextCue++].action();
             }
-            if (summoningPurple != null && !summoningPurple.GetComponent<EnemyAbilities>().IsCasting)
-            {
-                if (Grid.Model.Count > summonInitialCount) SummonsShown++;
-                summoningPurple.GetComponent<EnemyAbilities>().Suspended = true;
-                RestoreSummonOverride();
-            }
+            TickSummonPreview(seconds);
             if (IsPerformancePreview) TickPerformanceScenario();
             if (shotMotion) TickMotion(seconds);
             if (Session.State != GameSession.RunState.MainMenu)
@@ -461,8 +456,26 @@ namespace CandyCruisers
 
         private GridEnemy summoningPurple;
         private int summonInitialCount;
+        private UnityEngine.Random.State summonCompletionRandom;
         private bool summonOverrideHeld, summonPreviousOverride;
         private int summonPreviousTypes;
+        private void TickSummonPreview(float seconds)
+        {
+            if (summoningPurple == null) return;
+            var ability = summoningPurple.GetComponent<EnemyAbilities>();
+            var random = UnityEngine.Random.state;
+            try
+            {
+                UnityEngine.Random.state = summonCompletionRandom;
+                ability.Suspended = false;
+                ability.Tick(seconds);
+            }
+            finally { UnityEngine.Random.state = random; ability.Suspended = true; }
+            if (ability.IsCasting) return;
+            if (Grid.Model.Count > summonInitialCount) SummonsShown++;
+            RestoreSummonOverride();
+        }
+
         private void RestoreSummonOverride()
         {
             if (summonOverrideHeld)
@@ -493,6 +506,7 @@ namespace CandyCruisers
                     UnityEngine.Random.InitState(seed);
                     var gaps = candidates[anchors[UnityEngine.Random.Range(0, anchors.Length)]];
                     var cell = gaps[UnityEngine.Random.Range(0, gaps.Count)];
+                    var completionRandom = UnityEngine.Random.state;
                     bool desired = color == EnemyColor.Orange ? UnityEngine.Random.Range(0, EnemyRowSpawner.OrangeSpawnOdds) == 0 :
                         Mathf.Abs(cell.x - 2) + Mathf.Abs(cell.y - 3) == 1 ||
                         Mathf.Abs(cell.x - 3) + Mathf.Abs(cell.y - 3) == 1;
@@ -503,6 +517,8 @@ namespace CandyCruisers
                     if (ability.BeginSummoning())
                     {
                         summoningPurple = purple;
+                        summonCompletionRandom = completionRandom;
+                        ability.Suspended = true;
                         summonInitialCount = Grid.Model.Count;
                         summonOverrideHeld = true;
                         summonPreviousOverride = enabled;
@@ -596,7 +612,8 @@ namespace CandyCruisers
             foreach (var enemy in Grid.GetComponentsInChildren<GridEnemy>())
             {
                 var ability = enemy.GetComponent<EnemyAbilities>();
-                if (Selected == Animation.StartGame || enemy == activeGreen || enemy == summoningPurple || enemy.Color == EnemyColor.Blue ||
+                if (enemy == summoningPurple) { ability.Suspended = true; continue; }
+                if (Selected == Animation.StartGame || enemy == activeGreen || enemy.Color == EnemyColor.Blue ||
                     Selected == Animation.YellowImitation && (ability.IsTransforming || Grid.Model.IsAttached(enemy.Id)))
                 { ability.Suspended = false; continue; }
                 ability.Suspended = true;

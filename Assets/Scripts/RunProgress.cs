@@ -5,14 +5,10 @@ namespace CandyCruisers
 {
     public sealed class RunProgress
     {
-        public const int TestLevel2 = -2;
-        public const int TestLevel = -1;
-        public static bool IsTestLevel(int level) => level == TestLevel || level == TestLevel2;
         public const int DevelopmentLevel = 0;
-        public static int DifficultyLevel(int level) => IsTestLevel(level) ? 7 : level;
-        public bool IsEndlessLevel => IsDevelopmentLevel || IsTestLevel(Level);
+        public bool IsEndlessLevel => IsDevelopmentLevel;
         public const int MinLevel = 1;
-        public static string LevelLabel(int level) => level == TestLevel2 ? "T2" : level == TestLevel ? "t" : level == DevelopmentLevel ? "D" : level.ToString();
+        public static string LevelLabel(int level) => level == DevelopmentLevel ? "D" : level.ToString();
         public bool IsDevelopmentLevel => Level == DevelopmentLevel;
         public const int MaxMenuStartLevel = 99;
         public int Level { get; private set; } = 1;
@@ -44,9 +40,10 @@ namespace CandyCruisers
         public const int WideRowWidth = 6;
         public const int WideRowsStartLevel = 7;
         public int RowWidth => RowWidthForLevel(Level);
-        public int BatchRows => IsTestLevel(Level) ? 7 : Level <= 2 ? 2 : Level == 3 ? 3 : Level < 4 ? 4 : Level < 7 ? 5 : 6;
+        public int BatchRows => Level >= 10 ? 7 : Level >= 5 ? Level == 5 || Level == 7 ? 5 : 6 :
+            Level <= 2 ? 2 : Level == 3 ? 3 : 5;
         public int BatchEnemies => BatchRows * RowWidth;
-        public static int RowWidthForLevel(int level) => level == TestLevel2 || level >= WideRowsStartLevel ? WideRowWidth : StandardRowWidth;
+        public static int RowWidthForLevel(int level) => level >= WideRowsStartLevel ? WideRowWidth : StandardRowWidth;
         public static int PreviousThresholdForLevel(int level) =>
             level <= MinLevel ? 0 : NextThresholdForLevel(level - 1);
 
@@ -70,7 +67,7 @@ namespace CandyCruisers
 
         public void Reset(int level = MinLevel)
         {
-            Level = IsTestLevel(level) ? level : level == DevelopmentLevel ? DevelopmentLevel : Math.Max(MinLevel, level);
+            Level = level <= DevelopmentLevel ? DevelopmentLevel : Math.Max(MinLevel, level);
             Defeated = UsesScriptedProgression ? 0 : PreviousThreshold;
             ClearedFleets = 0;
             Score = 0;
@@ -80,8 +77,8 @@ namespace CandyCruisers
         public long RegisterClear(int count, bool fleetCleared, int? scoreWeight = null, bool applyCombo = true)
         {
             if (count <= 0) return 0;
-            long earned = (100L + 10L * (DifficultyLevel(Level) - 1)) * (scoreWeight ?? count) * (applyCombo ? ScoringComboMultiplier : 1);
-            if (fleetCleared) earned += 10000L * DifficultyLevel(Level);
+            long earned = (100L + 10L * (Level - 1)) * (scoreWeight ?? count) * (applyCombo ? ScoringComboMultiplier : 1);
+            if (fleetCleared) earned += 10000L * Level;
             Score += earned;
             Defeated = (int)Math.Min(int.MaxValue, (long)Defeated + count);
             if (fleetCleared)

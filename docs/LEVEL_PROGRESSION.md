@@ -129,15 +129,16 @@ The library remains unchanged. Selecting a configuration does not resolve its
 colors early: numbered groups, wildcards and incoming lines still follow the
 per-fleet rules below. Parsing and validation do not consume random draws.
 
-The shipped map stores all 38 original fleet occurrences under names such as
-`level-1-fleet-01`, including their original incoming lines. `level-1` through
-`level-8` and `level-d` are subsets of those configurations. Development and
-levels 1–4 use exact references in their original order. Levels 5–8 draw all
-configurations from their respective level subsets without replacement,
-preserving each level's completion count and difficulty pool. Level 6's six
-configurations currently have identical patterns, and levels 7–8 each have one
-configuration; these still vary through their existing wildcard colors. Add
-new library entries to their subsets to introduce more layout variety.
+The active map preserves development and levels 1–4 exactly. Levels 5 onward use
+full rows generated independently from row-shape pools: five rows on levels 5 and 7,
+six on levels 6, 8 and 9, and seven from level 10 onward. Levels 5–6 remain
+five columns wide; levels 7 onward remain six columns wide. Completion targets
+remain seven fleets for level 5, nine for level 6, and one for levels 7 and 8.
+Level 9 adds Orange with one fleet to clear; level 10 adds a seven-row fleet with the same
+row-generation settings, which later levels reuse and continue advancing.
+Backgrounds and soundtrack pools are unchanged. The previous map, spawn library,
+parser sources and documentation are preserved separately in
+[the previous progression archive](../Archive/previous-level-progression/README.md).
 
 ## Spawn characters and positions
 
@@ -295,10 +296,33 @@ sequence retention and rerolls, independent fleet widths and palettes, optional 
 loops and resets, level/reset behavior, clear locks, full-clear advancement and shared
 fleet state. Runtime checks cover desktop and phone layouts.
 
-### Test level t
+## Row-based progression from level 5
 
-Select `t` to the left of `D` in the menu, or press T on desktop. This endless test uses level 7 movement and ability timing. Each opening and replacement fleet contains seven full rows of five enemies (35 total). Rows independently draw from `12233`, `12221`, `11222`, `11211`, `12121` and their horizontal mirrors (symmetric shapes appear once). Each row independently assigns distinct colors to its numbered groups. Incoming lines use the same shapes and the current fleet palette, respecting cleared-color locks. If too few colors remain to form any shape, no incoming row is added. Orange is excluded. Every opening and replacement fleet must include Red, Blue, Green, Purple and Yellow; required-color coverage preserves each row’s shape and distinct group colors. Test runs do not advance numbered progression or enter the leaderboard.
+The special `t` and `T2` levels and their menu shortcuts have been removed. Their
+row generators now drive regular numbered progression, using each level's normal
+movement speed, ability timing, scoring and leaderboard behavior.
 
-### Test level T2
+Opening and replacement fleets have five full rows on levels 5 and 7, six on
+levels 6, 8 and 9, and seven from level 10 onward. Every fleet contains
+Red, Blue, Green, Purple and Yellow. Orange first appears at level 9, exactly
+once in each opening and replacement fleet; later lines and summons retain
+the one-live-Orange limit. A row independently
+selects a shape and assigns distinct colors to its numbered groups. Required
+color coverage preserves each row's shape and distinct group colors.
 
-Select `T2` to the left of `t`, or type T then 2 on desktop. It follows the same rules as `t`, including endless level 7 difficulty, seven full rows (42 enemies), no Orange, and all five remaining colors in every opening and replacement fleet. Rows are six enemies wide and independently draw from `111222`, `112233`, `122221`, `122333`, `121121` and their horizontal reverses. Symmetric patterns appear once. Incoming rows use this same pool and respect the fleet palette and cleared-color locks.
+Five-wide levels 5–6 draw from `12233`, `12221`, `11222`, `11211`, `12121` and
+their horizontal mirrors. Six-wide levels 7 onward draw from `111222`, `112233`,
+`122221`, `122333`, `121121` and their horizontal mirrors. Symmetric shapes
+appear once in each pool.
+
+Incoming lines use the same shape pool and the current fleet's opening palette,
+respecting cleared-color locks. Shapes requiring unavailable colors are filtered
+out before selection. When only one ordinary color can fill a row, that color
+fills every slot, even if no single-group shape was authored. Orange retains its
+singleton limit and cannot fill a whole row by itself. Clearing all fleets advances to the next numbered level.
+
+`rowShapes` is an optional fleet field containing full-width numbered row
+patterns. The number and width of `initialFleet` rows still determine fleet
+size; each placeholder row is resolved independently through `rowShapes`.
+The original literal, wildcard, numbered mapping, fleet-library and random-subset
+formats remain available for authored scenarios and levels 1–4.

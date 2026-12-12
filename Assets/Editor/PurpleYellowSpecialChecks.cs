@@ -122,6 +122,7 @@ namespace CandyCruisers.Editor
                 });
 
                 CheckPortalChannel();
+                CheckSummonColorTiming();
                 YellowTransformationChecks.RunHostRules();
             }
             finally { SpawnOverride.Enabled = previous; SpawnOverride.Types = types; }
@@ -324,6 +325,46 @@ namespace CandyCruisers.Editor
                 portal.Tick(.2f);
                 Check(!portal.gameObject.activeSelf, "Dispersed portal cleans up");
             });
+        }
+
+        private static void CheckSummonColorTiming()
+        {
+            int previousTypes = SpawnOverride.Types;
+            try
+            {
+                foreach (float tempo in new[] { 60f, 180f })
+                {
+                    SpawnOverride.Types = 1 << (int)EnemyColor.Red;
+                    SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+                    {
+                        var music = grid.gameObject.AddComponent<GameplayMusicPlayer>();
+                        music.PreviewTempo = tempo;
+                        music.PreviewTime = 0;
+                        var source = Add(grid, EnemyColor.Purple, 2, 1);
+                        var red = Add(grid, EnemyColor.Red, 3, 1);
+                        var ability = source.GetComponent<EnemyAbilities>();
+                        Check(ability.BeginSummoning(), "A portal starts while Red is the only spawnable color");
+                        var portal = grid.GetComponentInChildren<SummonPortal>();
+                        music.PreviewTime = 60 / tempo;
+                        ability.Tick(0);
+                        grid.ClearMatchingChain(red.Id, EnemyColor.Red);
+                        SpawnOverride.Types = 1 << (int)EnemyColor.Purple;
+                        Check(grid.IsColorCleared(EnemyColor.Red) && grid.View(source.Id) == source && portal.IsValid,
+                            "Clearing the originally available color leaves the living caster's portal intact");
+                        music.PreviewTime = 120 / tempo;
+                        ability.Tick(0);
+                        Check(ability.IsCasting && grid.Model.Count == 1 && portal.IsValid,
+                            "The portal continues through beat three without prematurely selecting an enemy");
+                        music.PreviewTime = 180 / tempo;
+                        ability.Tick(0);
+                        var spawned = grid.Model.At(portal.Cell.x, portal.Cell.y);
+                        Check(spawned != null && spawned.Color == EnemyColor.Purple && grid.Model.Count == 2 &&
+                            !ability.IsCasting && portal.Dispersing,
+                            "Beat four selects the currently spawnable Purple instead of cancelling for cleared Red");
+                    });
+                }
+            }
+            finally { SpawnOverride.Types = previousTypes; }
         }
 
         private static GridEnemy Add(EnemyGrid grid, EnemyColor color, int x, int y) => ProgressionChecks.Add(grid, color, x, y);

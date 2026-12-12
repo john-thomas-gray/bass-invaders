@@ -148,7 +148,7 @@ namespace CandyCruisers
             }
             BeginMenuArrival();
         }
-        [SerializeField, Range(RunProgress.TestLevel2, RunProgress.MaxMenuStartLevel)] private int startLevel = RunProgress.MinLevel;
+        [SerializeField, Range(RunProgress.DevelopmentLevel, RunProgress.MaxMenuStartLevel)] private int startLevel = RunProgress.MinLevel;
         private static readonly EnemyColor[] PreviewRegularColors = {
             EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green, EnemyColor.Purple, EnemyColor.Yellow, EnemyColor.Orange
         };
@@ -270,7 +270,7 @@ namespace CandyCruisers
             get => startLevel;
             set
             {
-                startLevel = RunProgress.IsTestLevel(value) ? value : value <= RunProgress.DevelopmentLevel ? RunProgress.DevelopmentLevel : RunProgress.ClampMenuStartLevel(value);
+                startLevel = value <= RunProgress.DevelopmentLevel ? RunProgress.DevelopmentLevel : RunProgress.ClampMenuStartLevel(value);
                 rememberedStartLevel = startLevel;
             }
         }
@@ -303,7 +303,7 @@ namespace CandyCruisers
             !arriving && introElapsed >= MenuWordIntroDuration;
 
         private int ClampSelectableStartLevel(int level) =>
-            Mathf.Clamp(level, RunProgress.TestLevel2, SelectableMaxStartLevel);
+            Mathf.Clamp(level, RunProgress.DevelopmentLevel, SelectableMaxStartLevel);
 
         private void SetSelectableStartLevel(int level)
         {
@@ -725,7 +725,7 @@ namespace CandyCruisers
 
         private static readonly KeyCode[] MenuKeys = { KeyCode.P, KeyCode.Escape, KeyCode.Return,
             KeyCode.KeypadEnter, KeyCode.Space, KeyCode.R, KeyCode.M, KeyCode.LeftArrow, KeyCode.RightArrow,
-            KeyCode.T, KeyCode.S, KeyCode.UpArrow, KeyCode.DownArrow,
+            KeyCode.S, KeyCode.UpArrow, KeyCode.DownArrow,
             KeyCode.I, KeyCode.F7, KeyCode.F9, KeyCode.F10, KeyCode.Alpha0, KeyCode.Alpha1, KeyCode.Alpha2, KeyCode.Alpha3, KeyCode.Alpha4,
             KeyCode.Alpha5, KeyCode.Alpha6, KeyCode.Alpha7, KeyCode.Alpha8, KeyCode.Alpha9,
             KeyCode.Keypad0, KeyCode.Keypad1, KeyCode.Keypad2, KeyCode.Keypad3, KeyCode.Keypad4,
@@ -768,8 +768,6 @@ namespace CandyCruisers
                 TogglePlayerInvincible();
                 return true;
             }
-            if (key == KeyCode.T && State == RunState.MainMenu && MainMenuLevelSelectVisible)
-            { menuLevelDigits = "t"; StartLevel = RunProgress.TestLevel; return true; }
             if (HandleMenuLevelDigit(key)) return true;
             if (key == KeyCode.P || key == KeyCode.Escape)
             {
@@ -810,11 +808,6 @@ namespace CandyCruisers
             if (State != RunState.MainMenu || !MainMenuLevelSelectVisible) return false;
             int digit = MenuDigit(key);
             if (digit < 0) return false;
-            if (menuLevelDigits == "t")
-            {
-                menuLevelDigits = "";
-                if (digit == 2) { SetSelectableStartLevel(RunProgress.TestLevel2); return true; }
-            }
             if (menuLevelDigits.Length >= 2) menuLevelDigits = "";
             menuLevelDigits += digit.ToString();
             SetSelectableStartLevel(int.Parse(menuLevelDigits));
@@ -2590,6 +2583,9 @@ namespace CandyCruisers
                 if (losingPower || transitioning && (ClearCelebration.SimultaneousPowerDown || drain > 0))
                     DrawPoweringDownColorClearBar(color, animated, opacity, drain);
                 else DrawPoweredColorClearBar(color, animated, opacity, beat, i);
+                float illumination = ClearCelebration.IlluminationFor(color);
+                if (illumination > 0) DrawCelebrationBarIllumination(color, animated, opacity, illumination);
+                if (ClearCelebration.IsNextBar(color)) DrawCelebrationBarOutline(animated, opacity, illumination);
             }
             var comboRect = ComboMultiplierRestRect(x, textWidth, y, viewHeight);
             int comboFontSize = GameplayComboFontSize(viewHeight);
@@ -2646,6 +2642,31 @@ namespace CandyCruisers
             shine.a = .35f * opacity;
             GUI.color = shine;
             GUI.DrawTexture(new Rect(level.x, level.y, level.width, Mathf.Min(3, level.height * .28f)), Texture2D.whiteTexture);
+        }
+
+        private static void DrawCelebrationBarIllumination(EnemyColor color, Rect rect, float opacity, float illumination)
+        {
+            var light = Color.Lerp(EnemyPalette.Get(color), Color.white, .55f);
+            light.a = .25f * opacity * illumination;
+            GUI.color = light;
+            GUI.DrawTexture(Expanded(rect, 10, 9), Texture2D.whiteTexture);
+            light.a = .38f * opacity * illumination;
+            GUI.color = light;
+            GUI.DrawTexture(Expanded(rect, 4, 4), Texture2D.whiteTexture);
+            light.a = .65f * opacity * illumination;
+            GUI.color = light;
+            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+            GUI.color = new Color(1, 1, 1, .85f * opacity * illumination);
+            GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, Mathf.Min(3, rect.height * .28f)), Texture2D.whiteTexture);
+        }
+
+        private static void DrawCelebrationBarOutline(Rect rect, float opacity, float illumination)
+        {
+            GUI.color = new Color(1, 1, 1, opacity * illumination);
+            GUI.DrawTexture(new Rect(rect.x - 2, rect.y - 2, rect.width + 4, 2), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(rect.x - 2, rect.yMax, rect.width + 4, 2), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(rect.x - 2, rect.y, 2, rect.height), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(rect.xMax, rect.y, 2, rect.height), Texture2D.whiteTexture);
         }
 
         private static void DrawPoweringDownColorClearBar(EnemyColor color, Rect rect, float opacity, float progress)

@@ -11,14 +11,13 @@ namespace CandyCruisers
         private Color tint;
         private float progress, disperseAge;
         public Vector2Int Cell { get; private set; }
-        public EnemyColor Color { get; private set; }
         public bool Dispersing { get; private set; }
         public bool IsValid => !Dispersing && grid != null && grid.gameObject.activeInHierarchy &&
             source != null && source.isActiveAndEnabled && grid.Model.Find(source.Id) != null &&
             (source.GetComponent<EnemyAbilities>()?.AbilityColor ?? source.Color) == EnemyColor.Purple &&
             grid.Model.At(Cell.x, Cell.y) == null;
 
-        public static SummonPortal Create(EnemyGrid grid, GridEnemy source, Vector2Int cell, EnemyColor color)
+        public static SummonPortal Create(EnemyGrid grid, GridEnemy source, Vector2Int cell)
         {
             var go = new GameObject("Purple summoning portal", typeof(LineRenderer), typeof(SummonPortal));
             go.transform.SetParent(grid.transform, false);
@@ -27,7 +26,6 @@ namespace CandyCruisers
             portal.grid = grid;
             portal.source = source;
             portal.Cell = cell;
-            portal.Color = color;
             portal.tint = EnemyPalette.Get(source.GetComponent<EnemyAbilities>()?.IsDisguised == true
                 ? EnemyColor.Yellow : EnemyColor.Purple);
             portal.rift = go.GetComponent<LineRenderer>();

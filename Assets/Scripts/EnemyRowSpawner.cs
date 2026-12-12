@@ -84,7 +84,7 @@ namespace CandyCruisers
 
         public GridEnemy TrySummon(GridEnemy source)
         {
-            if (!TryPlanSummon(source, out var cell, out var color)) return null;
+            if (!TryPlanSummon(source, out var cell) || !TrySelectSummonColor(cell, out var color)) return null;
             var summoned = Spawn(color, cell.x, cell.y,
                 source.GetComponent<EnemyAbilities>()?.IsDisguised == true ? EnemyColor.Yellow : EnemyColor.Purple, true);
             if (summoned != null)
@@ -96,10 +96,9 @@ namespace CandyCruisers
             return summoned;
         }
 
-        private bool TryPlanSummon(GridEnemy source, out Vector2Int selectedCell, out EnemyColor selectedColor)
+        private bool TryPlanSummon(GridEnemy source, out Vector2Int selectedCell)
         {
             selectedCell = default;
-            selectedColor = default;
             if (!isActiveAndEnabled || source == null || !source.isActiveAndEnabled) return false;
             if (grid == null) grid = GetComponent<EnemyGrid>();
             if (grid.View(source.Id) != source) return false;
@@ -118,18 +117,25 @@ namespace CandyCruisers
             if (anchors.Count == 0) return false;
             var gaps = candidates[anchors[Random.Range(0, anchors.Count)]];
             var cell = gaps[Random.Range(0, gaps.Count)];
+            selectedCell = cell;
+            return true;
+        }
+
+        private bool TrySelectSummonColor(Vector2Int cell, out EnemyColor selectedColor)
+        {
+            selectedColor = default;
+            var colors = SpawnColors();
             colors.RemoveAll(color => !CanSpawn(color, cell.x, cell.y));
             bool orange = colors.Remove(EnemyColor.Orange) && Random.Range(0, OrangeSpawnOdds) == 0;
             if (!orange && colors.Count == 0) return false;
-            selectedCell = cell;
             selectedColor = orange ? EnemyColor.Orange : colors[Random.Range(0, colors.Count)];
             return true;
         }
 
         public SummonPortal BeginSummon(GridEnemy source)
         {
-            if (!TryPlanSummon(source, out var cell, out var color)) return null;
-            var portal = SummonPortal.Create(grid, source, cell, color);
+            if (!TryPlanSummon(source, out var cell)) return null;
+            var portal = SummonPortal.Create(grid, source, cell);
             GetComponent<SoundEffects>()?.PlayCue(SoundEffect.PurpleWarp);
             return portal;
         }
@@ -138,9 +144,8 @@ namespace CandyCruisers
         {
             if (portal == null || !portal.IsValid) return null;
             var cell = portal.Cell;
-            var color = portal.Color;
-            // Palette locks and Orange limits may have changed during the three-beat buildup.
-            bool allowed = SpawnColors().Contains(color) && CanSpawn(color, cell.x, cell.y);
+            // Choose from the live palette on beat four, after any colors cleared during buildup.
+            bool allowed = TrySelectSummonColor(cell, out var color);
             portal.Disperse();
             if (!allowed) return null;
             var summoned = Spawn(color, cell.x, cell.y, materialized: true);
@@ -285,7 +290,7 @@ namespace CandyCruisers
             var wildcardColors = new System.Collections.Generic.List<EnemyColor>(round.SpawnPalette);
             wildcardColors.RemoveAll(color => Fleet.IsCleared(color) ||
                 color == EnemyColor.Orange && Fleet.ColorCount(color) > 0);
-            var cells = round.RowShapes.Count > 0 ? SpawnScript.ShapeRow(round.RowShapes, wildcardColors) :
+            var cells = round.RowShapes.Count > 0 ? SpawnScript.IncomingShapeRow(round.RowShapes, wildcardColors) :
                 SpawnScript.Decode(round.LineSpawns[nextLine % round.LineSpawns.Count], round.Bindings, wildcardColors);
             if (cells == null) return;
             nextLine = (nextLine + 1) % round.LineSpawns.Count;

@@ -39,6 +39,14 @@ retain their existing return speed, and stun ends when the tongue returns or is 
 
 ## Progression
 
+Levels 1–4 retain their authored maps. Levels 5 onward generate full rows from the former T shape pools: five rows on
+levels 5 and 7, six on levels 6, 8 and 9, and seven from level 10 onward. Fleets
+have five columns at levels 5–6 and six from level 7.
+Every fleet includes Red, Blue, Green, Purple and Yellow; Orange joins at level 9, exactly once per fleet.
+Existing fleet-clear counts remain in force and full clears advance numbered
+progression. The previous mapping system and complete spawn maps are preserved
+in [the progression archive](../Archive/previous-level-progression/README.md).
+
 Enemy ability countdowns scale with the current level when a new countdown is
 scheduled. Level 9 uses the former level-1 timings for every regular and special
 color. The whole curve is shifted three levels later: level 9 uses the previous
@@ -52,8 +60,10 @@ floor. Existing countdowns finish on their scheduled beats.
 
 ## Orange: Singleton Swap
 
-Orange unlocks at level 9 and never receives a special tier. Each eligible new
-wave guarantees exactly one Orange. Later row slots and Purple summons each
+Orange remains available to custom authored maps and spawn overrides, with its
+procedural unlock at level 9, and never receives a special tier. The active row-based levels include one Orange per opening and replacement
+fleet starting at level 9. Each eligible procedural new wave guarantees
+exactly one Orange. Later row slots and Purple summons each
 have a 1-in-75 chance while no Orange is present, subject to color-clear locks.
 Only one actual Orange may spawn on screen. All mimics retain Yellow identity
 until a regular mimic permanently converts; copied Orange appearance alone does not consume an Orange slot. An Orange-only override starts with one
@@ -226,10 +236,13 @@ are preserved: no downward extension from that row, and no rightward extension
 from its last candidate. Candidates outside the visible horizontal boundary
 are also excluded to respect the rebuild's occupied-column motion.
 
-Its cooldown range stays fixed across levels, as described below. Purple flashes brightly for the beat before its summon triggers.
-The summon is registered immediately when the cooldown completes; its rift and
-0.8-second phase-in are presentation only. The summoned enemy can be matched
-and use its abilities during the phase-in. A full fleet produces no summon.
+Purple follows the level-scaled cooldown curve described above. Its portal
+materializes at the selected empty cell for three beats while the caster flashes.
+On beat four, it chooses an enemy from the currently spawnable colors and the
+enemy appears fully. The portal reserves a destination, not a color: clearing a
+color during buildup removes that color from the final choice without cancelling
+the cast. Destroying the caster or occupying the destination cancels the spawn
+and disperses the portal. A full fleet produces no summon.
 The original random-neighbor upper-bound bug is not reproduced.
 
 Tier-two Purple removes the ordinary farthest-row restrictions. Its candidate

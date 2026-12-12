@@ -62,7 +62,7 @@ namespace CandyCruisers.Editor
                 session.StartLevel = RunProgress.MaxMenuStartLevel + 1;
                 Check(session.StartLevel == RunProgress.MaxMenuStartLevel, "Menu start level clamps to the maximum");
                 session.StartLevel = RunProgress.DevelopmentLevel - 1;
-                Check(session.StartLevel == RunProgress.TestLevel, "Menu selects the test level");
+                Check(session.StartLevel == RunProgress.DevelopmentLevel, "Menu clamps retired test levels to development");
                 var red = ProgressionChecks.Add(grid, EnemyColor.Red, 2, 0);
                 var ability = red.GetComponent<EnemyAbilities>();
                 player.RefreshColor();
@@ -125,11 +125,9 @@ namespace CandyCruisers.Editor
                     session.Tick(GameSession.MenuWordIntroDuration);
                     Check(session.State == GameSession.RunState.MainMenu, "Empty scene enters the main menu");
                     Check(session.MainMenuLevelSelectVisible, "Level select appears once the main menu has settled");
-                    Check(session.HandleMenuKey(KeyCode.T) && session.StartLevel == RunProgress.TestLevel, "T selects the endless test level");
-                    Check(session.HandleMenuKey(KeyCode.Alpha2) && session.StartLevel == RunProgress.TestLevel2, "Typing T then 2 selects T2");
-                    Check(session.HandleMenuKey(KeyCode.RightArrow) && session.StartLevel == RunProgress.TestLevel, "Right from T2 returns to T");
-                    Check(session.HandleMenuKey(KeyCode.T) && session.HandleMenuKey(KeyCode.Keypad2) &&
-                        session.StartLevel == RunProgress.TestLevel2, "T2 supports numeric keypad entry");
+                    int selected = session.StartLevel;
+                    Check(!session.HandleMenuKey(KeyCode.T) && session.StartLevel == selected,
+                        "The retired T shortcut does not select a special level");
                     Check(session.HandleMenuKey(KeyCode.Alpha9) && session.StartLevel == 9, "Typing one digit selects that start level");
                     Check(session.HandleMenuKey(KeyCode.Alpha9) && session.StartLevel == 12,
                         "Typing above the all-time level clamps to the highest reached level");
@@ -163,8 +161,8 @@ namespace CandyCruisers.Editor
                     session.Tick(music.BeatDuration + .001f);
                     Check(session.State == GameSession.RunState.Playing &&
                         grid.Model.Count == session.Progress.BatchEnemies, "Selected level start spawns that level's batch size");
-                    Check(grid.Model.Count == 6 * RunProgress.WideRowWidth,
-                        "Level twelve opening batch uses six six-wide rows");
+                    Check(grid.Model.Count == 7 * RunProgress.WideRowWidth,
+                        "Level twelve opening batch uses seven six-wide rows");
                     Check(grid.GetComponent<EnemyRowSpawner>().UnlockedColors().All(color => RunProgress.IsUnlocked(color, 12)),
                         "Selected start level drives opening eligibility");
                 }
@@ -540,15 +538,9 @@ namespace CandyCruisers.Editor
                     Tap(left.center);
                     Check(session.StartLevel == RunProgress.DevelopmentLevel && !session.MenuArriving, "Left from one selects development");
                     Tap(left.center);
-                    Check(session.StartLevel == RunProgress.TestLevel && !session.MenuArriving, "Left from development selects test");
+                    Check(session.StartLevel == RunProgress.DevelopmentLevel && !session.MenuArriving, "Development is the lower selector limit");
                     Tap(left.center);
-                    Check(session.StartLevel == RunProgress.TestLevel2 && !session.MenuArriving, "Left from test selects T2");
-                    Tap(left.center);
-                    Check(session.StartLevel == RunProgress.TestLevel2 && !session.MenuArriving, "T2 is the lower selector limit");
-                    Tap(right.center);
-                    Check(session.StartLevel == RunProgress.TestLevel, "Right from T2 returns to test");
-                    Tap(right.center);
-                    Check(session.StartLevel == RunProgress.DevelopmentLevel, "Right from test returns to development");
+                    Check(session.StartLevel == RunProgress.DevelopmentLevel && !session.MenuArriving, "Repeated left taps cannot select retired test levels");
                     Tap(right.center);
                     Check(session.StartLevel == 1 && !session.MenuArriving, "Right from development returns to level one");
                     Tap(new Vector2(row.center.x, row.yMax + 40));

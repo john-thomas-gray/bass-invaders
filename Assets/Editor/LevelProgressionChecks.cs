@@ -105,8 +105,15 @@ namespace CandyCruisers.Editor
                 CheckFleetRows(catalog);
                 CheckValidation();
                 FleetLibraryChecks.Run();
-                CheckShapeTestLevel(RunProgress.TestLevel, 5, new[] { "12233", "33221", "12221", "11222", "22211", "11211", "12121" });
-                CheckShapeTestLevel(RunProgress.TestLevel2, 6, new[] { "111222", "222111", "112233", "332211", "122221", "122333", "333221", "121121" });
+                CheckArchivedProgression();
+                RunIncomingSpawnChecks();
+                CheckShapeLevel(6, 5, new[] { "12233", "33221", "12221", "11222", "22211", "11211", "12121" });
+                CheckShapeLevel(8, 6, new[] { "111222", "222111", "112233", "332211", "122221", "122333", "333221", "121121" });
+                CheckShapeLevel(9, 6, new[] { "111222", "222111", "112233", "332211", "122221", "122333", "333221", "121121" });
+                CheckShapeLevel(10, 6, new[] { "111222", "222111", "112233", "332211", "122221", "122333", "333221", "121121" });
+                CheckShapeLevel(99, 6, new[] { "111222", "222111", "112233", "332211", "122221", "122333", "333221", "121121" });
+                CheckShapeLevel(5, 5, new[] { "12233", "33221", "12221", "11222", "22211", "11211", "12121" });
+                CheckShapeLevel(7, 6, new[] { "111222", "222111", "112233", "332211", "122221", "122333", "333221", "121121" });
                 CheckFleetProgression(catalog);
                 CheckScripts();
                 CheckWildcards();
@@ -122,32 +129,123 @@ namespace CandyCruisers.Editor
             finally { SpawnOverride.Enabled = previousOverride; UnityEngine.Random.state = random; }
         }
 
-        private static void CheckShapeTestLevel(int number, int width, string[] expected)
+        private static void CheckArchivedProgression()
+        {
+            var current = JObject.Parse(File.ReadAllText(LevelCatalog.FilePath));
+            var archived = JObject.Parse(File.ReadAllText("Archive/previous-level-progression/Assets/Resources/LevelMap.json"));
+            Check(current["levels"]["t"] == null && current["levels"]["T2"] == null &&
+                archived["levels"]["t"] != null && archived["levels"]["T2"] != null,
+                "Retired test levels exist only in the preserved map");
+            foreach (string key in new[] { "D", "1", "2", "3", "4" })
+            {
+                Check(JToken.DeepEquals(current["levels"][key], archived["levels"][key]),
+                    "Development and levels one through four retain their authored sequences");
+                foreach (var id in archived["fleetSubsets"]["level-" + key.ToLowerInvariant()])
+                    Check(JToken.DeepEquals(current["fleetLibrary"][id.Value<string>()], archived["fleetLibrary"][id.Value<string>()]),
+                        "Earlier spawn maps remain byte-for-byte equivalent in structure");
+            }
+            for (int number = 5; number <= 8; number++)
+                Check(JToken.DeepEquals(current["levels"][number.ToString()], archived["levels"][number.ToString()]),
+                    "The migration preserves later level backgrounds, soundtrack pools and fleet-clear counts");
+            // The previous authored mappings remain independently readable with the existing format.
+            ((JObject)archived["levels"]).Remove("t");
+            ((JObject)archived["levels"]).Remove("T2");
+            var previous = LevelCatalog.Parse(archived.ToString());
+            Check(previous.ValidationErrors().Count == 0 && previous.ForLevel(5).fleets.All(fleet => fleet.rowShapes.Length == 0),
+                "The archived authored map remains valid and retains its previous spawn system");
+        }
+
+        public static void RunIncomingSpawnChecks()
+        {
+            bool previous = SpawnOverride.Enabled;
+            var random = UnityEngine.Random.state;
+            try
+            {
+                SpawnOverride.Enabled = false;
+                CheckIncomingShapeRows();
+                Debug.Log("Incoming spawn checks passed: one-color full rows, compatible two-color shapes, clear locks, repeated descents and Orange limits.");
+            }
+            finally { SpawnOverride.Enabled = previous; UnityEngine.Random.state = random; }
+        }
+
+        private static void CheckIncomingShapeRows()
+        {
+            var mixed = new[] { "112233", "111222" };
+            var two = new[] { EnemyColor.Green, EnemyColor.Purple };
+            for (int sample = 0; sample < 100; sample++)
+            {
+                var row = SpawnScript.IncomingShapeRow(mixed, two);
+                Check(row != null && row.Length == 6 && row.All(color => color.HasValue) &&
+                    row[0] == row[1] && row[1] == row[2] && row[3] == row[4] && row[4] == row[5] && row[0] != row[3],
+                    "Two available colors select 111222 and never consume a row on incompatible 112233");
+            }
+            Check(SpawnScript.IncomingShapeRow(mixed, new[] { EnemyColor.Green }).All(color => color == EnemyColor.Green),
+                "A single available Green fills an entire six-wide incoming row");
+            Check(SpawnScript.IncomingShapeRow(mixed, new[] { EnemyColor.Green, EnemyColor.Orange }).All(color => color == EnemyColor.Green),
+                "A remaining ordinary color can fill a row without duplicating singleton-only Orange");
+            Check(SpawnScript.IncomingShapeRow(mixed, new[] { EnemyColor.Orange }) == null &&
+                SpawnScript.IncomingShapeRow(mixed, Array.Empty<EnemyColor>()) == null,
+                "An empty palette or Orange alone cannot violate the one-Orange rule");
+
+            foreach (int level in new[] { 6, 7 })
+            foreach (bool single in new[] { true, false })
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var session = grid.gameObject.AddComponent<GameSession>();
+                session.Configure(player);
+                session.LevelCatalog = LevelCatalog.Parse(File.ReadAllText(LevelCatalog.FilePath));
+                session.Progress.Reset(level);
+                player.transform.position = Vector3.down * 12;
+                var spawner = grid.GetComponent<EnemyRowSpawner>();
+                Check(spawner.SpawnBatch(spawner.PlanNextFleet()), "Start a real shaped fleet for incoming-row coverage");
+                foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
+                    if (grid.View(enemy.Id) != null && enemy.Color != EnemyColor.Green && (single || enemy.Color != EnemyColor.Purple))
+                        grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                Check(grid.IsColorCleared(EnemyColor.Red) && grid.IsColorCleared(EnemyColor.Blue) && grid.IsColorCleared(EnemyColor.Yellow),
+                    "Removed colors are spawn-locked before the next edge descent");
+                int width = RunProgress.RowWidthForLevel(level);
+                for (int sweep = 0; sweep < 3; sweep++)
+                {
+                    Check(spawner.TryAdvance(), "The edge-descent spawn path remains available after color clears");
+                    var incoming = Enumerable.Range(0, width).Select(column => grid.Model.At(column, 0)).ToArray();
+                    Check(incoming.All(enemy => enemy != null && (enemy.Color == EnemyColor.Green || !single && enemy.Color == EnemyColor.Purple)),
+                        "Every incoming slot is filled using only colors that remain spawnable");
+                    Check(incoming.Select(enemy => enemy.Color).Distinct().Count() == (single ? 1 : 2),
+                        "Repeated row spawns use one-color fallback or eligible two-color patterns");
+                }
+            });
+        }
+
+        private static void CheckShapeLevel(int number, int width, string[] expected)
         {
             var state = UnityEngine.Random.state;
             try
             {
                 var catalog = LevelCatalog.Parse(File.ReadAllText(LevelCatalog.FilePath));
                 var level = catalog.ForLevel(number);
-                Check(level != null && RunProgress.LevelLabel(number) == (number == RunProgress.TestLevel ? "t" : "T2"), "Test level loads and labels correctly");
+                Check(level != null && RunProgress.LevelLabel(number) == number.ToString(), "Numbered shape level loads and labels correctly");
                 var progress = new RunProgress { LevelCatalog = catalog };
                 progress.Reset(number);
-                for (int i = 0; i < 100; i++) progress.RegisterClear(7 * width, true);
-                Check(progress.Level == number && progress.ClearedFleets == 0 &&
-                    !progress.LevelUpPending && progress.ActiveLevelProgressFraction == 0 && progress.Score > 0,
-                    "Test level remains endless through repeated clears with positive scoring");
-                Check(Mathf.Approximately(CombatBalance.FleetSpeedMultiplier(number), CombatBalance.FleetSpeedMultiplier(7)),
-                    "Test level uses level seven movement tuning");
-                foreach (EnemyColor color in Enum.GetValues(typeof(EnemyColor)))
-                    Check(CombatBalance.CooldownBeats(color, number) == CombatBalance.CooldownBeats(color, 7),
-                        "Test level uses level seven ability tuning");
-                Check(level.fleets[0].possibleColors.Length == 5 &&
-                    !level.fleets[0].possibleColors.Contains(EnemyColor.Orange) &&
+                int rows = number == 5 || number == 7 ? 5 : number >= 6 && number <= 9 ? 6 : 7;
+                Check(level.fleets.All(fleet => fleet.initialFleet.Length == rows),
+                    "Every fleet in the level pool uses the requested row count");
+                int fleets = progress.FleetsToClear;
+                for (int i = 0; i < fleets - 1; i++) progress.RegisterClear(rows * width, true);
+                Check(progress.Level == number && progress.ClearedFleets == fleets - 1 && !progress.LevelUpPending,
+                    "Row-based levels retain their fleet-clear targets");
+                progress.RegisterClear(rows * width, true);
+                Check(progress.Level == number + 1 && progress.ClearedFleets == 0 && progress.Score > 0,
+                    "Clearing the final shaped fleet advances normal numbered progression");
+                progress.Reset(number);
+                bool orange = number >= 9;
+                int colorCount = orange ? 6 : 5;
+                Check(level.fleets[0].possibleColors.Length == colorCount &&
+                    level.fleets[0].possibleColors.Contains(EnemyColor.Orange) == orange &&
                     new System.Collections.Generic.HashSet<EnemyColor>(level.fleets[0].requiredColors).SetEquals(level.fleets[0].possibleColors),
-                    "Test level requires all five non-Orange colors");
-                Check(progress.RowWidth == width && progress.BatchRows == 7, "Procedural dimensions match the test fleet");
+                    "Orange joins the required fleet palette at level nine");
+                Check(progress.RowWidth == width && progress.BatchRows == rows, "Procedural dimensions match the row-based fleet");
                 var deterministic = SpawnScript.Plan(level.fleets[0], false);
-                Check(deterministic != null && deterministic.Colors.Count == 5, "Deterministic validation also guarantees all colors");
+                Check(deterministic != null && deterministic.Colors.Count == colorCount, "Deterministic validation also guarantees all colors");
                 var impossible = new FleetDefinition {
                     possibleColors = level.fleets[0].possibleColors,
                     requiredColors = level.fleets[0].requiredColors,
@@ -155,7 +253,7 @@ namespace CandyCruisers.Editor
                 };
                 Check(SpawnScript.Plan(impossible) == null && impossible.ValidationErrors().Count > 0,
                     "Insufficient row groups cannot produce a valid all-color fleet");
-                Check(new System.Collections.Generic.HashSet<string>(level.fleets[0].rowShapes).SetEquals(expected), "Test level has all shapes and mirrors");
+                Check(new System.Collections.Generic.HashSet<string>(level.fleets[0].rowShapes).SetEquals(expected), "Row-based level has all shapes and mirrors");
                 string Canonical(EnemyColor?[] cells)
                 {
                     var colors = new System.Collections.Generic.List<EnemyColor?>();
@@ -181,12 +279,13 @@ namespace CandyCruisers.Editor
                 for (int i = 0; i < 200; i++)
                 {
                     var plan = SpawnScript.Plan(level.fleets[0]);
-                    Check(plan.Rows == 7 && plan.Columns == width && plan.CellCount == 7 * width, "Every replacement fleet is seven full rows");
+                    Check(plan.Rows == rows && plan.Columns == width && plan.CellCount == rows * width, "Every replacement fleet uses the level row count");
                     var cells = plan.CopyCells();
-                    Check(!plan.Contains(EnemyColor.Orange), "Test fleets exclude Orange");
+                    Check(cells.Count(color => color == EnemyColor.Orange) == (orange ? 1 : 0),
+                        "Orange is absent before level nine and appears exactly once from level nine onward");
                     Check(new System.Collections.Generic.HashSet<EnemyColor>(plan.Colors).SetEquals(level.fleets[0].possibleColors),
-                        "Every test fleet represents every possible color");
-                    for (int row = 0; row < 7; row++)
+                        "Every row-based fleet represents every possible color");
+                    for (int row = 0; row < rows; row++)
                     {
                         string shape = Canonical(cells.Skip(row * width).Take(width).ToArray());
                         Check(allowed.Contains(shape), "Every generated row matches an authored shape");

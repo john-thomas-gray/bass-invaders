@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
@@ -147,6 +148,10 @@ namespace CandyCruisers.Editor
                 Check(player.Fire() && !tongue.IsMagic, "Normal shot restored after reset");
                 var keys = mouth.GetComponent<LineRenderer>().colorGradient.colorKeys;
                 Check(keys.Length == 2 && keys[0].color == keys[1].color, "Normal shot does not retain rainbow gradient");
+                tongue.Tick(.01f);
+                keys = mouth.GetComponent<LineRenderer>().colorGradient.colorKeys;
+                Check(!tongue.Retracting && keys.Length == 2 && keys.All(key => key.color == EnemyPalette.Get(tongue.ShotColor)),
+                    "An ordinary shot keeps its own solid gradient throughout extension after magic");
             }
             finally
             {

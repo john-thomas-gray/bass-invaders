@@ -85,6 +85,23 @@ namespace CandyCruisers
             float peak = Mathf.Lerp(start, stepEnds[index], .5f);
             return Mathf.Clamp01((age - peak) / Mathf.Max(.0001f, stepEnds[index] - peak));
         }
+        public bool IsNextBar(EnemyColor color) => Active && !Waiting && !Finished && !simultaneousPowerDown &&
+            colors.IndexOf(color) == Step + 1;
+        private static float AnticipationIllumination(float progress) =>
+            Mathf.Lerp(.7f, .95f, Mathf.SmoothStep(0, 1, Mathf.Clamp01(progress / .4f)));
+        public float IlluminationFor(EnemyColor color)
+        {
+            int index = colors.IndexOf(color);
+            if (!Active || Waiting || simultaneousPowerDown || index < 0 || age >= stepEnds[index]) return 0;
+            float start = index == 0 ? holdSeconds : stepEnds[index - 1];
+            if (age < start)
+            {
+                float previewStart = index == 1 ? holdSeconds : stepEnds[index - 2];
+                return age < previewStart ? 0 : AnticipationIllumination(Mathf.InverseLerp(previewStart, start, age));
+            }
+            float phase = (age - start) / Mathf.Max(.0001f, stepEnds[index] - start);
+            return 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.5f, 1, phase));
+        }
         public void Begin(List<EnemyColor> earned, EnemyColor[] plan = null, float duration = -1,
             float[] beatDurations = null, float holdDuration = 0, bool simultaneousPowerDown = false,
             BarOrder order = BarOrder.Wave)

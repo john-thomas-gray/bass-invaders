@@ -47,8 +47,12 @@ namespace CandyCruisers.Editor
             try
             {
                 Application.runInBackground = true;
+                bool phone = SessionState.GetString(Pending + ".Size", "desktop") == "phone";
+                Application.targetFrameRate = phone ? 30 : 60;
+                GameSession.ForceMobileMenuForTests = phone;
+                GameplayFraming.ForceIphoneNotchOffsetForTests = phone;
                 if (began == 0) began = EditorApplication.timeSinceStartup;
-                if (EditorApplication.timeSinceStartup - began > 45) throw new Exception("Level runtime check timed out at stage " + stage);
+                if (EditorApplication.timeSinceStartup - began > 60) throw new Exception("Level runtime check timed out at stage " + stage);
                 var session = UnityEngine.Object.FindFirstObjectByType<GameSession>();
                 if (session == null || Time.timeSinceLevelLoad < .2f) return;
                 if (session.IsPaused) session.Resume();
@@ -198,54 +202,77 @@ namespace CandyCruisers.Editor
                     }
                     foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
                         if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
-                    session.StartLevel = RunProgress.TestLevel;
+                    session.StartLevel = 5;
                     typeof(GameSession).GetProperty("State").SetValue(session, GameSession.RunState.MainMenu);
                     session.ClearCelebration.Reset();
                     session.StartRun();
                     stage = 10;
                 }
-                else if (stage >= 10 && stage <= 13 && session.State == GameSession.RunState.Playing)
+                else if (stage >= 10 && stage <= 16 && session.State == GameSession.RunState.Playing)
                 {
-                    int testLevel = stage < 12 ? RunProgress.TestLevel : RunProgress.TestLevel2;
-                    int width = stage < 12 ? 5 : 6;
-                    Check(session.Progress.Level == testLevel && !session.Progress.LevelUpPending &&
-                        session.Progress.ClearedFleets == 0 && grid.Model.Count == 7 * width &&
-                        grid.Fleet.ActivePlan.Columns == width && grid.Fleet.ActivePlan.Rows == 7,
-                        "Live test level opens and refills seven full shaped rows forever");
-                    Check(grid.Fleet.ActivePlan.Colors.Count == 5 && !grid.Fleet.ActivePlan.Contains(EnemyColor.Orange) &&
-                        grid.Model.AvailableColors().Count == 5 && grid.Model.ColorCount(EnemyColor.Orange) == 0,
-                        "Every live test opening and refill contains all five non-Orange colors");
-                    Check(grid.Fleet.ActivePlan.RowShapes.Count == (stage < 12 ? 7 : 8), "Live fleet retains all unique shapes and mirrors");
-                    if (stage == 10 || stage == 12)
+                    int rowLevel = stage < 12 ? 5 : stage == 12 ? 7 : stage == 13 ? 8 : stage == 14 ? 9 : stage == 15 ? 10 : 6;
+                    int width = rowLevel <= 6 ? 5 : 6;
+                    int rows = rowLevel == 5 || rowLevel == 7 ? 5 : rowLevel <= 9 ? 6 : 7;
+                    Check(session.Progress.Level == rowLevel && !session.Progress.LevelUpPending &&
+                        session.Progress.ClearedFleets == (stage == 11 ? 1 : 0) && grid.Model.Count == rows * width &&
+                        grid.Fleet.ActivePlan.Columns == width && grid.Fleet.ActivePlan.Rows == rows,
+                        "Numbered levels open and refill their configured number of full shaped rows");
+                    foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
+                    {
+                        var bounds = enemy.HitBounds;
+                        var minimum = Camera.main.WorldToViewportPoint(bounds.min);
+                        var maximum = Camera.main.WorldToViewportPoint(bounds.max);
+                        Check(minimum.x >= 0 && minimum.y >= 0 && maximum.x <= 1 && maximum.y <= 1,
+                            "Configured fleets fit the active desktop or phone camera");
+                    }
+                    int colorCount = rowLevel >= 9 ? 6 : 5;
+                    Check(grid.Fleet.ActivePlan.Colors.Count == colorCount &&
+                        grid.Model.AvailableColors().Count == colorCount && grid.Model.ColorCount(EnemyColor.Orange) == (rowLevel >= 9 ? 1 : 0),
+                        "Live shaped fleets first add one Orange at level nine and keep it on later refills");
+                    Check(grid.Fleet.ActivePlan.RowShapes.Count == (rowLevel <= 6 ? 7 : 8), "Live fleet retains all unique shapes and mirrors");
+                    if (stage == 10 || stage == 12 || stage == 14)
                     {
                         foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
                             if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
-                        Check(session.State == GameSession.RunState.Refilling && session.Progress.Level == testLevel,
-                            "Clearing test level reserves another shaped fleet");
+                        Check(session.State == GameSession.RunState.Refilling && session.Progress.Level == (rowLevel >= 7 ? rowLevel + 1 : rowLevel),
+                            "Fleet clears preserve the target count and advance after the final fleet");
                         stage++;
                         return;
                     }
-                    if (stage == 11)
+                    if (stage == 11 || stage == 13)
                     {
                         foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
                             if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
-                        session.StartLevel = RunProgress.TestLevel2;
+                        session.StartLevel = stage == 11 ? 7 : 9;
                         typeof(GameSession).GetProperty("State").SetValue(session, GameSession.RunState.MainMenu);
-                        session.ClearCelebration.Reset(); session.StartRun(); stage = 12;
+                        session.ClearCelebration.Reset(); session.StartRun(); stage = stage == 11 ? 12 : 14;
+                        return;
+                    }
+                    if (stage == 15)
+                    {
+                        foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
+                            if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                        session.StartLevel = 6;
+                        typeof(GameSession).GetProperty("State").SetValue(session, GameSession.RunState.MainMenu);
+                        session.ClearCelebration.Reset(); session.StartRun(); stage = 16;
                         return;
                     }
                     DeveloperOptions.PlayerInvincible = previousInvincibility;
                     SpawnOverride.Enabled = previousOverride;
                     SessionState.SetBool(Pending, false);
+                    GameSession.ForceMobileMenuForTests = false;
+                    GameplayFraming.ForceIphoneNotchOffsetForTests = false;
                     MetronomeCheckSettings.EndRuntime(Pending);
                     Debug.Log("Level progression runtime checks passed: " + SessionState.GetString(Pending + ".Size", "desktop") +
-                        ", JSON source, sparse opening, round-wide assignments, opening and incoming wildcards, required colors, partial clears, every scripted fleet, progress bar, level change, refill, bars, background, soundtrack selection and endless shaped test fleets.");
+                        ", JSON source, sparse opening, round-wide assignments, opening and incoming wildcards, required colors, partial clears, every scripted fleet, progress bar, level change, refill, bars, background, soundtrack selection and numbered shaped fleets.");
                     EditorApplication.Exit(0);
                 }
             }
             catch (Exception error)
             {
                 SessionState.SetBool(Pending, false);
+                GameSession.ForceMobileMenuForTests = false;
+                GameplayFraming.ForceIphoneNotchOffsetForTests = false;
                 DeveloperOptions.PlayerInvincible = previousInvincibility;
                 SpawnOverride.Enabled = previousOverride;
                 MetronomeCheckSettings.EndRuntime(Pending);

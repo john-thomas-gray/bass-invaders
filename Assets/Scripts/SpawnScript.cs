@@ -33,8 +33,19 @@ namespace CandyCruisers
                 {
                     var available = new List<EnemyColor>(palette);
                     if (generated.Contains(EnemyColor.Orange)) available.Remove(EnemyColor.Orange);
-                    var cells = ShapeRow(definition.rowShapes, available, randomize);
+                    // A required Orange needs one singleton group. Reserve it before
+                    // repairing other required colors so a deterministic plan cannot miss it.
+                    bool reserveOrange = row == 0 && definition.requiredColors.Contains(EnemyColor.Orange);
+                    var shapes = reserveOrange ? definition.rowShapes.Where(shape =>
+                        shape.Any(symbol => shape.Count(other => other == symbol) == 1)).ToArray() : definition.rowShapes;
+                    var cells = ShapeRow(shapes, available, randomize);
                     if (cells == null) return null;
+                    if (reserveOrange && !cells.Contains(EnemyColor.Orange))
+                    {
+                        var singleton = cells.First(color => cells.Count(other => other == color) == 1);
+                        for (int column = 0; column < cells.Length; column++)
+                            if (cells[column] == singleton) cells[column] = EnemyColor.Orange;
+                    }
                     generated.AddRange(cells);
                 }
                 int width = definition.initialFleet[0].Length;
@@ -124,6 +135,18 @@ namespace CandyCruisers
             }
             Bind(0);
             return result;
+        }
+
+        public static EnemyColor?[] IncomingShapeRow(IReadOnlyList<string> shapes, IReadOnlyList<EnemyColor> palette, bool randomize = true)
+        {
+            // ShapeRow filters the full pool before drawing, so unavailable group counts
+            // cannot consume a line spawn. Openings keep their stricter authored shapes.
+            var row = ShapeRow(shapes, palette, randomize);
+            if (row != null || shapes.Count == 0) return row;
+            var ordinary = palette.Where(color => color != EnemyColor.Orange).Distinct().ToArray();
+            // Orange remains a singleton: it can never fill a complete row by itself.
+            return ordinary.Length == 1
+                ? Enumerable.Repeat<EnemyColor?>(ordinary[0], shapes[0].Length).ToArray() : null;
         }
 
         // Each row draws its own injective color mapping. Orange can only occupy a singleton.

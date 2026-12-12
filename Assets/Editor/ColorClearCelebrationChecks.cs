@@ -10,6 +10,7 @@ namespace CandyCruisers.Editor
         public static void Run()
         {
             CheckOverlappingWave();
+            CheckCelebrationIllumination();
             CheckBarUnlockTransition();
             CheckLostBars();
             var random = UnityEngine.Random.state;
@@ -246,6 +247,49 @@ namespace CandyCruisers.Editor
             });
         }
 
+        private static void CheckCelebrationIllumination()
+        {
+            foreach (float frame in new[] { 1f / 30, 1f / 60, 1f / 120 })
+            {
+                var wave = new FullSetCelebration();
+                var order = new List<EnemyColor> { EnemyColor.Blue, EnemyColor.Red, EnemyColor.Green };
+                wave.Begin(order, holdDuration: 1, beatDurations: new[] { 1f, .5f, .75f },
+                    order: FullSetCelebration.BarOrder.ClearOrder);
+                Check(order.All(color => !wave.IsNextBar(color) && wave.IlluminationFor(color) == 0),
+                    "The hold has no added illumination or outline");
+                for (int i = 0; i < Mathf.RoundToInt(.5f / frame); i++) wave.Tick(frame);
+                Check(wave.Waiting && order.All(color => !wave.IsNextBar(color) && wave.IlluminationFor(color) == 0),
+                    "The hold stays unchanged at every frame rate");
+                wave.Tick(.501f);
+                Check(!wave.IsNextBar(EnemyColor.Blue) && wave.IsNextBar(EnemyColor.Red) &&
+                    wave.IlluminationFor(EnemyColor.Blue) == 1 && wave.IlluminationFor(EnemyColor.Red) >= .7f &&
+                    wave.IlluminationFor(EnemyColor.Green) == 0,
+                    "The outline passes to the next bar while the jumping bar stays brightest");
+                wave.Tick(.4f);
+                Check(wave.IlluminationFor(EnemyColor.Red) >= .949f,
+                    "The next bar builds a strong light before the preceding jump peaks");
+                wave.Tick(.6f);
+                Check(wave.IlluminationFor(EnemyColor.Blue) == 0 && wave.IsNextBar(EnemyColor.Green),
+                    "Removed bars lose their light and the outline follows uneven beat lengths");
+                wave.Tick(10);
+                Check(order.All(color => !wave.IsNextBar(color) && wave.IlluminationFor(color) == 0),
+                    "Finished bars have no added light or outline");
+                wave.Reset();
+                Check(!wave.IsNextBar(EnemyColor.Blue) && wave.IlluminationFor(EnemyColor.Blue) == 0,
+                    "Reset removes added light and outlines");
+                wave.Begin(order, simultaneousPowerDown: true, holdDuration: 1);
+                wave.Tick(.1f);
+                Check(order.All(color => !wave.IsNextBar(color) && wave.IlluminationFor(color) == 0),
+                    "Partial sets and lost bars do not show jump cues");
+                wave.Begin(new List<EnemyColor> { EnemyColor.Green }, duration: 2, holdDuration: 1);
+                Check(!wave.IsNextBar(EnemyColor.Green) && wave.IlluminationFor(EnemyColor.Green) == 0,
+                    "Single-bar celebrations have no added cue during their hold");
+                wave.Tick(1);
+                Check(!wave.IsNextBar(EnemyColor.Green) && wave.IlluminationFor(EnemyColor.Green) == 1,
+                    "Single-bar celebrations have no invented next bar after the jump begins");
+            }
+        }
+
         private static void CheckOverlappingWave()
         {
             var wave = new FullSetCelebration();
@@ -274,6 +318,9 @@ namespace CandyCruisers.Editor
             foreach (bool partial in new[] { false, true })
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
+                // Keep the seven-row fixture above the player even when ResetSweep
+                // restores the grid's origin captured by Awake in Play mode.
+                player.transform.position = Vector3.down * 8;
                 var session = grid.gameObject.AddComponent<GameSession>(); session.Configure(player);
                 if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable",
                     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(session, null);
@@ -301,7 +348,7 @@ namespace CandyCruisers.Editor
                 var target = grid.Fleet.PresentColors();
                 Check(arrivals == 1 && session.State == GameSession.RunState.Playing &&
                     session.DisplayedColorClearBarColors.SequenceEqual(target),
-                    "Bars switch once to actual spawned colors, without another layout timer");
+                    "Bars switch once to actual spawned colors, without another layout timer: level=" + level + ", partial=" + partial + ", arrivals=" + arrivals + ", state=" + session.State);
                 for (int i = 0; i < target.Count; i++)
                     Check(session.DisplayedColorClearBarSlotRect(row, i) ==
                         GameSession.ColorClearBarSlotRect(row.x, row.y, row.width, target.Count, i),

@@ -209,6 +209,8 @@ namespace CandyCruisers
         {
             if (IsDeflected || !returnPreviewColor.HasValue) return;
             float progress = TongueReturnColorProgress;
+            // Keep the fired gradient intact until retraction actually starts.
+            if (progress <= 0) { line.colorGradient = returnPreviewFrom; return; }
             if (progress >= 1) { line.colorGradient = returnPreviewTo; return; }
             for (int i = 0; i < returnPreviewKeys.Length; i++)
             {
