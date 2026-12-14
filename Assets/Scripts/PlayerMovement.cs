@@ -183,9 +183,9 @@ namespace CandyCruisers
             GetComponent<PlayerShockVisual>()?.BeginRecovery();
             Stunned = false;
             pendingMagicAbsorptions = 0;
-            if (returnColorPrepared) ReadyColor = returnColor;
-            RefreshColor(!returnColorPrepared);
+            ReadyColor = SelectColor(returnColorPrepared ? returnColor : ReadyColor, !returnColorPrepared) ?? ReadyColor;
             returnColorPrepared = false;
+            RefreshPresentation(Time.time);
             if (!shotClearedColor && grid != null) grid.ResetColorClearStreak();
             ShotCompleted?.Invoke(shotHitEnemy);
             shotClearedColor = false;
@@ -498,12 +498,23 @@ namespace CandyCruisers
         }
         public void RefreshColor(bool reroll = false)
         {
-            if (tongue.Active)
+            if (tongue != null && tongue.Active)
             {
                 PrepareReturnColor(false);
                 return;
             }
-            ReadyColor = SelectColor(ReadyColor, reroll);
+            // Fleet changes affect the next roll while the current shot color stays loaded.
+            if (reroll || !ReadyColor.HasValue)
+                ReadyColor = SelectColor(ReadyColor, reroll) ?? ReadyColor;
+            else if (grid != null)
+            {
+                RefreshColorChoices();
+                if (HasFleet && nextWaveColor == ReadyColor)
+                {
+                    nextWaveColor = null;
+                    reservedCelebrationColor = false;
+                }
+            }
             RefreshPresentation(Time.time);
         }
 
@@ -528,7 +539,7 @@ namespace CandyCruisers
                 return chosen;
             }
             if (grid.Fleet.Count == 0) return current;
-            // Copying keeps a held Yellow only while Yellow still has an exposed target.
+            // A Yellow preview can stay reserved while it has a globally exposed target.
             if (!reroll && current == EnemyColor.Yellow && HeldYellowEligible()) return current;
             if (weights.Count == 0) return null;
             // Reserve the preview using the same reachable colors as the next shot.
@@ -685,17 +696,10 @@ namespace CandyCruisers
             return false;
         }
 
-        public bool Fire() => Fire(false);
-
-        private bool Fire(bool preserveReadyColor)
+        public bool Fire()
         {
-            if (ControlsLocked || Stunned || !Alive || grid.Fleet.Count == 0) return false;
-            if (preserveReadyColor)
-            {
-                if (!ReadyColor.HasValue) RefreshColor();
-            }
-            else RefreshColor();
-            if (tongue.Active) return false;
+            if (ControlsLocked || Stunned || !Alive || grid.Fleet.Count == 0 || tongue.Active) return false;
+            if (!ReadyColor.HasValue) RefreshColor();
             shotClearedColor = false;
             shotHitEnemy = false;
             bool magic = MagicCharges > 0;
@@ -828,7 +832,7 @@ namespace CandyCruisers
             if (!PointerFireTarget(screenPosition, out float fireX)) return false;
             MoveHorizontal(Wrap(fireX - transform.position.x));
             if (ControlsLocked || Stunned || !Alive) return false;
-            return Fire(true);
+            return Fire();
         }
 
         private bool PointerFireTarget(Vector2 screenPosition, out float fireX)

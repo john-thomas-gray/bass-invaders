@@ -60,7 +60,7 @@ namespace CandyCruisers.Editor
                 GameplayFraming.ForceIphoneNotchOffsetForTests = phone;
                 var session = UnityEngine.Object.FindFirstObjectByType<GameSession>();
                 if (session == null) return;
-                if (stage <= 5 && session.IsPaused) session.Resume();
+                if (stage <= 6 && session.IsPaused) session.Resume();
                 var music = session.GetComponent<GameplayMusicPlayer>();
                 var screen = new Vector2(Screen.width, Screen.height);
                 float scale = GameSession.GuiScaleFor(phone, screen.x, screen.y);
@@ -80,6 +80,8 @@ namespace CandyCruisers.Editor
                     Tap(session, SongSelectionMenu.ButtonRect(screen, Screen.safeArea, scale, phone), screen, scale);
                     Check(session.SongSelection.IsOpen && session.State == GameSession.RunState.MainMenu && !session.MenuArriving,
                         "Touch opens song choices without starting gameplay");
+                    Check(music.ContainsTrack(music.ActiveTrackName) && music.ActiveTrackName == music.Source.clip.name,
+                        "The marker follows the playing menu song independently of keyboard focus");
                     ScreenCapture.CaptureScreenshot(prefix + "all.png");
                     Next(2);
                 }
@@ -101,16 +103,21 @@ namespace CandyCruisers.Editor
                     Check(SongSelectionSettings.SelectedCount(music.SoundtrackNames) == 1 && SongSelectionSettings.IsSelected(only),
                         "Touch cannot uncheck the final song on the final page");
                     Check(music.Source.clip != null && music.Source.clip.name == only, "Changing selection replaces an excluded menu song");
-                    ScreenCapture.CaptureScreenshot(prefix + "last.png");
                     Next(4);
                 }
-                else if (stage == 4 && Ready())
+                else if (stage == 4 && Ready() && music.Source.isPlaying)
+                {
+                    Check(music.ActiveTrackName == only, "The marker follows the replacement song");
+                    ScreenCapture.CaptureScreenshot(prefix + "last.png");
+                    Next(5);
+                }
+                else if (stage == 5 && Ready())
                 {
                     Tap(session, layout.Back, screen, scale);
                     session.StartRun();
-                    Next(5);
+                    Next(6);
                 }
-                else if (stage == 5 && session.State == GameSession.RunState.Playing && !session.IsPaused)
+                else if (stage == 6 && session.State == GameSession.RunState.Playing && !session.IsPaused)
                 {
                     Check(music.Source.isPlaying && music.Source.clip.name == only, "Gameplay honors the one selected song");
                     session.Pause();
@@ -119,17 +126,18 @@ namespace CandyCruisers.Editor
                     Tap(session, layout.Row(0), screen, scale);
                     Check(SongSelectionSettings.SelectedCount(music.SoundtrackNames) == 2 && session.IsPaused && !music.Source.isPlaying,
                         "Checking another song preserves pause");
+                    Check(music.ActiveTrackName == only, "The marker identifies the paused song");
                     ScreenCapture.CaptureScreenshot(prefix + "pause.png");
-                    Next(6);
+                    Next(7);
                 }
-                else if (stage == 6 && Ready())
+                else if (stage == 7 && Ready())
                 {
                     Tap(session, layout.Back, screen, scale);
                     Check(!session.SongSelection.IsOpen && session.IsPaused, "Back returns to pause");
                     session.Resume();
-                    Next(7);
+                    Next(8);
                 }
-                else if (stage == 7 && Ready() && music.Source.isPlaying)
+                else if (stage == 8 && Ready() && music.Source.isPlaying)
                 {
                     Check(SongSelectionSettings.IsSelected(music.Source.clip.name), "Resume plays a checked song");
                     Debug.Log("Song selection runtime checks passed: " + (phone ? "phone" : "desktop") +

@@ -490,8 +490,8 @@ namespace CandyCruisers
                 board.Add(EnemyColor.Green, 0, 6);
                 board.Grid.ResolveTongueHit(mimic.Id, EnemyColor.Yellow);
                 player.RefreshColor();
-                Require((player.ReadyColor == EnemyColor.Yellow) == extraYellow,
-                    "Automatic selection changes only after the final actual Yellow is gone");
+                Require(player.ReadyColor == EnemyColor.Yellow,
+                    "The player holds Yellow even when the last actual Yellow is gone");
                 cases++;
             }
             using (var board = new Board(prefabs, missile, shield))
@@ -501,8 +501,9 @@ namespace CandyCruisers
                 Require(player.ReadyColor == EnemyColor.Yellow, "Conversion control begins Yellow");
                 var host = board.Add(EnemyColor.Red, 1, 3); board.Add(EnemyColor.Red, 3, 3);
                 board.Copy(yellow, host, 60); player.RefreshColor();
-                Require(board.Grid.Model.ColorCount(EnemyColor.Yellow) == 0 && player.ReadyColor == EnemyColor.Red,
-                    "Permanent conversion may change selection only because the last actual Yellow no longer exists");
+                Require(board.Grid.Model.ColorCount(EnemyColor.Yellow) == 0 && player.ReadyColor == EnemyColor.Yellow &&
+                    player.Fire() && player.ReturnColorPreview == EnemyColor.Red,
+                    "Permanent conversion affects the next choice while the player still fires Yellow");
                 cases++;
             }
             foreach (bool chained in new[] { false, true })

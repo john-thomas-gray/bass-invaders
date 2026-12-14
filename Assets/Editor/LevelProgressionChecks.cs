@@ -737,19 +737,20 @@ namespace CandyCruisers.Editor
                     "The next spawn uses the next fleet entry instead of wrapping or changing levels early");
                 Check(spawner.TryAdvance() && grid.Model.At(1, 0)?.Color == EnemyColor.Blue && grid.Model.At(5, 0) == null,
                     "Each incoming-line cursor starts at zero for its own fleet");
+                var heldColor = player.ReadyColor;
                 foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
                     if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
                 Check(session.Progress.Level == 2 && session.Progress.ClearedFleets == 0 && session.Fleet.PendingPlan.CellCount == 2 &&
                     session.Fleet.PendingPlan.Colors.SequenceEqual(new[] { EnemyColor.Green }),
                     "Clearing the last scripted fleet advances once and reserves entry zero of the new level");
-                Check(player.ReadyColor == EnemyColor.Green && player.DisplayColor == session.ClearCelebration.Color &&
-                    player.CelebrationColor.HasValue, "A new level reserves its firing color while displaying the upcoming celebration bar color");
+                Check(player.ReadyColor == heldColor && player.DisplayColor == session.ClearCelebration.Color &&
+                    player.CelebrationColor.HasValue, "A refill without a shot retains the held color while displaying the upcoming celebration bar color");
                 session.Tick(session.ClearCelebration.PlaybackDuration * .25f);
                 Check(player.DisplayColor == session.ClearCelebration.Color, "Celebration colors follow the upcoming bar during the refill");
                 session.Tick(100); session.Tick(100);
                 Check(grid.Model.Count == 2 && grid.Model.ColorCount(EnemyColor.Green) == 2 &&
-                    !player.CelebrationColor.HasValue && player.DisplayColor == EnemyPalette.Get(EnemyColor.Green),
-                    "The next level starts with its first fleet and restores the reserved player color");
+                    !player.CelebrationColor.HasValue && player.ReadyColor == heldColor,
+                    "The next level starts with its first fleet while the held color remains loaded");
                 if (!Application.isPlaying) typeof(GameSession).GetMethod("OnDisable", lifecycle).Invoke(session, null);
             });
         }

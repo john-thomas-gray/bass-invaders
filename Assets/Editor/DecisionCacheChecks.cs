@@ -143,7 +143,8 @@ namespace CandyCruisers.Editor
                 Check(player.ColorWeightBuildCount == weights + 1, "Registration updates cached weights immediately");
                 grid.Unregister(red); UnityEngine.Object.DestroyImmediate(red.gameObject);
                 player.RefreshColor();
-                Check(player.ReadyColor == EnemyColor.Blue, "Removing the held color chooses a remaining reachable color in the same frame");
+                Check(player.ReadyColor == EnemyColor.Red && player.Fire() && player.ReturnColorPreview == EnemyColor.Blue,
+                    "Removing the held color updates the next choice while the shot still fires Red");
             });
         }
 
@@ -165,8 +166,9 @@ namespace CandyCruisers.Editor
                     "Promotion leaves the held color reachable during the trace");
                 SpecialEnemyChecks.FinishSpecialShields(grid);
                 player.RefreshColor();
-                Check(player.ReadyColor == EnemyColor.Blue && player.ColorWeightBuildCount == weights + 1,
-                    "Shield completion invalidates eligibility and drops the newly blocked color");
+                Check(player.ReadyColor == EnemyColor.Red && player.ColorWeightBuildCount == weights + 1 &&
+                    player.Fire() && player.ReturnColorPreview == EnemyColor.Blue,
+                    "Shield completion invalidates eligibility for the next choice and leaves the held color loaded");
             });
         }
 
@@ -181,12 +183,12 @@ namespace CandyCruisers.Editor
                 ProgressionChecks.Add(grid, EnemyColor.Red, 4, 6);
                 int calculations = grid.PlayerWeightCalculationCount;
                 player.RefreshColor();
-                Check(player.ReadyColor == EnemyColor.Yellow && grid.PlayerWeightCalculationCount == calculations + 2,
-                    "A held Yellow outside the reachable movement component checks the global fallback once");
+                Check(player.ReadyColor == EnemyColor.Yellow && grid.PlayerWeightCalculationCount == calculations + 1,
+                    "A held Yellow stays loaded outside the reachable movement component");
                 calculations = grid.PlayerWeightCalculationCount;
                 for (int i = 0; i < 100; i++) player.RefreshColor();
                 Check(player.ReadyColor == EnemyColor.Yellow && grid.PlayerWeightCalculationCount == calculations,
-                    "Repeated held-Yellow checks reuse both reachable and global eligibility");
+                    "Idle frames with a held Yellow reuse reachable weights");
             });
         }
 

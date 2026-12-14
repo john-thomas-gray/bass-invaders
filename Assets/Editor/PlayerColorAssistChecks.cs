@@ -22,7 +22,8 @@ namespace CandyCruisers.Editor
                 Check(grid.SelectablePlayerColors().SequenceEqual(new[] { EnemyColor.Blue, EnemyColor.Green }),
                     "Every Red immediately above special Blues is excluded; exposed Green remains eligible");
                 player.RefreshColor();
-                Check(player.ReadyColor != EnemyColor.Red, "Ready color is rechecked when it becomes unshootable");
+                Check(player.ReadyColor == EnemyColor.Red && player.DisplayColor == EnemyPalette.Get(EnemyColor.Red),
+                    "A newly blocked color stays loaded and visible");
                 var inFlight = player.ReadyColor.Value;
                 Check(player.Fire(), "Existing color can still fire");
                 player.RefreshColor(true);
@@ -44,6 +45,34 @@ namespace CandyCruisers.Editor
                 Add(grid, EnemyColor.Green, 4, 0);
                 grid.SetColor(grid.Model.At(0, 3).Id, EnemyColor.Purple);
                 Check(grid.SelectablePlayerColors().Contains(EnemyColor.Red), "Changing a blocking Blue releases that color immediately");
+            });
+
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                Add(grid, EnemyColor.Red, 2, 1);
+                player.RefreshColor();
+                AddSpecialBlues(grid, Enumerable.Range(0, GridModel.Columns)
+                    .Select(column => new Vector2Int(column, 3)).ToArray());
+                for (int frame = 0; frame < 60; frame++) player.RefreshColor();
+                Check(player.ReadyColor == EnemyColor.Red && CloseColor(player.DisplayColor, EnemyPalette.Get(EnemyColor.Red)),
+                    "A complete Blue wall cannot change the idle player");
+                Check(player.Fire() && tongue.ShotColor == EnemyColor.Red && player.ReturnColorPreview == EnemyColor.Blue,
+                    "The shot uses the held Red and reserves Blue for the return");
+                for (int frame = 0; tongue.Active && frame < 180; frame++)
+                    tongue.Tick(1f / 60, grid);
+                Check(!tongue.Active && player.ReadyColor == EnemyColor.Blue &&
+                    CloseColor(player.DisplayColor, EnemyPalette.Get(EnemyColor.Blue)),
+                    "Retraction commits the only eligible next color");
+            });
+
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                Add(grid, EnemyColor.Red, 2, 1);
+                player.RefreshColor();
+                AddSpecialBlues(grid, Enumerable.Range(0, GridModel.Columns)
+                    .Select(column => new Vector2Int(column, 3)).ToArray());
+                Check(player.Hit() && player.ReadyColor == EnemyColor.Blue,
+                    "An idle death can choose the only eligible replacement color");
             });
 
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
@@ -74,7 +103,9 @@ namespace CandyCruisers.Editor
                 grid.RefreshSpecials();
                 SpecialEnemyChecks.FinishSpecialShields(grid);
                 player.RefreshColor();
-                Check(player.ReadyColor == EnemyColor.Blue, "Reserved next-wave color is rechecked against the arriving front line");
+                Check(player.ReadyColor == EnemyColor.Red, "An arriving front line keeps the reserved color loaded");
+                Check(player.Fire() && tongue.ShotColor == EnemyColor.Red && player.ReturnColorPreview == EnemyColor.Blue,
+                    "The first return rechecks the reserved color against the arriving front line");
             });
             CheckReachableColumns();
             CheckBarriers();
@@ -378,9 +409,9 @@ namespace CandyCruisers.Editor
                 var centerColor = player.ReadyColor.Value;
                 player.transform.position = new Vector3(-2.8f, -4.6f, 0);
                 player.RefreshColor();
-                Check((player.ReadyColor == EnemyColor.Red || player.ReadyColor == EnemyColor.Orange) &&
-                    player.ReadyColor != centerColor,
-                    "Moving to the wrapped edge lane rechecks colors against newly reachable columns");
+                Check(player.ReadyColor == centerColor && player.Fire() &&
+                    (player.ReturnColorPreview == EnemyColor.Red || player.ReturnColorPreview == EnemyColor.Orange),
+                    "Moving to the wrapped edge lane changes which colors the next shot can reserve");
             });
         }
 
@@ -523,7 +554,8 @@ namespace CandyCruisers.Editor
                     !grid.SelectablePlayerColors().Contains(EnemyColor.Red),
                     "A gap opens only that column; a hidden shield color stays excluded");
                 player.RefreshColor();
-                Check(player.ReadyColor != EnemyColor.Yellow, "A held Yellow is rechecked when all Yellow targets become blocked");
+                Check(player.ReadyColor == EnemyColor.Yellow && player.Fire() && player.ReturnColorPreview != EnemyColor.Yellow,
+                    "Blocked Yellow stays loaded and is excluded from the next roll");
                 grid.SetColor(hidden.Id, EnemyColor.Yellow);
                 Check(grid.SelectablePlayerColors().Contains(EnemyColor.Yellow), "An unblocked Yellow restores Yellow eligibility");
             });
@@ -668,9 +700,12 @@ namespace CandyCruisers.Editor
                     if (player.ReadyColor == EnemyColor.Blue) blues++;
                 }
                 Check(blues > 740 && blues < 860, "Reserved colors also weight the lower planned row more heavily");
+                player.ResetForRun();
                 player.PrepareNextWave(new[] { EnemyColor.Red });
                 player.PrepareNextWave(plan);
-                Check(player.ReadyColor == EnemyColor.Blue, "Refill still prefers a different color when one is available");
+                Check(player.ReadyColor == EnemyColor.Red, "Reserving another refill keeps the current color loaded");
+                player.RefreshColor(true);
+                Check(player.ReadyColor == EnemyColor.Blue, "Refill still reserves a different color when one is available");
             });
         }
 

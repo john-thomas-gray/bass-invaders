@@ -121,6 +121,8 @@ namespace CandyCruisers
         private bool warnedFailedLoad;
 
         public AudioSource Source { get { EnsureSource(); return source; } }
+        public string ActiveTrackName => (Source.isPlaying || wasInRun && pausedSource) && source.clip != null
+            ? source.clip.name : null;
         public bool BeatClockRunning => PreviewTime.HasValue || Source.isPlaying;
         public float PlaybackSeconds => PreviewTime ?? (Source.clip != null ?
             Source.timeSamples / (float)Mathf.Max(1, Source.clip.frequency) : 0);

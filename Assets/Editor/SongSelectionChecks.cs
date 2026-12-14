@@ -114,6 +114,11 @@ namespace CandyCruisers.Editor
                     Check(layout.Row(layout.Rows - 1).yMax <= layout.Previous.y && layout.Previous.yMax <= layout.Back.y,
                         "Song rows, paging and Back do not overlap");
                     Check(layout.Row(0).height * scale >= 44, "Rows retain touch-sized hit targets");
+                    var row = layout.Row(0);
+                    var icon = layout.PlaybackIcon(0);
+                    Check(row.Contains(icon.min) && row.Contains(icon.max) &&
+                        icon.center.x > row.center.x && Mathf.Approximately(icon.center.y, row.center.y),
+                        "The playback icon fits inside the right side of the song row");
                 }
         }
 

@@ -4,6 +4,7 @@ namespace CandyCruisers
 {
     public sealed class SongSelectionMenu
     {
+        private static Texture2D playbackIcon;
         public bool IsOpen { get; private set; }
         public int FocusedSong { get; private set; }
         public void Open() { IsOpen = true; FocusedSong = 0; }
@@ -27,6 +28,11 @@ namespace CandyCruisers
                 Panel = new Rect(safe.center - size / 2, size);
             }
             public Rect Row(int index) => new Rect(Panel.x + 12, Panel.y + 82 + index * RowHeight, Panel.width - 24, RowHeight - 4);
+            public Rect PlaybackIcon(int index)
+            {
+                var row = Row(index);
+                return new Rect(row.xMax - 32, row.center.y - 10, 20, 20);
+            }
             public Rect Previous => new Rect(Panel.x + 12, Panel.yMax - 16 - buttonHeight * 2, (Panel.width - 32) / 2, buttonHeight);
             public Rect Next => new Rect(Previous.xMax + 8, Previous.y, Previous.width, buttonHeight);
             public Rect Back => new Rect(Panel.x + 12, Panel.yMax - 10 - buttonHeight, Panel.width - 24, buttonHeight);
@@ -87,6 +93,7 @@ namespace CandyCruisers
             var title = new Rect(layout.Panel.x + 12, layout.Panel.y + 8, layout.Panel.width - 24, 32);
             DrawLabel(title, "SONG SELECTION", font, 22, TextAnchor.MiddleCenter);
             var names = music.SoundtrackNames;
+            string activeTrack = music.ActiveTrackName;
             int count = SongSelectionSettings.SelectedCount(names);
             DrawLabel(new Rect(title.x, title.yMax + 2, title.width, 22), count + " of " + names.Length + " selected", null, 15, TextAnchor.MiddleCenter);
             DrawLabel(new Rect(title.x, title.yMax + 24, title.width, 20), "Keep at least one song selected.", null, 13, TextAnchor.MiddleCenter);
@@ -108,8 +115,14 @@ namespace CandyCruisers
                     DrawLabel(box, "✓", null, 18, TextAnchor.MiddleCenter);
                 }
                 GUI.color = Color.white;
-                DrawLabel(new Rect(rect.x + 42, rect.y, rect.width - 50, rect.height),
+                var icon = layout.PlaybackIcon(row);
+                DrawLabel(new Rect(rect.x + 42, rect.y, icon.x - rect.x - 46, rect.height),
                     SongSelectionSettings.DisplayName(names[index]), null, 18, TextAnchor.MiddleLeft);
+                if (names[index] == activeTrack)
+                {
+                    GUI.color = new Color(.5f, .9f, 1);
+                    GUI.DrawTexture(icon, PlaybackIconTexture());
+                }
             }
             int page = start / layout.Rows, pages = Mathf.Max(1, Mathf.CeilToInt(names.Length / (float)layout.Rows));
             GUI.color = page > 0 ? Color.white : Color.gray;
@@ -119,6 +132,29 @@ namespace CandyCruisers
             GUI.color = Color.white;
             DrawControl(layout.Back, "Back (Esc)", null, 18);
             GUI.color = previous;
+        }
+
+        private static Texture2D PlaybackIconTexture()
+        {
+            if (playbackIcon != null) return playbackIcon;
+
+            const int size = 24;
+            var pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float edge = 21 - x - 1.7f * Mathf.Abs(y + .5f - size / 2f);
+                pixels[y * size + x] = new Color(1, 1, 1, x < 4 ? 0 : Mathf.Clamp01(edge));
+            }
+            playbackIcon = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "Current song play icon",
+                hideFlags = HideFlags.HideAndDontSave,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            playbackIcon.SetPixels(pixels);
+            playbackIcon.Apply(false, true);
+            return playbackIcon;
         }
 
         private static void DrawControl(Rect rect, string text, Font font, int size)
