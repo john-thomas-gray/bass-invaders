@@ -87,6 +87,7 @@ namespace CandyCruisers.Editor
                 ProgressionChecks.Add(grid, EnemyColor.Blue, 3, 2);
                 ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 3);
                 grid.RefreshSpecials();
+                SpecialEnemyChecks.FinishSpecialShields(grid);
                 var mesh = grid.GetComponentInChildren<MeshFilter>().sharedMesh;
                 Check(mesh.colors.Any(c => c.a == 1) && mesh.colors.Any(c => c.a == 0) &&
                     mesh.colors.Any(c => c.a > 0 && c.a < 1), "Group shield has a solid rim and transparent inward taper");

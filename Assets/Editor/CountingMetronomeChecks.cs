@@ -30,8 +30,9 @@ namespace CandyCruisers.Editor
                 for (float beat = 0; beat < 12; beat += .25f)
                 {
                     float minimumBarBeats = GameSession.MinimumColorClearBarSequenceBeats(bars);
-                    Check(GameSession.RefillDownbeat(beat, minimumBarBeats, full, music.CurrentDownbeatOffsetBeats) % 4 == 0,
-                        "Metronome refills target one, not two or four");
+                    Check(Mathf.Abs(GameSession.RefillArrivalBeat(beat, minimumBarBeats, full) -
+                        (beat + minimumBarBeats + (full ? 4 : 1))) < .001f,
+                        "Metronome refills retain the clear phase without waiting for a measure");
                 }
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }

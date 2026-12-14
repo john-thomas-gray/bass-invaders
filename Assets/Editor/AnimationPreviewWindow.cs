@@ -14,7 +14,8 @@ namespace CandyCruisers.Editor
         private static readonly string[] SpeedNames = { "0.1x", "0.25x", "0.5x", "1x", "2x" };
         private const string Key = AnimationPreviewStage.SettingsKey;
         private static readonly AnimationPreviewStage.Animation[] Choices = Enum.GetValues(typeof(AnimationPreviewStage.Animation))
-            .Cast<AnimationPreviewStage.Animation>().OrderBy(choice => choice == AnimationPreviewStage.Animation.StartGame ? 1.5 : (int)choice).ToArray();
+            .Cast<AnimationPreviewStage.Animation>().OrderBy(choice => choice == AnimationPreviewStage.Animation.StartGame ? 1.5 :
+                choice == AnimationPreviewStage.Animation.ShieldSpawn ? 4.5 : (int)choice).ToArray();
         private static string[] choiceNames;
         private Vector2 scroll;
         private static readonly string[] EntranceNames = { "All Three", "Flip Right", "Skid Left", "Tractor Beam" };
@@ -117,7 +118,8 @@ namespace CandyCruisers.Editor
             bool performance = AnimationPreviewStage.IsPerformanceAnimation(selected);
             int color = SessionState.GetInt(Key + "Color", 0);
             int level = SessionState.GetInt(Key + "Level", 19);
-            if (performance) EditorGUILayout.LabelField("Fixtures", "Fixed layouts, level 19");
+            if (performance || selected == AnimationPreviewStage.Animation.ShieldSpawn)
+                EditorGUILayout.LabelField("Fixtures", "Fixed layouts, level 19");
             else
             {
                 using (new EditorGUILayout.HorizontalScope())
@@ -166,7 +168,9 @@ namespace CandyCruisers.Editor
             if (running && stage.Ready)
             {
                 EditorGUILayout.Space(8);
-                EditorGUILayout.LabelField("State", stage.Session.State.ToString());
+                if (stage.Selected == AnimationPreviewStage.Animation.ShieldSpawn)
+                    EditorGUILayout.LabelField(stage.ShieldSpawnTitle, EditorStyles.wordWrappedLabel);
+                else EditorGUILayout.LabelField("State", stage.Session.State.ToString());
                 EditorGUILayout.LabelField("Beat", (stage.Elapsed * stage.Tempo / 60).ToString("F2"));
             }
             if (performance)

@@ -50,6 +50,7 @@ namespace CandyCruisers.Editor
             CheckLevelSchedules();
             CheckSharedWarnings();
             CheckYellowBeats();
+            CheckShieldBeats();
             CheckRetreatBeats();
             if (Application.isPlaying) CheckAudioDrivenRed();
             Debug.Log("Ability beat checks passed: phase alignment, pause, track changes, seeks and cooldown ranges.");
@@ -195,6 +196,35 @@ namespace CandyCruisers.Editor
                 Check(enemy.Row == 4, "A long frame catches up exactly one space per missed beat");
             });
         }
+        private static void CheckShieldBeats()
+        {
+            foreach (float tempo in new[] { 60f, 180f })
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var music = grid.gameObject.AddComponent<GameplayMusicPlayer>();
+                music.PreviewTempo = tempo;
+                music.PreviewTime = .1f;
+                var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
+                var ability = blue.GetComponent<EnemyAbilities>();
+                float due = music.PlaybackSeconds + ability.CooldownRemaining;
+                float beat = music.BeatDuration;
+                music.PreviewTime = due + 2 * beat;
+                ability.Tick(0);
+                var line = blue.Visuals.Root.Find("Circular shield trace core").GetComponent<LineRenderer>();
+                Check(line.enabled && (line.GetPosition(0) + line.GetPosition(line.positionCount - 1)).magnitude < .001f,
+                    "A tick landing two beats after the cooldown shows a semicircle");
+                ability.Tick(100);
+                Check(line.enabled && !ability.ShieldActive && !ability.Absorb(EnemyColor.Red),
+                    "Wall time leaves the partial shield frozen when music is paused");
+                music.PreviewTime = due + 4 * beat - .001f;
+                ability.Tick(0);
+                Check(!ability.ShieldActive, "A shield remains inactive just before its fourth soundtrack beat");
+                music.PreviewTime = due + 4 * beat;
+                ability.Tick(0);
+                Check(ability.ShieldActive && !line.enabled, "Four soundtrack beats complete the shield at either tempo");
+            });
+        }
+
         private static void CheckAudioDrivenRed()
         {
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>

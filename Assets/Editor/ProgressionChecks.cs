@@ -129,7 +129,7 @@ namespace CandyCruisers.Editor
                     grid.Model.ColorCount(EnemyColor.Blue) == 1, "Ordinary Yellow keeps Yellow identity while copying its host");
                 var copiedBlue = yellow.GetComponent<EnemyAbilities>();
                 Check(!copiedBlue.ShieldActive && copiedBlue.CooldownRemaining > 0, "Imitation becomes an ordinary Blue with an initial cooldown");
-                copiedBlue.Tick(copiedBlue.CooldownRemaining + .35f);
+                copiedBlue.Tick(copiedBlue.CooldownRemaining + EnemyAbilities.DefaultShieldTraceSeconds);
                 Check(copiedBlue.ShieldActive, "Copied Blue powers up after its cooldown");
                 int yellowId = yellow.Id;
                 grid.ClearMatchingChain(blue.Id, EnemyColor.Blue);

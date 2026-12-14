@@ -11,6 +11,7 @@ namespace CandyCruisers.Editor
         {
             CheckOverlappingWave();
             CheckCelebrationIllumination();
+            CheckShaftExtension();
             CheckBarUnlockTransition();
             CheckLostBars();
             var random = UnityEngine.Random.state;
@@ -21,15 +22,46 @@ namespace CandyCruisers.Editor
                 "Larger dust retains fine glints without consuming gameplay randomness");
             var animation = new ColorClearBarAnimation();
             var slot = new Rect(20, 500, 80, 5);
+            int acquisitionSpikes = 0;
+            animation.BarSpiked += (color, duration) =>
+            {
+                Check(color == EnemyColor.Blue && duration == ColorClearBarAnimation.Duration,
+                    "Acquisition launches carry their own bar color and duration");
+                acquisitionSpikes++;
+            };
             animation.Begin(EnemyColor.Blue);
-            var first = animation.Present(EnemyColor.Blue, slot);
-            Check(first.width > slot.width && first.height > slot.height && first.center.y < slot.center.y,
-                "Earned bar starts oversized above its slot");
-            animation.Tick(.3f);
-            var middle = animation.Present(EnemyColor.Blue, slot);
-            Check(middle.width < first.width && middle.center.y > first.center.y, "Bar shrinks and slides toward its slot");
+            Check(animation.IlluminationFor(EnemyColor.Blue) == 0 && animation.IlluminationFor(EnemyColor.Red) == 0,
+                "Acquisition starts at base brightness without lighting other bars");
+            Check(animation.IsActive(EnemyColor.Blue) && animation.Present(EnemyColor.Blue, slot) == slot,
+                "A newly earned bar starts its bounce at its own slot");
+            Check(!animation.IsActive(EnemyColor.Red) && animation.Present(EnemyColor.Red, slot) == slot,
+                "Earning one bar leaves other colors still");
+            var celebration = new FullSetCelebration();
+            celebration.Begin(new List<EnemyColor> { EnemyColor.Blue }, duration: ColorClearBarAnimation.Duration);
+            float previousLight = 0;
+            for (int frame = 0; frame < 8; frame++)
+            {
+                animation.Tick(ColorClearBarAnimation.Duration / 8);
+                celebration.Tick(ColorClearBarAnimation.Duration / 8);
+                var bounce = animation.Present(EnemyColor.Blue, slot);
+                Check(Mathf.Abs(bounce.height - celebration.Present(EnemyColor.Blue, slot).height) < .001f &&
+                    Mathf.Abs(bounce.yMax - slot.yMax) < .001f && bounce.width == slot.width,
+                    "Earned bar follows the celebration rise and fall while anchored to its slot");
+                float light = animation.IlluminationFor(EnemyColor.Blue);
+                Check(frame < 4 ? light >= previousLight : light <= previousLight,
+                    "Acquisition brightness eases upward on the rise and back down on the fall");
+                previousLight = light;
+                if (frame == 3) Check(bounce.height >= slot.height * 9.99f && light == 1,
+                    "Color-clear bounce reaches full illumination at the celebration apex");
+            }
             animation.Tick(1);
-            Check(animation.Present(EnemyColor.Blue, slot) == slot, "Bar settles exactly into the resting slot");
+            Check(!animation.IsActive(EnemyColor.Blue) && animation.Present(EnemyColor.Blue, slot) == slot,
+                "Bar settles exactly into the resting slot even across a long frame");
+            Check(acquisitionSpikes == 1 && animation.IlluminationFor(EnemyColor.Blue) == 0,
+                "Acquisition launches only once and restores base brightness after landing");
+            animation.Begin(EnemyColor.Blue);
+            animation.Tick(10);
+            Check(acquisitionSpikes == 2, "A re-earned bar launches once even when a long frame crosses its whole jump");
             for (int i = 1; i < 6; i++)
                 Check(ColorClearBarAnimation.TonePitch(i + 1) > ColorClearBarAnimation.TonePitch(i), "Every additional bar raises tone pitch");
             int[] majorScale = { 0, 2, 4, 5, 7, 9 };
@@ -239,8 +271,11 @@ namespace CandyCruisers.Editor
                 var returningRed = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 1);
                 grid.ClearMatchingChain(returningRed.Id, EnemyColor.Red);
                 Check(grid.HasColorClearBar(EnemyColor.Red) &&
-                    session.DisplayedColorClearBarRect(EnemyColor.Red, slot, 0, 0).width > slot.width,
-                    "A newly earned bar immediately replaces its previous power-down");
+                    session.DisplayedColorClearBarRect(EnemyColor.Red, slot, 0, 0) == slot,
+                    "A newly earned bar immediately restarts from its slot instead of its previous power-down");
+                session.Tick(ColorClearBarAnimation.Duration * .5f);
+                Check(Mathf.Abs(session.DisplayedColorClearBarRect(EnemyColor.Red, slot, 0, 0).height - slot.height * 10) < .001f,
+                    "Re-earning a bar triggers the full celebration bounce during gameplay");
                 for (float time = 0; time < 3; time += step) session.Tick(step);
                 Check(!session.LostBarAnimation.Active && grid.HasColorClearBar(EnemyColor.Red),
                     "Power-down finishes at every frame rate without removing newly earned progress");
@@ -253,44 +288,76 @@ namespace CandyCruisers.Editor
             {
                 var wave = new FullSetCelebration();
                 var order = new List<EnemyColor> { EnemyColor.Blue, EnemyColor.Red, EnemyColor.Green };
-                wave.Begin(order, holdDuration: 1, beatDurations: new[] { 1f, .5f, .75f },
-                    order: FullSetCelebration.BarOrder.ClearOrder);
-                Check(wave.IsNextBar(EnemyColor.Blue) && wave.IlluminationFor(EnemyColor.Blue) >= .7f &&
-                    wave.NextBarColor == EnemyColor.Blue && wave.Color == EnemyPalette.Get(EnemyColor.Blue) &&
-                    order.Skip(1).All(color => !wave.IsNextBar(color) && wave.IlluminationFor(color) == 0),
-                    "The first bar glows and supplies the celebration color during the hold");
-                for (int i = 0; i < Mathf.RoundToInt(.5f / frame); i++) wave.Tick(frame);
-                Check(wave.Waiting && wave.IlluminationFor(EnemyColor.Blue) >= .949f && wave.Color == EnemyPalette.Get(EnemyColor.Blue),
-                    "The first bar builds light while its celebration color holds at every frame rate");
-                wave.Tick(.501f);
-                Check(!wave.IsNextBar(EnemyColor.Blue) && wave.IsNextBar(EnemyColor.Red) &&
-                    wave.IlluminationFor(EnemyColor.Blue) == 1 && wave.IlluminationFor(EnemyColor.Red) >= .7f &&
-                    wave.IlluminationFor(EnemyColor.Green) == 0 && wave.Color == EnemyPalette.Get(EnemyColor.Red),
-                    "The outline passes to the next bar while the jumping bar stays brightest");
-                wave.Tick(.4f);
-                Check(wave.IlluminationFor(EnemyColor.Red) >= .949f,
-                    "The next bar builds a strong light before the preceding jump peaks");
-                wave.Tick(.6f);
-                Check(wave.IlluminationFor(EnemyColor.Blue) == 0 && wave.IsNextBar(EnemyColor.Green) &&
-                    wave.Color == EnemyPalette.Get(EnemyColor.Green),
-                    "Removed bars lose their light and the outline follows uneven beat lengths");
+                wave.Begin(order, holdDuration: 2, beatDurations: new[] { .5f, .5f, .5f },
+                    order: FullSetCelebration.BarOrder.ClearOrder, buildupDurations: new[] { 2f, 2f, 2f });
+                Check(order.All(color => wave.IlluminationFor(color) == 0) && wave.Color == EnemyPalette.Get(EnemyColor.Blue),
+                    "Four-beat buildup starts from normal bar brightness and accents the first bar");
+                for (int i = 0; i < Mathf.RoundToInt(1.25f / frame); i++) wave.Tick(frame);
+                float first = wave.IlluminationFor(EnemyColor.Blue), second = wave.IlluminationFor(EnemyColor.Red),
+                    third = wave.IlluminationFor(EnemyColor.Green);
+                Check(wave.Waiting && first > second && second > third && third > 0,
+                    "Three four-beat buildups overlap before any jump at every frame rate");
+                var resting = new Rect(0, 100, 30, 5);
+                Check(order.All(color => wave.Present(color, resting) == resting), "Brightness builds without starting the jump early");
+                wave.Tick(2 - Mathf.RoundToInt(1.25f / frame) * frame + .001f);
+                Check(!wave.Waiting && wave.IlluminationFor(EnemyColor.Blue) == 1 &&
+                    wave.IlluminationFor(EnemyColor.Red) > second && wave.IlluminationFor(EnemyColor.Green) > third &&
+                    wave.Color == EnemyPalette.Get(EnemyColor.Red),
+                    "First bar jumps after four beats while later buildups continue and the accent advances");
                 wave.Tick(10);
                 Check(order.All(color => !wave.IsNextBar(color) && wave.IlluminationFor(color) == 0),
                     "Finished bars have no added light or outline");
                 wave.Reset();
-                Check(!wave.IsNextBar(EnemyColor.Blue) && wave.IlluminationFor(EnemyColor.Blue) == 0,
-                    "Reset removes added light and outlines");
+                Check(wave.IlluminationFor(EnemyColor.Blue) == 0, "Reset clears the buildup");
                 wave.Begin(order, simultaneousPowerDown: true, holdDuration: 1);
                 wave.Tick(.1f);
-                Check(order.All(color => !wave.IsNextBar(color) && wave.IlluminationFor(color) == 0),
-                    "Partial sets and lost bars do not show jump cues");
-                wave.Begin(new List<EnemyColor> { EnemyColor.Green }, duration: 2, holdDuration: 1);
-                Check(wave.IsNextBar(EnemyColor.Green) && wave.IlluminationFor(EnemyColor.Green) >= .7f &&
-                    wave.Color == EnemyPalette.Get(EnemyColor.Green),
-                    "Single-bar celebrations glow and supply the same color during their hold");
-                wave.Tick(1);
-                Check(!wave.IsNextBar(EnemyColor.Green) && wave.IlluminationFor(EnemyColor.Green) == 1,
-                    "Single-bar celebrations have no invented next bar after the jump begins");
+                Check(order.All(color => wave.IlluminationFor(color) == 0), "Partial power-down does not build up jumps");
+            }
+            var mapped = new FullSetCelebration();
+            mapped.Begin(new List<EnemyColor> { EnemyColor.Blue, EnemyColor.Red, EnemyColor.Green }, holdDuration: 2,
+                beatDurations: new[] { .25f, .75f, .5f }, order: FullSetCelebration.BarOrder.ClearOrder,
+                buildupDurations: new[] { 2f, 1.75f, 1.5f });
+            mapped.Tick(.5f);
+            Check(mapped.IlluminationFor(EnemyColor.Red) == 0, "Mapped second buildup starts exactly four mapped beats before its jump");
+            mapped.Tick(.1f);
+            Check(mapped.IlluminationFor(EnemyColor.Red) > 0 && mapped.IlluminationFor(EnemyColor.Green) == 0,
+                "Each mapped buildup uses its own duration across tempo changes");
+            float held = mapped.IlluminationFor(EnemyColor.Red);
+            mapped.Tick(0); mapped.Tick(-1);
+            Check(mapped.IlluminationFor(EnemyColor.Red) == held, "Paused and negative time freeze every buildup");
+        }
+
+        private static void CheckShaftExtension()
+        {
+            foreach (float frame in new[] { 1f / 30, 1f / 60, 1f / 120 })
+            {
+                var wave = new FullSetCelebration();
+                wave.Begin(new List<EnemyColor> { EnemyColor.Blue, EnemyColor.Red, EnemyColor.Green },
+                    holdDuration: 1.5f, beatDurations: new[] { 1f, 1f, 1f }, order: FullSetCelebration.BarOrder.ClearOrder);
+                Check(wave.ShaftExtensionFor(EnemyColor.Blue) == 0 && wave.ShaftExtensionFor(EnemyColor.Red) == 0,
+                    "First shaft starts collapsed and future shafts remain hidden");
+                float elapsed = 0, previous = 0;
+                while (elapsed < FullSetCelebration.ShaftExtensionSeconds)
+                {
+                    wave.Tick(frame); elapsed += frame;
+                    float extension = wave.ShaftExtensionFor(EnemyColor.Blue);
+                    Check(extension > previous && extension <= 1,
+                        "Shaft quickly extends upward without overshooting at every frame rate");
+                    previous = extension;
+                }
+                Check(previous == 1, "Shaft reaches its full fixed height after the short extension");
+                wave.Tick(1.5f - elapsed + .00001f);
+                Check(wave.ShaftExtensionFor(EnemyColor.Blue) == 0 && wave.ShaftExtensionFor(EnemyColor.Red) < .001f,
+                    "The next shaft starts its own extension when the preceding bar begins jumping");
+                wave.Tick(FullSetCelebration.ShaftExtensionSeconds * .5f);
+                float middle = wave.ShaftExtensionFor(EnemyColor.Red);
+                Check(middle > .8f && middle < 1, "Extension moves quickly then eases into full height");
+                wave.Tick(0); wave.Tick(-1);
+                Check(wave.ShaftExtensionFor(EnemyColor.Red) == middle, "Pausing freezes the shaft extension");
+                wave.Tick(10);
+                Check(wave.ShaftExtensionFor(EnemyColor.Green) == 0, "Finished celebrations leave no shaft");
+                wave.Reset();
+                Check(wave.ShaftExtensionFor(EnemyColor.Red) == 0, "Reset removes an extending shaft");
             }
         }
 

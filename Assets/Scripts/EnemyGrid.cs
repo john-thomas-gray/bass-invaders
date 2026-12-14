@@ -159,8 +159,10 @@ namespace CandyCruisers
         internal bool HasSpecialShield(GridModel.Occupant enemy)
         {
             var view = enemy == null ? null : View(enemy.Id);
-            return view != null && view.IsSpecial && (enemy.Color == EnemyColor.Blue ||
-                enemy.Color == EnemyColor.Yellow && view.GetComponent<EnemyAbilities>()?.YellowBlueShield == true);
+            if (view == null || !view.IsSpecial) return false;
+            var ability = view.GetComponent<EnemyAbilities>();
+            if (ability == null) return enemy.Color == EnemyColor.Blue;
+            return ability.isActiveAndEnabled && ability.ShieldActive && (enemy.Color == EnemyColor.Blue || ability.YellowBlueShield);
         }
         public GridEnemy View(int id) => views.TryGetValue(id, out var enemy) ? enemy : null;
         private void Awake() => RegisterChildren();

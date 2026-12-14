@@ -40,7 +40,7 @@ namespace CandyCruisers.Editor
                     grid.RefreshSpecials();
                 }
                 var shield = blue.GetComponent<EnemyAbilities>();
-                shield.Tick(shield.CooldownRemaining + .35f);
+                shield.Tick(shield.CooldownRemaining + EnemyAbilities.DefaultShieldTraceSeconds);
                 Check(shield.ShieldActive && blue.IsSpecial == special, "The intended Blue shield is active");
                 for (int i = 0; i < 4; i++)
                 {
@@ -107,7 +107,7 @@ namespace CandyCruisers.Editor
                 if (finish == 2)
                 {
                     var shield = behind.GetComponent<EnemyAbilities>();
-                    shield.Tick(shield.CooldownRemaining + .35f);
+                    shield.Tick(shield.CooldownRemaining + EnemyAbilities.DefaultShieldTraceSeconds);
                     Check(shield.ShieldActive, "A regular shield waits beyond the reveal");
                 }
                 for (int i = 0; i < 4; i++)

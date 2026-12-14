@@ -7,6 +7,8 @@ namespace CandyCruisers
     public sealed class GameplayFraming : MonoBehaviour
     {
         private const int StarfieldCount = 10;
+        private static readonly int CloudFlashMask = Shader.PropertyToID("_CloudFlashMask");
+        private static readonly int BeatFlash = Shader.PropertyToID("_BeatFlash");
         public const float PlayfieldBoundaryTopY = 5.5f;
         public const float IphoneNotchDefaultTopInsetRatio = .055f;
         public const float IphoneNotchMinimumTopInsetRatio = .025f;
@@ -60,6 +62,9 @@ namespace CandyCruisers
         private Color outgoingBackgroundColor;
         private bool zoomToPlanet;
         private Material starColorMaterial;
+        private MaterialPropertyBlock backgroundFlashProperties;
+        private Texture2D firstCloudFlashMask;
+        private Texture2D secondCloudFlashMask;
         private int spinDirection = 1;
         private Color transitionFrom = Color.white;
         private Color transitionTo = Color.white;
@@ -144,7 +149,7 @@ namespace CandyCruisers
                 view.projectionMatrix = projection;
             }
             if (session == null) BindSession(FindFirstObjectByType<GameSession>());
-            if (session != null && session.CurrentLevelDefinition != null)
+            if (session != null && session.LevelCatalog != null)
             {
                 ApplyLevelBackground();
                 return;
@@ -184,7 +189,7 @@ namespace CandyCruisers
         {
             seconds = Mathf.Max(0, seconds);
             int level = CurrentLevel();
-            if (session != null && session.CurrentLevelDefinition != null)
+            if (session != null && session.LevelCatalog != null)
             {
                 displayedLevel = level;
                 levelBackgroundFadeRemaining = Mathf.Max(0, levelBackgroundFadeRemaining - seconds);
@@ -233,13 +238,22 @@ namespace CandyCruisers
             view.clearFlags = CameraClearFlags.SolidColor;
             view.backgroundColor = Color.black;
             if (crossFadeBackground != null) crossFadeBackground.enabled = false;
-            var image = session.State == GameSession.RunState.MainMenu ? null : session.CurrentLevelDefinition.backgroundImage;
             if (starBackground == null) return;
-            int level = session.Progress.Level;
+            if (session.State == GameSession.RunState.MainMenu)
+            {
+                starBackground.enabled = false;
+                appliedLevelBackground = -1;
+                backgroundScrollRemaining = levelBackgroundFadeRemaining = 0;
+                return;
+            }
+
+            int level = session.Progress.BackgroundLevel;
+            var image = session.LevelCatalog.ForLevel(level)?.backgroundImage;
             if (appliedLevelBackground != level)
             {
-                if (appliedLevelBackground > 0 && starBackground.enabled && image != null &&
-                    session.State != GameSession.RunState.MainMenu)
+                backgroundScrollRemaining = 0;
+                if (appliedLevelBackground > 0 && level == appliedLevelBackground + 1 &&
+                    starBackground.enabled && image != null && starBackground.sprite != image)
                 {
                     EnsureCrossFadeBackground();
                     crossFadeBackground.sprite = starBackground.sprite;
@@ -263,7 +277,7 @@ namespace CandyCruisers
             float fade = levelBackgroundFadeRemaining > 0
                 ? 1f - levelBackgroundFadeRemaining / levelCrossFadeSeconds : 1f;
             var color = session.ProgressBarColor;
-            if (color == Color.clear || color == Color.gray) color = TintForLevel(level);
+            if (color == Color.clear || color == Color.gray) color = TintForLevel(session.Progress.Level);
             float beat = FindFirstObjectByType<GameplayMusicPlayer>()?.BeatPosition ?? 0;
             float pulse = GameplayMusicPlayer.BeatPulse(beat);
             var player = FindFirstObjectByType<PlayerMovement>();
@@ -272,6 +286,8 @@ namespace CandyCruisers
             {
                 var shader = Resources.Load<Shader>("StarColors");
                 if (shader != null) starColorMaterial = new Material(shader);
+                firstCloudFlashMask = Resources.Load<Texture2D>("bg-level-1-flash-mask");
+                secondCloudFlashMask = Resources.Load<Texture2D>("bg-level-2-flash-mask");
             }
             if (starColorMaterial != null) starBackground.sharedMaterial = starColorMaterial;
             if (magic)
@@ -282,9 +298,9 @@ namespace CandyCruisers
                 color = EnemyPalette.Get(EnemyPalette.CycleColor(Mathf.FloorToInt(phase)));
             }
             color = Color.Lerp(Color.black, color, Mathf.SmoothStep(0, 1, fade));
-            color = Color.Lerp(color, Color.white, .22f * pulse);
-            color.a *= Mathf.Lerp(.72f, 1f, pulse);
             starBackground.color = color;
+            bool sliding = backgroundScrollRemaining > 0 && !zoomToPlanet;
+            ApplyBeatFlash(starBackground, pulse, sliding);
             starBackground.sortingOrder = -100;
             starBackground.transform.rotation = Quaternion.identity;
             var position = view.transform.position;
@@ -307,6 +323,7 @@ namespace CandyCruisers
                 outgoingBackgroundColor = starBackground.color;
                 crossFadeBackground.sharedMaterial = starColorMaterial;
                 crossFadeBackground.color = outgoingBackgroundColor;
+                ApplyBeatFlash(crossFadeBackground, pulse, sliding);
                 float progress = Mathf.SmoothStep(0, 1, 1 - backgroundScrollRemaining / BackgroundScrollSeconds);
                 if (zoomToPlanet)
                 {
@@ -360,6 +377,22 @@ namespace CandyCruisers
             }
         }
 
+        private void ApplyBeatFlash(SpriteRenderer layer, float pulse, bool opaque)
+        {
+            if (starColorMaterial == null) return;
+            var mask = layer.sprite.name switch
+            {
+                "bg-level-1" => firstCloudFlashMask,
+                "bg-level-2" => secondCloudFlashMask,
+                _ => null
+            };
+            backgroundFlashProperties ??= new MaterialPropertyBlock();
+            layer.GetPropertyBlock(backgroundFlashProperties);
+            backgroundFlashProperties.SetTexture(CloudFlashMask, mask != null ? mask : Texture2D.whiteTexture);
+            backgroundFlashProperties.SetVector(BeatFlash, new Vector4(pulse, opaque ? 1f : .72f, 0, 0));
+            layer.SetPropertyBlock(backgroundFlashProperties);
+        }
+
         private static Vector3 BackgroundPixelPoint(Sprite sprite, Vector2 pixel) =>
             new Vector3((pixel.x - sprite.pivot.x) / sprite.pixelsPerUnit,
                 (sprite.rect.height - pixel.y - sprite.pivot.y) / sprite.pixelsPerUnit, 0);
@@ -382,7 +415,7 @@ namespace CandyCruisers
         private int CurrentLevel()
         {
             if (session == null) BindSession(FindFirstObjectByType<GameSession>());
-            return session != null ? session.Progress.Level : 1;
+            return session != null ? session.Progress.BackgroundLevel : 1;
         }
 
         private void BindSession(GameSession gameSession)

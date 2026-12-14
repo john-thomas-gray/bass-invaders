@@ -126,7 +126,8 @@ namespace CandyCruisers
             switch (issue)
             {
                 case PerformanceIssue.ShieldMesh:
-                    for (int i = 0; i < 4; i++) At(start + 2 + i * 6, FirePerformanceShieldShot);
+                    float firstDeflection = Mathf.Max(2, music.SecondsForBeats(EnemyAbilities.ShieldTraceBeats) + .15f);
+                    for (int i = 0; i < 4; i++) At(start + firstDeflection + i * 6, FirePerformanceShieldShot);
                     At(start + 6, () => { PerformancePhase = "Move one shield cell: open an interior hole"; Grid.TryMove(shieldMovedA.Id, 0, 8); });
                     At(start + 12, () => { PerformancePhase = "Move a second cell: reshape the same shield"; Grid.TryMove(shieldMovedB.Id, 1, 8); });
                     At(start + 18, () => { PerformancePhase = "Restore the shield, then repeat the collision queries";

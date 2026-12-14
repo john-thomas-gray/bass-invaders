@@ -54,26 +54,29 @@ namespace CandyCruisers
             grid.transform.position = Vector3.up * 3.6f;
             grid.ConfigureAbilities(Missile, Shield);
             fleet = new GridEnemy[GridModel.Columns * GridModel.Rows];
-            for (int i = 0; i < fleet.Length; i++)
-            {
-                var instance = Instantiate(BluePrefab);
-                var enemy = instance.GetComponent<GridEnemy>() ?? instance.AddComponent<GridEnemy>();
-                enemy.Configure(EnemyColor.Blue, i % GridModel.Columns, i / GridModel.Columns);
-                instance.transform.SetParent(grid.transform, false);
-                grid.Register(enemy);
-                fleet[i] = enemy;
-            }
+            CheckCircularShield();
+            for (int i = 0; i < fleet.Length; i++) fleet[i] = AddBlue(grid, i % GridModel.Columns, i / GridModel.Columns);
             grid.RefreshSpecials();
+            foreach (var enemy in fleet) enemy.GetComponent<EnemyAbilities>().Tick(EnemyAbilities.DefaultShieldTraceSeconds / 2);
+            grid.RefreshSpecials();
+            var shield = grid.GroupShield;
+            var core = grid.transform.Find("Group shield trace core").GetComponent<LineRenderer>();
+            Require(core.enabled && shield.EdgeCount == 0 && !shield.Protects(fleet[0].Id),
+                "The group's trace is visible and has no protection halfway through");
+            for (int i = 1; i < core.positionCount; i++)
+            {
+                Vector3 edge = core.GetPosition(i) - core.GetPosition(i - 1);
+                Require(Mathf.Abs(edge.x * edge.y) < .00001f, "Group trace uses axis-aligned segments");
+            }
             foreach (var enemy in fleet)
             {
                 var ability = enemy.GetComponent<EnemyAbilities>();
-                ability.Tick(1);
+                ability.Tick(EnemyAbilities.DefaultShieldTraceSeconds / 2);
                 ability.Suspended = true;
             }
             grid.RefreshSpecials();
-            var shield = grid.GroupShield;
-            Require(shield.EdgeCount == (GridModel.Columns + GridModel.Rows) * 2 && shield.ContourCount == 1,
-                "A full shielded formation has exactly one exterior contour");
+            Require(!core.enabled && shield.EdgeCount == (GridModel.Columns + GridModel.Rows) * 2 && shield.ContourCount == 1,
+                "Four beats activate the full shielded formation around its single exterior contour");
             int rebuilds = shield.RebuildCount;
             for (int i = 0; i < 100; i++) shield.Refresh(grid);
             Require(shield.RebuildCount == rebuilds, "Repeated queries reuse the shield mesh");
@@ -122,8 +125,51 @@ namespace CandyCruisers
                 sounds.PlayCue(SoundEffect.BarPowerUp, ColorClearBarAnimation.TonePitch(i));
             }
             Require(clips == 350 && sounds.GeneratedClipCount == clips, "Built-in pitches use prepared clips");
-            summary = Application.platform + "; mimic connectivity and color reachability caches verified at 30/60/120 frames per second; 100 shield queries without rebuild; 66-enemy clears at 30/60/120 frames per second without burst allocation; " +
+            summary = Application.platform + "; circular and group four-beat shield traces verified; mimic connectivity and color reachability caches verified at 30/60/120 frames per second; 100 shield queries without rebuild; 66-enemy clears at 30/60/120 frames per second without burst allocation; " +
                 clips + " prepared clips, " + timer.ElapsedMilliseconds + " ms synthesis, " + sounds.GeneratedSampleBytes + " sample bytes";
+        }
+
+        private void CheckCircularShield()
+        {
+            var formation = new GameObject("Circular shield fixture", typeof(EnemyGrid)).GetComponent<EnemyGrid>();
+            formation.ConfigureAbilities(Missile, Shield);
+            try
+            {
+                foreach (int rate in new[] { 30, 60, 120 })
+                {
+                    var blue = AddBlue(formation, 2, 0);
+                    var ability = blue.GetComponent<EnemyAbilities>();
+                    ability.Tick(ability.CooldownRemaining);
+                    float frame = 1f / rate;
+                    float half = EnemyAbilities.DefaultShieldTraceSeconds / 2;
+                    for (int i = 0; i < Mathf.FloorToInt(half * rate); i++) ability.Tick(frame);
+                    ability.Tick(half - Mathf.FloorToInt(half * rate) * frame);
+                    var line = blue.Visuals.Root.Find("Circular shield trace core").GetComponent<LineRenderer>();
+                    var sprite = blue.Visuals.Root.Find("Shield").GetComponent<SpriteRenderer>();
+                    var start = line.GetPosition(0);
+                    var tip = line.GetPosition(line.positionCount - 1);
+                    Require(line.enabled && !sprite.enabled && !ability.Absorb(EnemyColor.Red) &&
+                        (start + tip).magnitude < .002f, "Two beats trace a nonblocking semicircle at " + rate + " frames per second");
+                    ability.Tick(half - frame);
+                    Require(!ability.ShieldActive, "Circular shield stays inactive until four beats");
+                    ability.Tick(frame + .0001f);
+                    Require(!line.enabled && sprite.enabled && ability.Absorb(EnemyColor.Red),
+                        "The original ring becomes protective at four beats");
+                    blue.gameObject.SetActive(false);
+                    Destroy(blue.gameObject);
+                }
+            }
+            finally { Destroy(formation.gameObject); }
+        }
+
+        private GridEnemy AddBlue(EnemyGrid formation, int column, int row)
+        {
+            var instance = Instantiate(BluePrefab);
+            var enemy = instance.GetComponent<GridEnemy>() ?? instance.AddComponent<GridEnemy>();
+            enemy.Configure(EnemyColor.Blue, column, row);
+            instance.transform.SetParent(formation.transform, false);
+            formation.Register(enemy);
+            return enemy;
         }
 
         private void CheckDecisionCaches(PlayerMovement player)

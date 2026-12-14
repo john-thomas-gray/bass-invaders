@@ -239,7 +239,7 @@ namespace CandyCruisers.Editor
                 var ability = blue.GetComponent<EnemyAbilities>();
                 ability.Tick(1);
                 ability.Tick(ability.CooldownRemaining);
-                ability.Tick(.35f);
+                ability.Tick(EnemyAbilities.DefaultShieldTraceSeconds);
                 Check(ability.ShieldActive, "Shield ready");
                 player.transform.position = new Vector3(blue.transform.position.x, -4.6f, 0);
                 int returns = 0;
@@ -261,10 +261,14 @@ namespace CandyCruisers.Editor
                 if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable",
                     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(session, null);
                 session.Progress.Reset(19);
+                var music = grid.GetComponent<GameplayMusicPlayer>();
+                music.Source.Stop();
+                music.Source.clip = null;
                 var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
                 ProgressionChecks.Add(grid, EnemyColor.Blue, 1, 0);
                 ProgressionChecks.Add(grid, EnemyColor.Blue, 3, 0);
                 grid.RefreshSpecials();
+                SpecialEnemyChecks.FinishSpecialShields(grid);
                 player.transform.position = new Vector3(blue.transform.position.x, -4.6f, 0);
                 tongue.TryFire(EnemyColor.Red, 10);
                 tongue.Tick(.34f, grid);

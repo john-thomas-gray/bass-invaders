@@ -18,6 +18,7 @@ namespace CandyCruisers.Editor
                 var blue = Add(grid, EnemyColor.Blue, 2, 3);
                 var green = Add(grid, EnemyColor.Green, 4, 1);
                 grid.RefreshSpecials();
+                SpecialEnemyChecks.FinishSpecialShields(grid);
                 Check(grid.SelectablePlayerColors().SequenceEqual(new[] { EnemyColor.Blue, EnemyColor.Green }),
                     "Every Red immediately above special Blues is excluded; exposed Green remains eligible");
                 player.RefreshColor();
@@ -54,6 +55,7 @@ namespace CandyCruisers.Editor
                 Add(grid, EnemyColor.Blue, 2, 3);
                 Add(grid, EnemyColor.Green, 4, 0);
                 grid.RefreshSpecials();
+                SpecialEnemyChecks.FinishSpecialShields(grid);
                 grid.TryMove(grid.Model.At(0, 2).Id, 0, 1);
                 Check(!grid.SelectablePlayerColors().Contains(EnemyColor.Red), "A gap behind a shield does not make the column hittable");
                 var yellow = Add(grid, EnemyColor.Yellow, 3, 0);
@@ -70,6 +72,7 @@ namespace CandyCruisers.Editor
                 Add(grid, EnemyColor.Blue, 1, 1);
                 Add(grid, EnemyColor.Blue, 2, 1);
                 grid.RefreshSpecials();
+                SpecialEnemyChecks.FinishSpecialShields(grid);
                 player.RefreshColor();
                 Check(player.ReadyColor == EnemyColor.Blue, "Reserved next-wave color is rechecked against the arriving front line");
             });
@@ -193,7 +196,7 @@ namespace CandyCruisers.Editor
                 if (stop == "shield")
                 {
                     var shield = target.GetComponent<EnemyAbilities>();
-                    shield.Tick(shield.CooldownRemaining + .35f);
+                    shield.Tick(shield.CooldownRemaining + EnemyAbilities.DefaultShieldTraceSeconds);
                     Check(shield.ShieldActive, "Early-return fixture powers up its ordinary shield");
                 }
                 player.transform.position = new Vector3(target.transform.position.x, -4.6f, 0);
@@ -485,6 +488,7 @@ namespace CandyCruisers.Editor
                 for (int i = 0; i < yellows.Length; i++)
                     Check(yellows[i].GetComponent<EnemyAbilities>().BeginImitation(i == 0 ? host : yellows[i - 1]),
                         "A connected special Yellow line copies Blue through its neighbor");
+                SpecialEnemyChecks.FinishSpecialShields(grid);
                 Check(grid.SelectablePlayerColors().SequenceEqual(new[] { EnemyColor.Yellow }),
                     "A Yellow shield line excludes even Blue shield hosts hidden behind it");
                 player.RefreshColor(true);
@@ -499,6 +503,7 @@ namespace CandyCruisers.Editor
                 grid.RefreshSpecials();
                 Remove(grid, helperA); Remove(grid, helperB);
                 Check(line[2].GetComponent<EnemyAbilities>().BeginImitation(line[1]), "Special Yellow copies the neighboring shield Blue");
+                SpecialEnemyChecks.FinishSpecialShields(grid);
                 var hidden = Add(grid, EnemyColor.Purple, 2, 0);
                 Add(grid, EnemyColor.Red, 4, 0);
                 Check(grid.SelectablePlayerColors().SequenceEqual(new[] { EnemyColor.Blue, EnemyColor.Yellow }),
@@ -674,6 +679,7 @@ namespace CandyCruisers.Editor
             var blues = new GridEnemy[positions.Length];
             for (int i = 0; i < blues.Length; i++) blues[i] = Add(grid, EnemyColor.Blue, i % 6, i / 6);
             grid.RefreshSpecials();
+            SpecialEnemyChecks.FinishSpecialShields(grid);
             for (int i = 0; i < blues.Length; i++)
                 Check(blues[i].IsSpecial && grid.TryMove(blues[i].Id, positions[i].x, positions[i].y), "Place a previously promoted Blue");
             return blues;

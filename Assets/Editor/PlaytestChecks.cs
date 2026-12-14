@@ -168,7 +168,7 @@ namespace CandyCruisers.Editor
                 grid.transform.position = Vector3.up * 3;
                 ProgressionChecks.Add(grid, EnemyColor.Red, 2, 0); player.RefreshColor(true);
                 var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 3);
-                var shield = blue.GetComponent<EnemyAbilities>(); shield.Tick(shield.CooldownRemaining + .35f);
+                var shield = blue.GetComponent<EnemyAbilities>(); shield.Tick(shield.CooldownRemaining + EnemyAbilities.DefaultShieldTraceSeconds);
                 Require(new PlaytestObservation(grid, player).Best == 0, "The selected color is fully shielded in the fixture");
                 var policy = new PlaytestBenchmark { level = 1, normalHitRate = 1, normalEfficiency = 1,
                     movementFraction = 1, readyDelay = .1f, reactionSeconds = .1f };
@@ -227,7 +227,7 @@ namespace CandyCruisers.Editor
                 grid.transform.position = Vector3.up * 3;
                 var red = ProgressionChecks.Add(grid, EnemyColor.Red, 1, 0); player.RefreshColor(true);
                 var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 1, 3);
-                var shield = blue.GetComponent<EnemyAbilities>(); shield.Tick(shield.CooldownRemaining + .35f);
+                var shield = blue.GetComponent<EnemyAbilities>(); shield.Tick(shield.CooldownRemaining + EnemyAbilities.DefaultShieldTraceSeconds);
                 Require(shield.ShieldActive && new PlaytestObservation(grid, player).At(red.transform.position.x) == 0 && shield.ShieldActive,
                     "Capacity query respects a shield without spending it");
                 player.transform.position = new Vector3(red.transform.position.x, -4.6f, 0);

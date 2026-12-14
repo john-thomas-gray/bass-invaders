@@ -216,8 +216,8 @@ starts its own incoming-line sequence at zero.
 | 7-8 | Red, Blue, Green, Purple, Yellow | 36 |
 | 9+ | All six | 36 |
 
-The scene starts empty. Ten Red/Blue enemies grow in on beat four and reach
-full size on the following beat one (or override-selected types when testing). Unlocks affect subsequent
+The scene starts empty. Ten Red/Blue enemies grow in over one beat and reach
+full size without waiting for a measure downbeat (or override-selected types when testing). Unlocks affect subsequent
 rows, refill batches, and Purple summons. Subsequent rows are five enemies wide
 through level 6 and six enemies wide from level 7 onward. Existing enemies do
 not change type when a level changes. Restart reloads a fresh score and
@@ -572,7 +572,12 @@ partial fleet clear, over one beat at the current tempo. Their spawn locks relea
 immediately; gameplay continues, pause freezes the fade, and a newly earned bar
 replaces its old power-down immediately.
 The next genuine color clear starts a fresh streak without restoring old bars.
-Uncleared colors draw nothing; clearing a color fills its slot. Slots represent
+Uncleared colors draw nothing; clearing a color fills its slot and immediately
+plays the celebration rise-and-fall bounce over 0.65 seconds, anchored at the
+slot's base. Its illumination eases to full brightness at the apex, then returns
+to normal activated brightness as it falls. The rising bar launches an overlapping
+player into the same hop and flip as a celebration bar. Normal beat pulsing resumes
+after the bounce. Slots represent
 distinct colors actually encountered in the current fleet, including cleared
 colors. Each slot is the full progress-track width divided by that seen count, with a two-pixel
 visual gutter. Earning a segment does not change the slots or their denominator.
@@ -591,11 +596,11 @@ The opening uses the same planned-batch mechanism as a refill, with two rows
 instead of the later level-scaled refill size. Player movement is available
 during the empty opening, and its selected color belongs to the planned fleet.
 Restart repeats this empty opening rather than loading pre-placed enemies.
-With music playing, opening fleets build on beat four and land at full size on
-the next beat one, using the same sharp arrival as refills.
+With music playing, opening fleets grow over one beat from the current music
+position, without rounding their arrival to a measure downbeat.
 
-Opening fleets use a one-beat grow-in; full-set refills use the latter half of
-beat four. Ordinary new rows grow in over
+Opening fleets use a one-beat grow-in; full-set refills use the final half beat
+of the bar sequence. Ordinary new rows grow in over
 0.8 seconds; Purple summons use the original rift geometry and 0.8-second fade.
 Ordinary and special Purple summons always use a purple rift, regardless of the new
 enemy's color; its body, logical color and abilities remain unchanged.
@@ -610,19 +615,27 @@ The last hit no longer cancels the tongue. It retracts visibly while the fleet
 is paused. Partial clears spike every earned bar at once and power them down
 together across the remaining time until the fleet begins appearing, fading
 their glow back to the default unpowered bar color without further beat pulsing. Complete
-sets wait until a whole beat leaves room for one bar pulse per beat leading
-into the downbeat. With two filled colors, the bars animate on counts three and
-four. While waiting, the bars continue their normal music-reactive motion. The
-last bar animates in the first half of four; the fleet grows during the latter
-half and finishes on the following beat one. Growth accelerates into a sharp full-size landing on one, without an early
-overshoot or a settling tail. There is no gap between the countdown and the grow-in, including when a life
-is awarded. The arrival follows the soundtrack clock across tempo changes and
-long frames. The sequence chooses randomly
-between a left-to-right overlapping wave and individually rising bars in shuffled
-order; their display slots stay fixed. The field stays empty through the bar
+sets wait exactly three soundtrack beats from the clear before the first jump.
+The first bar brightens over those three beats; later bars brighten over the four
+beats before their own jumps. These independent
+buildups overlap, including while preceding bars jump. A translucent shaft of light
+extends upward from the next bar's fixed resting slot over 0.18 seconds with
+a quick ease-out each time the next bar changes, including the first bar. It fades toward its top. Its sides
+retain their brightness so the visible shaft fills its stated width.
+It is twice as tall as the player and centered at 90% of the resting bar slot
+width. It stays anchored while bars jump; player hops and flips do not
+change its height. Bar starts remain two beats
+apart. The character's hop and flip keep their original one-beat duration,
+clamped to 0.35–0.7 seconds, independently of that spacing. The next fleet grows during the final half beat and arrives without
+rounding to a measure downbeat. Growth accelerates into a sharp full-size landing,
+without an early overshoot or a settling tail. The life reward keeps its final-bar
+bounce time; its constant approach speed increases only if necessary to fit the
+fixed countdown, rather than adding extra measures. The arrival and all buildup
+windows follow the soundtrack clock across tempo changes and long frames.
+The sequence follows the color-clear order; display slots stay fixed. The field stays empty through the bar
 countdown, and the incoming slime always bounces off the
 actual final bar while it is rising, whichever order was chosen. With no active
-music, full sets use one beat per bar at the current tempo, while partial bars
+music, full sets use the same four-beat wait and two beats per bar at the current tempo, while partial bars
 power down together over one beat. Pause freezes the countdown and arrival. Player movement remains active, but firing
 into an empty field is blocked.
 

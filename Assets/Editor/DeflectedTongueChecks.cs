@@ -12,10 +12,17 @@ namespace CandyCruisers.Editor
             {
                 var session = grid.gameObject.AddComponent<GameSession>(); session.Configure(player);
                 session.Progress.Reset(level);
+                var music = grid.GetComponent<GameplayMusicPlayer>();
+                if (music != null)
+                {
+                    music.Source.Stop();
+                    music.Source.clip = null;
+                }
                 var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
                 ProgressionChecks.Add(grid, EnemyColor.Blue, 1, 0);
                 ProgressionChecks.Add(grid, EnemyColor.Blue, 3, 0);
                 grid.RefreshSpecials();
+                SpecialEnemyChecks.FinishSpecialShields(grid);
                 player.transform.position = new Vector3(blue.transform.position.x, -4.6f, 0);
                 tongue.TryFire(EnemyColor.Red, 10);
                 tongue.Tick(.34f, grid);
@@ -51,6 +58,7 @@ namespace CandyCruisers.Editor
                 var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
                 ProgressionChecks.Add(grid, EnemyColor.Blue, 1, 0); ProgressionChecks.Add(grid, EnemyColor.Blue, 3, 0);
                 grid.RefreshSpecials();
+                SpecialEnemyChecks.FinishSpecialShields(grid);
                 player.transform.position = new Vector3(blue.transform.position.x, -4.6f, 0);
                 tongue.TryFire(EnemyColor.Red, 10);
                 int frames = Mathf.RoundToInt(.6f / step);

@@ -12,6 +12,8 @@ namespace CandyCruisers
         public bool IsDevelopmentLevel => Level == DevelopmentLevel;
         public const int MaxMenuStartLevel = 99;
         public int Level { get; private set; } = 1;
+        private int startingLevel = MinLevel;
+        public int BackgroundLevel => Level - startingLevel + 1;
         public int Defeated { get; private set; }
         public long Score { get; private set; }
         public int ComboStreak { get; private set; }
@@ -67,7 +69,7 @@ namespace CandyCruisers
 
         public void Reset(int level = MinLevel)
         {
-            Level = level <= DevelopmentLevel ? DevelopmentLevel : Math.Max(MinLevel, level);
+            startingLevel = Level = level <= DevelopmentLevel ? DevelopmentLevel : Math.Max(MinLevel, level);
             Defeated = UsesScriptedProgression ? 0 : PreviousThreshold;
             ClearedFleets = 0;
             Score = 0;

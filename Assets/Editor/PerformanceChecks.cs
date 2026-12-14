@@ -60,6 +60,7 @@ namespace CandyCruisers.Editor
                 ProgressionChecks.Add(grid, EnemyColor.Blue, 1, 0);
                 ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
                 grid.RefreshSpecials();
+                SpecialEnemyChecks.FinishSpecialShields(grid);
                 var shield = grid.GroupShield;
                 int rebuilds = shield.RebuildCount;
                 int edges = shield.EdgeCount;

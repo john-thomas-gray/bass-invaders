@@ -32,8 +32,13 @@ namespace CandyCruisers
         public EnemyColor EffectColor => IsDisguised ? EnemyColor.Yellow : AbilityColor;
         public bool IsDisguised => enemy != null && grid != null && grid.Model.IsAttached(enemy.Id) && grid.Model.IsSpecialImitation(enemy.Id);
         public bool IsTransforming => imitationRemaining > 0;
-        private const float ShieldPowerSeconds = .35f;
-        private float shieldPowerRemaining;
+        public const int ShieldTraceBeats = 4;
+        public const float DefaultShieldTraceSeconds = ShieldTraceBeats * AbilityBeatClock.DefaultBeatSeconds;
+        private float? shieldTraceStart;
+        private ShieldTrace circleTrace;
+        internal bool IsTracingShield => shieldTraceStart.HasValue;
+        internal float ShieldTraceProgress => shieldTraceStart.HasValue
+            ? Mathf.Clamp01((beatClock.Position - shieldTraceStart.Value) / ShieldTraceBeats) : 0;
         private bool shieldSpent;
         private bool awaitingSpawnShield;
         private Vector3 shieldFullScale;
@@ -58,9 +63,11 @@ namespace CandyCruisers
             }
             if (enemy == null || AbilityColor != EnemyColor.Blue) return;
             awaitingSpawnShield = presentation.IsPhasing;
-            ShieldActive = !awaitingSpawnShield;
-            if (ShieldActive) grid.GetComponent<SoundEffects>()?.PlayCue(SoundEffect.ShieldPower);
-            shieldPowerRemaining = awaitingSpawnShield ? ShieldPowerSeconds : 0;
+            ShieldActive = false;
+            shieldTraceStart = null;
+            shieldSpent = false;
+            AdvanceBeatClock(0);
+            if (!awaitingSpawnShield) StartShieldTrace(beatClock.Position);
             RefreshShield();
         }
         private bool wasGreenCaster;
@@ -73,7 +80,7 @@ namespace CandyCruisers
         private float TriggerBeat => IsCasting ? castBeat : cooldownBeat + (UsesCast ? 1 : 0);
         public bool Warning => (AbilityColor == EnemyColor.Purple && IsCasting) || enemy != null && !IsTransforming &&
             (AbilityColor != EnemyColor.Green || CanCastGreen) &&
-            (AbilityColor != EnemyColor.Blue || !ShieldActive && !shieldSpent && !awaitingSpawnShield && shieldPowerRemaining <= 0) &&
+            (AbilityColor != EnemyColor.Blue || !ShieldActive && !shieldSpent && !awaitingSpawnShield && !IsTracingShield) &&
             beatClock.Reached(TriggerBeat - 1) && !beatClock.Reached(TriggerBeat);
         public Bounds ShieldBounds => new Bounds(enemy.HitBounds.center, enemy.HitBounds.size * 1.25f);
         public void BeginSpawnEffect(EnemyColor? effectColor = null, bool warp = false)
@@ -84,7 +91,7 @@ namespace CandyCruisers
             {
                 ShieldActive = false;
                 awaitingSpawnShield = true;
-                shieldPowerRemaining = enemy.IsSpecial ? ShieldPowerSeconds : 0;
+                shieldTraceStart = null;
                 if (!enemy.IsSpecial) ScheduleCooldown();
             }
             RefreshShield();
@@ -133,9 +140,9 @@ namespace CandyCruisers
             castRemaining = 0;
             imitationRemaining = 0;
             presentation.Clear();
-            ShieldActive = currentColor == EnemyColor.Blue && enemy.IsSpecial;
+            ShieldActive = false;
             awaitingSpawnShield = false;
-            shieldPowerRemaining = 0;
+            shieldTraceStart = null;
             shieldSpent = false;
             greenTempoTriggered = false;
             ScheduleCooldown();
@@ -143,6 +150,7 @@ namespace CandyCruisers
             if (shield != null && shield.sprite != null)
                 shieldFullScale = Vector3.one *
                     (Mathf.Max(body.sprite.bounds.size.x, body.sprite.bounds.size.y) * 1.25f / shield.sprite.bounds.size.x);
+            if (currentColor == EnemyColor.Blue && enemy.IsSpecial) StartShieldTrace(beatClock.Position);
             RefreshVisuals();
         }
 
@@ -155,10 +163,13 @@ namespace CandyCruisers
             cooldownBeat = beatClock.AfterBeats(Mathf.RoundToInt(beats));
         }
 
+        private bool UsesMusicClock => music != null &&
+            (music.PreviewTime.HasValue || Application.isPlaying && music.Source.clip != null);
+
         private void AdvanceBeatClock(float seconds)
         {
             if (music == null) music = grid.GetComponent<GameplayMusicPlayer>();
-            if (music != null && (music.PreviewTime.HasValue || Application.isPlaying && music.Source.clip != null))
+            if (UsesMusicClock)
                 beatClock.Advance(seconds, music.BeatPosition, music.Source.clip != null ? music.Source.clip.GetInstanceID() : 0);
             else beatClock.Advance(seconds);
         }
@@ -167,6 +178,7 @@ namespace CandyCruisers
         public void Tick(float seconds)
         {
             if (Suspended || enemy == null || !isActiveAndEnabled) return;
+            float previousBeat = beatClock.Position;
             AdvanceBeatClock(seconds);
             // The grid resolves each model revision once, before any ability reads its identity.
             grid.RefreshMimicCoverage();
@@ -200,12 +212,7 @@ namespace CandyCruisers
                 }
                 return;
             }
-            float shieldSeconds = awaitingSpawnShield ? Mathf.Max(0, seconds - presentation.SpawnSecondsRemaining) : seconds;
-            if (awaitingSpawnShield && shieldSeconds > 0)
-            {
-                awaitingSpawnShield = false;
-                if (shieldPowerRemaining > 0) grid.GetComponent<SoundEffects>()?.PlayCue(SoundEffect.ShieldPower);
-            }
+            float spawnSeconds = presentation.SpawnSecondsRemaining;
             if (!CanCastGreen && AbilityColor == EnemyColor.Green) castRemaining = 0;
             if (summonPortal != null && !summonPortal.IsValid)
             {
@@ -244,12 +251,6 @@ namespace CandyCruisers
                 enemy.Visuals.Fire(EffectColor);
                 ScheduleCooldown();
             }
-            else if (AbilityColor == EnemyColor.Blue && !shieldSpent && !ShieldActive && !awaitingSpawnShield && shieldPowerRemaining <= 0 && beatClock.Reached(cooldownBeat))
-            {
-                shieldPowerRemaining = ShieldPowerSeconds;
-                grid.GetComponent<SoundEffects>()?.PlayCue(SoundEffect.ShieldPower);
-                shieldSeconds = Mathf.Max(0, -cooldown);
-            }
             else if (AbilityColor >= EnemyColor.Green && (AbilityColor != EnemyColor.Green || CanCastGreen) && beatClock.Reached(cooldownBeat) && !IsCasting)
             {
                 ScheduleCooldown();
@@ -278,16 +279,35 @@ namespace CandyCruisers
                 presentation.SetSummonChannel(true, progress);
             }
             presentation.Tick(seconds, AbilityColor, Warning ? 1 : 0);
+            if (AbilityColor == EnemyColor.Blue) TickShield(seconds, spawnSeconds, previousBeat);
+        }
+
+        private void StartShieldTrace(float startBeat)
+        {
+            shieldTraceStart = startBeat;
+            grid.GetComponent<SoundEffects>()?.PlayCue(SoundEffect.ShieldPower);
+        }
+
+        private void TickShield(float seconds, float spawnSeconds, float previousBeat)
+        {
+            float readyBeat = cooldownBeat;
             if (awaitingSpawnShield && !presentation.IsPhasing)
             {
                 awaitingSpawnShield = false;
-                if (shieldPowerRemaining > 0) grid.GetComponent<SoundEffects>()?.PlayCue(SoundEffect.ShieldPower);
+                float elapsed = Mathf.Max(0, seconds - spawnSeconds);
+                float elapsedBeats = UsesMusicClock
+                    ? music.BeatPosition - music.BeatPositionAtTime(music.PlaybackSeconds - elapsed)
+                    : elapsed / AbilityBeatClock.DefaultBeatSeconds;
+                float advancedBeats = Mathf.Max(0, beatClock.Position - previousBeat);
+                float arrivalBeat = beatClock.Position - Mathf.Clamp(elapsedBeats, 0, advancedBeats);
+                readyBeat = enemy.IsSpecial ? arrivalBeat : Mathf.Max(cooldownBeat, arrivalBeat);
             }
-            if (!awaitingSpawnShield && shieldPowerRemaining > 0)
+            if (!shieldSpent && !ShieldActive && !awaitingSpawnShield && !IsTracingShield && beatClock.Reached(readyBeat))
+                StartShieldTrace(readyBeat);
+            if (shieldTraceStart.HasValue && beatClock.Reached(shieldTraceStart.Value + ShieldTraceBeats))
             {
-                shieldPowerRemaining = Mathf.Max(0, shieldPowerRemaining - shieldSeconds);
-                if (shieldPowerRemaining < .00001f) shieldPowerRemaining = 0;
-                if (shieldPowerRemaining <= 0) ShieldActive = true;
+                shieldTraceStart = null;
+                ShieldActive = true;
             }
             RefreshShield();
         }
@@ -367,7 +387,7 @@ namespace CandyCruisers
             if (enemy.IsSpecial) return true;
             ShieldActive = false;
             shieldSpent = true;
-            shieldPowerRemaining = 0;
+            shieldTraceStart = null;
             RefreshVisuals();
             return true;
         }
@@ -379,13 +399,26 @@ namespace CandyCruisers
         }
         private void RefreshShield()
         {
-            shield.enabled = !groupShielded && AbilityColor == EnemyColor.Blue && !awaitingSpawnShield && (ShieldActive || shieldPowerRemaining > 0);
-            float progress = ShieldActive ? 1 : 1 - shieldPowerRemaining / ShieldPowerSeconds;
-            float growth = Mathf.SmoothStep(0, 1, progress);
-            shield.transform.localScale = shieldFullScale * Mathf.Max(.001f, growth);
-            shield.transform.localPosition = Vector3.down * body.sprite.bounds.extents.y * 1.1f * (1 - growth);
-            var tint = ShieldTint;
-            shield.color = new Color(tint.r, tint.g, tint.b, Mathf.Lerp(.65f, 1, growth));
+            shield.enabled = !groupShielded && !enemy.IsSpecial && AbilityColor == EnemyColor.Blue && ShieldActive;
+            shield.transform.localScale = shieldFullScale;
+            shield.color = ShieldTint;
+            if (!enemy.IsSpecial && !groupShielded && IsTracingShield && ShieldTraceProgress > 0)
+            {
+                if (circleTrace == null)
+                {
+                    circleTrace = new ShieldTrace(enemy.Visuals.Root, originalShieldMaterial, shield.sortingOrder, "Circular shield trace");
+                    const int segments = 64;
+                    var circle = new Vector3[segments + 1];
+                    for (int i = 0; i <= segments; i++)
+                    {
+                        float angle = i * (2 * Mathf.PI / segments);
+                        circle[i] = new Vector3(Mathf.Sin(angle), Mathf.Cos(angle), 0);
+                    }
+                    circleTrace.SetPath(circle);
+                }
+                circleTrace.Draw(ShieldTraceProgress, MimicAbilityVisuals.ShieldBlue, shield.sprite.bounds.extents.x * shieldFullScale.x);
+            }
+            else circleTrace?.Draw(0, ShieldTint);
             shield.sharedMaterial = IsMimicking ? MimicAbilityVisuals.Material : originalShieldMaterial;
             if (IsMimicking)
             {
@@ -401,8 +434,9 @@ namespace CandyCruisers
             if (grid != null && enemy != null) grid.Model.CancelImitation(enemy.Id);
             ShieldActive = false;
             awaitingSpawnShield = false;
-            shieldPowerRemaining = 0;
+            shieldTraceStart = null;
             if (shield != null) shield.enabled = false;
+            circleTrace?.Draw(0, ShieldTint);
             if (body != null && enemy != null) body.color = EnemyPalette.Get(AbilityColor);
             castRemaining = 0;
             imitationRemaining = 0;

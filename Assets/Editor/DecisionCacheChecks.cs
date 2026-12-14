@@ -161,8 +161,12 @@ namespace CandyCruisers.Editor
                 grid.RefreshSpecials();
                 Check(grid.Model.Revision == revision, "Ordinary Blue promotion does not alter model topology");
                 player.RefreshColor();
+                Check(player.ReadyColor == EnemyColor.Red && player.ColorWeightBuildCount == weights,
+                    "Promotion leaves the held color reachable during the trace");
+                SpecialEnemyChecks.FinishSpecialShields(grid);
+                player.RefreshColor();
                 Check(player.ReadyColor == EnemyColor.Blue && player.ColorWeightBuildCount == weights + 1,
-                    "Promotion alone invalidates shield eligibility and drops a newly blocked color");
+                    "Shield completion invalidates eligibility and drops the newly blocked color");
             });
         }
 

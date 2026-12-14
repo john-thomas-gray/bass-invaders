@@ -43,7 +43,7 @@ namespace CandyCruisers.Editor
                             Check(!ability.ShieldActive && !enemy.Visuals.Root.Find("Shield").GetComponentInChildren<SpriteRenderer>().enabled,
                                 "Ordinary Blue remains unshielded after arrival");
                             ability.Tick(ability.CooldownRemaining);
-                            ability.Tick(.35f);
+                            ability.Tick(EnemyAbilities.DefaultShieldTraceSeconds);
                             Check(ability.ShieldActive, "Shield becomes protective after power-up");
                         }
                     }

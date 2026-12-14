@@ -24,8 +24,11 @@ namespace CandyCruisers.Editor
             if (state != PlayModeStateChange.EnteredPlayMode) return;
             EditorApplication.playModeStateChanged -= OnRefillPlayMode;
             SessionState.SetBool("CandyCruisers.RefillBeatChecks", false);
-            try { RunRefillDelayEnvelope(); EditorApplication.Exit(0); }
-            catch (Exception error) { Debug.LogException(error); EditorApplication.Exit(1); }
+            int exitCode = 0;
+            try { RunRefillDelayEnvelope(); }
+            catch (Exception error) { Debug.LogException(error); exitCode = 1; }
+            finally { MetronomeCheckSettings.EndRuntime("CandyCruisers.RefillBeatChecks"); }
+            EditorApplication.Exit(exitCode);
         }
         public static void Run()
         {
@@ -167,9 +170,9 @@ namespace CandyCruisers.Editor
                 if (partial) grid.ResetColorClearStreak();
                 grid.ClearMatchingChain(blue.Id, EnemyColor.Blue);
                 int bars = partial ? 1 : 2;
-                float barBeats = GameSession.MinimumColorClearBarSequenceBeats(bars);
+                float barBeats = partial ? 1 : GameSession.MinimumColorClearBarSequenceBeats(bars);
                 float barStep = GameSession.ColorClearBarStepBeats(barBeats, bars);
-                float duration = barBeats * beat;
+                float duration = (barBeats + (partial ? 0 : FullSetCelebration.FirstJumpDelayBeats)) * beat;
                 Check(session.State == GameSession.RunState.Refilling &&
                     Mathf.Abs(session.ClearCelebration.PlaybackDuration - duration) < .0001f,
                     $"Silent full-set celebration gives every earned bar a complete fallback beat (partial={partial}, bars={bars}, actual={session.ClearCelebration.PlaybackDuration}, expected={duration}, state={session.State})");
@@ -208,49 +211,27 @@ namespace CandyCruisers.Editor
                 Check(arrivals == 1 && !session.ClearCelebration.Active && !player.CelebrationColor.HasValue,
                     "The next beat spawns one batch and ends the held celebration");
             });
-            Debug.Log("Refill delay envelope checks passed: downbeat planning, one beat per full-set bar, partial bars, silent fallback, pause, negative/long frames and exactly-once arrival.");
+            Debug.Log("Refill delay envelope checks passed: unrounded arrival planning, four-beat overlapping buildups, two beats per full-set bar, partial bars, silent fallback, pause, negative/long frames and exactly-once arrival.");
         }
 
         private static void CheckDownbeatPlanning()
         {
             foreach (bool full in new[] { false, true })
-            foreach (int offset in new[] { 0, 1, 2, 3 })
             for (int bars = 1; bars <= FullSetCelebration.MaxRewardBars; bars++)
             for (float clearBeat = -.25f; clearBeat <= 8; clearBeat += .125f)
             {
-                float minimumBarBeats = full ? GameSession.MinimumColorClearBarSequenceBeats(bars) : 1;
-                float spawnBeat = GameSession.RefillDownbeat(clearBeat, minimumBarBeats, full, offset);
-                int postBarBeats = full ? 0 : 1;
-                float barBeats = full ? minimumBarBeats : GameSession.ColorClearBarSequenceBeats(clearBeat, spawnBeat, postBarBeats);
-                float animationStart = spawnBeat - barBeats - postBarBeats;
-                Near((spawnBeat - offset) % GameplayMusicPlayer.BeatsPerMeasure, 0,
-                    "Spawn uses the corrected measure downbeat, not the preceding beat");
+                float sequence = full ? GameSession.MinimumColorClearBarSequenceBeats(bars) : 1;
+                float arrival = GameSession.RefillArrivalBeat(clearBeat, sequence, full);
+                Near(arrival, clearBeat + sequence + (full ? 3 : 1),
+                    "Arrival follows the clear phase without rounding to a downbeat");
                 if (full)
                 {
-                    Near(animationStart, Mathf.Round(animationStart), "Full-set choreography starts on a whole beat");
-                    Near(GameSession.ColorClearBarStepBeats(barBeats, bars), 1, "Full-set bars begin one beat apart");
-                    Check(animationStart + .0001f >= clearBeat && animationStart - clearBeat < GameplayMusicPlayer.BeatsPerMeasure,
-                        "Full bars wait less than one measure for their reserved sequence");
+                    Near(arrival - sequence, clearBeat + 3, "Full bars start exactly three beats after every clear");
+                    Near(GameSession.ColorClearBarStepBeats(sequence, bars), 2, "Celebration jumps start two beats apart");
                 }
-                else Near(animationStart, clearBeat, "Partial bars retain their immediate shared power-down");
-                Check(barBeats + .0001f >= minimumBarBeats,
-                    "The planned downbeat leaves at least the minimum bar animation span");
-                Check(spawnBeat - GameplayMusicPlayer.BeatsPerMeasure <
-                    (full ? Mathf.Ceil(clearBeat) : clearBeat) + minimumBarBeats + postBarBeats,
-                    "The earliest eligible downbeat is chosen without adding an unnecessary measure");
-                Near(animationStart + barBeats, spawnBeat - postBarBeats,
-                    "The count-off leads directly into the arrival downbeat");
             }
-            Near(GameSession.RefillDownbeat(6, GameSession.MinimumColorClearBarSequenceBeats(6), true), 13,
-                "Six full bars fit six beats before the following-beat downbeat");
-            Near(GameSession.RefillDownbeat(7.01f, GameSession.MinimumColorClearBarSequenceBeats(6), true), 17,
-                "A clear just after the fitting point waits for the next complete sequence");
-            foreach (int offset in new[] { 0, 1 })
-            foreach (bool full in new[] { false, true })
-            foreach (float afterOne in new[] { 0f, .001f, .02f, .5f, .99f })
-                Near(GameSession.RefillDownbeat(offset + afterOne,
-                        GameSession.MinimumColorClearBarSequenceBeats(1), full, offset), offset + 4,
-                    "One bar cleared on the first beat always fits the next downbeat, including frame delay");
+            Near(GameSession.RefillArrivalBeat(7.01f, GameSession.MinimumColorClearBarSequenceBeats(6), true), 22.01f,
+                "A fractional-beat clear retains its phase through the three-beat hold and six bars");
         }
 
         private static void CheckPlayingDownbeatSequence()
@@ -300,50 +281,37 @@ namespace CandyCruisers.Editor
                     int bars = single ? 1 : partial ? 2 : 3;
                     float minimumBarBeats = partialSet ? 1 : GameSession.MinimumColorClearBarSequenceBeats(bars);
                     bool rewarded = lifeAwarded && !partialSet;
-                    float downbeat = GameSession.RefillDownbeat(music, clearBeat, minimumBarBeats, !partialSet);
+                    float downbeat = GameSession.RefillArrivalBeat(music, clearBeat, minimumBarBeats, !partialSet);
                     if (rewarded)
-                    {
-                        float earliest = downbeat;
-                        downbeat = music.BeatPositionAtTime(began + session.ClearCelebration.PlaybackDuration) +
-                            GameSession.FullSetFleetArrivalBeats;
-                        Near((downbeat - earliest) / GameplayMusicPlayer.BeatsPerMeasure,
-                            Mathf.Round((downbeat - earliest) / GameplayMusicPlayer.BeatsPerMeasure),
-                            "An incoming life can add whole measures while preserving the arrival downbeat");
-                        Check(downbeat + .001f >= earliest, "An incoming life cannot bring the fleet in early");
-                        float entrance = player.LifeIcons.RewardEntranceDuration(player,
-                            player.LifeIcons.Gain.BarIndex, player.LifeIcons.Gain.BarCount);
-                        Check(session.ClearCelebration.FinalSpikeTime + .001f >= entrance,
-                            "The final tile waits for an entrance at the player's speed");
-                        if (downbeat > earliest + .001f)
-                            Check(music.SecondsAtBeat(downbeat - GameplayMusicPlayer.BeatsPerMeasure -
-                                minimumBarBeats / bars) - began < entrance,
-                                "Only the extra measures needed for the incoming life are added");
-                    }
+                        Near(music.BeatPositionAtTime(began + session.ClearCelebration.PlaybackDuration) +
+                            GameSession.FullSetFleetArrivalBeats, downbeat,
+                            "An incoming life does not add measures to the three-beat hold");
                     float spawnBeat = downbeat - (partialSet ? 1 : GameSession.FullSetFleetArrivalBeats);
-                    float barBeats = partialSet ? GameSession.ColorClearBarSequenceBeats(clearBeat, spawnBeat, 0) : bars;
+                    float barBeats = partialSet ? GameSession.ColorClearBarSequenceBeats(clearBeat, spawnBeat, 0) : minimumBarBeats;
                     float barStep = GameSession.ColorClearBarStepBeats(barBeats, bars);
                     float startBeat = (partialSet ? spawnBeat : downbeat) - barBeats;
                     Near(session.ClearCelebration.PlaybackDuration, music.SecondsAtBeat(spawnBeat) - began,
                         "Alignment time is included before the removals, including through tempo changes");
                     Check(startBeat + .0001f >= clearBeat, "Bar animation never starts before the clear");
                     var resting = new Rect(0, 100, 40, 5);
-                    Check(removals == 0 && arrivals == 0 && session.ClearCelebration.Color == Color.white,
-                        "Bar choreography starts white immediately after the clear");
+                    Check(removals == 0 && arrivals == 0 && (partialSet ? session.ClearCelebration.Color == Color.white : session.ClearCelebration.NextBarColor.HasValue),
+                        "Full sets accent their first bar immediately; partial power-down keeps its shared tint");
                     foreach (var color in new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green })
                         Check(session.ClearCelebration.Present(color, resting) == resting,
                             "No bar growth begins before music advances into the first slot");
                     if (!partialSet && startBeat - clearBeat > .02f)
                     {
                         SeekBeat(music, startBeat - .1f); session.Tick(100);
-                        Check(removals == 0 && session.ClearCelebration.Waiting && session.ClearCelebration.Color == Color.white,
+                        Check(removals == 0 && session.ClearCelebration.Waiting && session.ClearCelebration.NextBarColor.HasValue,
                             "Full sets hold until the planned beat, regardless of frame time");
                         foreach (var color in new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green })
                             Check(session.ClearCelebration.Present(color, resting) == resting,
                                 $"Every full bar stays at rest throughout the alignment hold (color={color}, height={session.ClearCelebration.Present(color, resting).height}, start={startBeat}, beat={music.BeatPosition})");
+                        session.Tick(ColorClearBarAnimation.Duration + .001f);
                         var slot = session.DisplayedColorClearBarColors[0];
                         Check(session.DisplayedColorClearBarRect(slot, resting, 0, 0) !=
                             session.DisplayedColorClearBarRect(slot, resting, .25f, 0),
-                            "Waiting bars continue to change height with the soundtrack");
+                            "Waiting bars resume soundtrack pulsing after the activation bounce");
                     }
                     SeekBeat(music, startBeat + Mathf.Min(barStep, spawnBeat - startBeat) * .75f);
                     session.Tick(.001f);
@@ -443,28 +411,15 @@ namespace CandyCruisers.Editor
                 {
                     music.PreviewTime = mapped ? (float?)null : 0;
                     music.PreviewTempo = tempo;
-                    float minimum = full ? bars : 1;
-                    float downbeat = GameSession.RefillDownbeat(music, clearBeat, minimum, full);
+                    float minimum = full ? GameSession.MinimumColorClearBarSequenceBeats(bars) : 1;
+                    float downbeat = GameSession.RefillArrivalBeat(music, clearBeat, minimum, full);
                     float startBeat = downbeat - (full ? GameSession.FullSetFleetArrivalBeats : 1);
-                    float countOffStart = full ? downbeat - bars : clearBeat;
-                    float earliestDownbeat = (full ? Mathf.Ceil(clearBeat) : clearBeat) + minimum + (full ? 0 : 1);
-                    Near((downbeat - music.CurrentDownbeatOffsetBeats) % GameplayMusicPlayer.BeatsPerMeasure, 0,
-                        "The completed fleet arrival targets the song's downbeat");
-                    Check(downbeat + .0001f >= earliestDownbeat &&
-                        downbeat - GameplayMusicPlayer.BeatsPerMeasure < earliestDownbeat,
-                        "The earliest fitting downbeat includes the fleet growth inside the final count-off beat");
-                    if (full)
-                    {
-                        float barStart = countOffStart;
-                        Check(barStart + .0001f >= clearBeat && barStart == Mathf.Round(barStart),
-                            $"Full bars begin on whole beats leading into one (mapped={mapped}, tempo={tempo}, clear={clearBeat}, bars={bars}, start={barStart}, downbeat={downbeat})");
-                        Check(GameplayMusicPlayer.BeatInMeasure(downbeat - 1, music.CurrentDownbeatOffsetBeats) == 4 &&
-                            GameplayMusicPlayer.BeatInMeasure(startBeat, music.CurrentDownbeatOffsetBeats) == 4,
-                            "The final bar and the fleet grow-in both run during count four");
-                        if (bars == 2)
-                            Check(GameplayMusicPlayer.BeatInMeasure(barStart, music.CurrentDownbeatOffsetBeats) == 3,
-                                "Two filled colors animate on counts three and four, never two and three");
-                    }
+                    float countOffStart = full ? downbeat - minimum : clearBeat;
+                    Near(downbeat, clearBeat + minimum + (full ? 3 : 1),
+                        "Arrival is relative to the clear, independently of tempo and measure phase");
+                    if (full) Near(countOffStart, clearBeat + 3, "Every full-set count-off begins three beats after the clear");
+                    Check(music.SecondsAtBeat(downbeat) > music.SecondsAtBeat(startBeat),
+                        "The fleet has a positive mapped growth interval before arrival");
                 }
             }
             finally { UnityEngine.Object.DestroyImmediate(root); UnityEngine.Object.DestroyImmediate(clip); }

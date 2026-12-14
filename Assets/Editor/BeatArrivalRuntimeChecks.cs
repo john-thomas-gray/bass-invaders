@@ -15,7 +15,7 @@ namespace CandyCruisers.Editor
         private static readonly FieldInfo ArrivalSeconds = typeof(GameSession).GetField("refillArrivalSeconds",
             BindingFlags.Instance | BindingFlags.NonPublic);
         private static int stage;
-        private static float landingBeat, startedBeat, firstFullBeat = float.NaN;
+        private static float clearBeat, landingBeat, startedBeat, firstFullBeat = float.NaN;
         private static float openingStartedBeat = float.NaN, openingLandingBeat;
         private static double began;
         private static bool capturedBefore, capturedLanding;
@@ -67,7 +67,7 @@ namespace CandyCruisers.Editor
                         if (presentation.IsPhasing) return;
                     Require(openingStartedBeat >= openingLandingBeat - 1.08f && openingStartedBeat < openingLandingBeat - .7f,
                         "The opening fleet also begins its build-up on four");
-                    Require(Mathf.Abs(music.BeatPosition - openingLandingBeat) < .12f && music.CurrentBeatInMeasure == 1,
+                    Require(Mathf.Abs(music.BeatPosition - openingLandingBeat) < .12f,
                         "The opening fleet first reaches full size on one");
                     Debug.Log($"Real opening arrival: grow-in started at {openingStartedBeat:F3}; full fleet at {music.BeatPosition:F3}; downbeat {openingLandingBeat:F0}.");
                     Require(music.Source.clip.name == GameplayMusicPlayer.CountingResourceName || music.PlayCountingMetronome(),
@@ -78,19 +78,22 @@ namespace CandyCruisers.Editor
                 {
                     int bars = grid.SeenColors().Count;
                     Require(bars == 2, "The reported regression uses two filled bar colors");
-                    landingBeat = GameSession.RefillDownbeat(music, music.BeatPosition, bars, true);
+                    clearBeat = music.BeatPosition;
+                    landingBeat = GameSession.RefillArrivalBeat(music, clearBeat, GameSession.MinimumColorClearBarSequenceBeats(bars), true);
                     grid.GetComponent<SoundEffects>().CuePlayed += (cue, pitch) =>
                     {
                         if (cue != SoundEffect.BarPowerUp) return;
-                        Require(music.CurrentBeatInMeasure == 3 + barCues,
-                            "Bar sounds count three and four at the start of each animation");
+                        Require(Mathf.Abs(music.BeatPosition - (clearBeat + 3 + 2 * barCues)) < .15f,
+                            "Bar cues start three beats after the clear and remain two beats apart");
                         Debug.Log($"Real bar cue {barCues + 1}: count {music.CurrentBeatInMeasure}, beat {music.BeatPosition:F3}.");
                         barCues++;
                     };
                     session.ClearCelebration.BarSpiked += (color, duration) =>
                     {
                         int count = music.CurrentBeatInMeasure;
-                        Require(count == 3 + barSpikes, "Two visible bar pulses occur on three and four, not two and three");
+                        Require(Mathf.Abs(music.BeatPosition - (clearBeat + 3 + 2 * barSpikes +
+                            FullSetCelebration.SpikePhase * (barSpikes == 1 ? 1.5f : 2))) < .15f,
+                            "Visible spikes follow the scheduled jumps without downbeat rounding");
                         var resting = new Rect(0, 100, 40, 5);
                         Require(session.ClearCelebration.Present(color, resting).height > resting.height,
                             "The counted bar is visibly rising on its spoken beat");
@@ -126,14 +129,14 @@ namespace CandyCruisers.Editor
                             Require(presentation.IsPhasing && !AtFullSize(presentation), "The fleet is still growing before one");
                         if (!capturedBefore && beat >= landingBeat - .45f)
                         {
-                            Require(music.CurrentBeatInMeasure == 4, "The visible counter reads four during the build-up");
+                            Require(music.BeatPosition < landingBeat, "Fleet growth precedes its unrounded arrival");
                             ScreenCapture.CaptureScreenshot("TestResults/beat-arrival-before-one.png");
                             capturedBefore = true;
                         }
                     }
                     if (beat >= landingBeat + .08f && !capturedLanding)
                     {
-                        Require(beat < landingBeat + .3f && music.CurrentBeatInMeasure == 1,
+                        Require(beat < landingBeat + .3f,
                             "The visible counter reads one at the landing");
                         foreach (var presentation in presentations)
                             Require(!presentation.IsPhasing && AtFullSize(presentation), "The whole fleet has landed on one");
@@ -146,7 +149,7 @@ namespace CandyCruisers.Editor
                     {
                         foreach (var presentation in presentations)
                             Require(AtFullSize(presentation), "The fleet stays at full size after the impact, without settling");
-                        Debug.Log("Beat arrival runtime checks passed: visible bar pulses on three and four, late-four grow-in, beat-one impact and stable final pose.");
+                        Debug.Log("Beat arrival runtime checks passed: three-beat hold, consecutive bar pulses, unrounded arrival and stable final pose.");
                         SessionState.SetBool(Pending, false);
                         MetronomeCheckSettings.EndRuntime(Pending);
                         EditorApplication.Exit(0);

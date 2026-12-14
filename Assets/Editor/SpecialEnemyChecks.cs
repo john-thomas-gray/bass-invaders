@@ -60,8 +60,8 @@ namespace CandyCruisers.Editor
                 Add(grid, EnemyColor.Red, 3, 0);
                 Add(grid, EnemyColor.Red, 4, 0);
                 Add(grid, EnemyColor.Red, 4, 1);
-                foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>()) ability.Tick(0);
                 grid.RefreshSpecials();
+                FinishSpecialShields(grid);
                 for (int x = 0; x < 5; x++)
                 {
                     var enemy = Add(grid, EnemyColor.Purple, x, 4);
@@ -87,6 +87,16 @@ namespace CandyCruisers.Editor
                 foreach (var effect in effects) UnityEngine.Object.DestroyImmediate(effect.gameObject);
             }
             Debug.Log("Special enemy previews rendered in portrait, landscape and tall phone views.");
+        }
+
+        internal static void FinishSpecialShields(EnemyGrid grid, float seconds = EnemyAbilities.DefaultShieldTraceSeconds)
+        {
+            foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
+            {
+                var ability = enemy.GetComponent<EnemyAbilities>();
+                if (enemy.IsSpecial && ability.AbilityColor == EnemyColor.Blue) ability.Tick(seconds);
+            }
+            grid.GroupShield.Refresh(grid);
         }
 
         public static void Run()
@@ -118,6 +128,7 @@ namespace CandyCruisers.Editor
                 Check(!blue.IsSpecial && grid.GroupShield.EdgeCount == 0, "A Blue pair remains ordinary");
                 var lower = Add(grid, EnemyColor.Blue, 1, 1);
                 grid.RefreshSpecials();
+                FinishSpecialShields(grid);
                 Check(blue.Tier == 2 && lower.Tier == 2 && !red.IsSpecial && grid.GroupShield.EdgeCount == 8,
                     "Three connected Blues upgrade and produce only the eight exterior edges of an L group");
                 Check(blue.GetComponentInChildren<SpriteRenderer>().sprite == grid.GetComponent<EnemyRowSpawner>().SpecialSprite &&
@@ -180,13 +191,26 @@ namespace CandyCruisers.Editor
                 Add(grid, EnemyColor.Blue, 2, 0);
                 var separate = Add(grid, EnemyColor.Blue, 4, 2);
                 grid.RefreshSpecials();
+                FinishSpecialShields(grid);
                 Check(!grid.GroupShield.Protects(separate.Id), "Disconnected Blue group is not shielded by another group");
                 foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>()) ability.BeginSpawnEffect();
                 grid.RefreshSpecials();
                 Check(grid.GroupShield.EdgeCount == 0, "Rigid shield waits for arrival and power-up");
-                foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>()) ability.Tick(1.15f);
+                foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>())
+                    ability.Tick(.8f + EnemyAbilities.DefaultShieldTraceSeconds / 2);
                 grid.RefreshSpecials();
-                Check(grid.GroupShield.EdgeCount == 8, "Three-cell line has only its exterior perimeter after power-up");
+                var trace = grid.transform.Find("Group shield trace core").GetComponent<LineRenderer>();
+                Check(trace.enabled && trace.positionCount >= 5 && grid.GroupShield.EdgeCount == 0 &&
+                    !grid.GroupShield.Protects(a.Id) && !grid.GroupShield.FindHit(a.transform.position + Vector3.down * 2,
+                        0, 4, .03f, out _, out _, EnemyColor.Red),
+                    "Halfway through the trace only the visual perimeter is present");
+                for (int point = 1; point < trace.positionCount; point++)
+                {
+                    var segment = trace.GetPosition(point) - trace.GetPosition(point - 1);
+                    Check(Mathf.Abs(segment.x * segment.y) < .00001f, "The group trace follows axis-aligned grid edges");
+                }
+                FinishSpecialShields(grid, EnemyAbilities.DefaultShieldTraceSeconds / 2);
+                Check(!trace.enabled && grid.GroupShield.EdgeCount == 8, "Three-cell line has only its exterior perimeter after power-up");
                 var perimeter = grid.GetComponentInChildren<MeshFilter>().sharedMesh;
                 Check(grid.GroupShield.ContourCount == 1 && perimeter.vertexCount == grid.GroupShield.EdgeCount * 9,
                     "Horizontal perimeter joins share vertices instead of overlapping edge ends");

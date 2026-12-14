@@ -323,7 +323,8 @@ namespace CandyCruisers
             if (!grid.HasColorClearBar(color) && LostBarAnimation.Active && LostBarAnimation.Visible(color))
                 return LostBarAnimation.Present(color, resting);
             if (ClearCelebration.Active && !ClearCelebration.Waiting) return ClearCelebration.Present(color, resting);
-            return ColorClearBarLevelRect(clearBarAnimation.Present(color, resting), beat, slot);
+            return clearBarAnimation.IsActive(color) ? clearBarAnimation.Present(color, resting) :
+                ColorClearBarLevelRect(resting, beat, slot);
         }
         public FullSetCelebration ClearCelebration { get; } = new FullSetCelebration();
         public FullSetCelebration LostBarAnimation { get; } = new FullSetCelebration();
@@ -336,7 +337,16 @@ namespace CandyCruisers
             if (!partialClearCelebration && player != null && ClearCelebration.LastColor == color &&
                 rewardedLifeSlot < 0 && player.ExtraLives == PlayerMovement.MaxExtraLives)
                 player.LifeIcons.Choreography.BeginFlip(musicPlayer != null ? musicPlayer.SecondsForBeats(1) : FullSetCelebration.StepDuration);
-            if (partialClearCelebration || player == null || !player.Alive || Camera.main == null) return;
+            if (!partialClearCelebration) BouncePlayerFromBar(color, duration);
+        }
+        private void OnAcquiredBarSpiked(EnemyColor color, float duration)
+        {
+            if (!grid.HasColorClearBar(color) || ClearCelebration.Active && !ClearCelebration.Waiting) return;
+            BouncePlayerFromBar(color, duration);
+        }
+        private void BouncePlayerFromBar(EnemyColor color, float duration)
+        {
+            if (player == null || !player.Alive || Camera.main == null) return;
             var colors = DisplayedColorClearBarColors;
             var camera = Camera.main;
             float left = camera.WorldToScreenPoint(new Vector3(-3, 0, 0)).x + 10 * GuiScale;
@@ -614,6 +624,7 @@ namespace CandyCruisers
             grid.FleetCleared += BeginRefill;
             ClearCelebration.BarStarted += OnCelebrationBarStarted;
             ClearCelebration.BarSpiked += OnCelebrationBarSpiked;
+            clearBarAnimation.BarSpiked += OnAcquiredBarSpiked;
             grid.MatchCleared += OnMatchCleared;
             grid.MatchColorScored += OnMatchColorScored;
             grid.OrangeBurstCleared += OnOrangeBurstCleared;
@@ -629,6 +640,7 @@ namespace CandyCruisers
             clearBarAnimation.Reset();
             ClearCelebration.BarStarted -= OnCelebrationBarStarted;
             ClearCelebration.BarSpiked -= OnCelebrationBarSpiked;
+            clearBarAnimation.BarSpiked -= OnAcquiredBarSpiked;
             if (player != null) player.SetCelebrationColor(null);
             ApplyGameplayTempo(1);
             if (IsPaused) { Time.timeScale = previousTimeScale; IsPaused = false; }
@@ -1112,24 +1124,26 @@ namespace CandyCruisers
                 int rewardBarIndex = earned.Count > 0 ? rewardSlots.IndexOf(earned[earned.Count - 1]) : 0;
                 float rewardEntrance = rewardedLifeSlot >= 0
                     ? player.LifeIcons.RewardEntranceDuration(player, rewardBarIndex, rewardSlots.Count) : 0;
-                float holdDuration = 0;
-                float[] removalBeatDurations = null;
+                float holdDuration = partialClearCelebration ? 0 : FullSetCelebration.FirstJumpDelayBeats * CurrentBeatDuration;
+                var removalBeatDurations = new float[earned.Count];
+                var buildupDurations = new float[earned.Count];
+                for (int i = 0; i < earned.Count; i++)
+                {
+                    float beats = barStepBeats;
+                    removalBeatDurations[i] = Mathf.Max(.0001f, beats * CurrentBeatDuration);
+                    buildupDurations[i] = (i == 0 ? FullSetCelebration.FirstJumpDelayBeats : FullSetCelebration.BuildupBeats) * CurrentBeatDuration;
+                }
                 refillMusicClip = null;
                 if (musicPlayer != null && earned.Count > 0 && musicPlayer.BeatClockRunning)
                 {
                     float now = musicPlayer.PlaybackSeconds;
                     float beat = musicPlayer.BeatPositionAtTime(now);
-                    float arrivalBeat = RefillDownbeat(musicPlayer, beat, barBeatCount, !partialClearCelebration);
-                    // Keep the final bounce musical without accelerating an earned life's entrance.
-                    if (rewardEntrance > 0)
-                        while (musicPlayer.SecondsAtBeat(arrivalBeat - barStepBeats) - now < rewardEntrance)
-                            arrivalBeat += GameplayMusicPlayer.BeatsPerMeasure;
+                    float arrivalBeat = RefillArrivalBeat(beat, barBeatCount, !partialClearCelebration);
                     refillArrivalSeconds = musicPlayer.SecondsAtBeat(arrivalBeat);
                     float spawnBeat = arrivalBeat - (partialClearCelebration ? 1 : FullSetFleetArrivalBeats);
                     refillSpawnSeconds = musicPlayer.SecondsAtBeat(spawnBeat);
-                    // Full bars animate on the beats leading into one (two bars: three, four).
-                    // The last bar and fleet growth share beat four instead of adding a beat after the bars.
-                    // Partial sets retain their shared power-down across the available window.
+                    // Full sets start exactly three beats after the clear, regardless of the measure phase.
+                    // Fleet growth shares the final half beat; partial sets power down immediately.
                     if (partialClearCelebration)
                         barBeatCount = ColorClearBarSequenceBeats(beat, spawnBeat, 0);
                     barStepBeats = ColorClearBarStepBeats(barBeatCount, earned.Count);
@@ -1144,13 +1158,9 @@ namespace CandyCruisers
                         float stepEnd = Mathf.Min(stepStart + barStepBeats, spawnBeat);
                         removalBeatDurations[i] = musicPlayer.SecondsAtBeat(stepEnd) -
                             musicPlayer.SecondsAtBeat(stepStart);
+                        buildupDurations[i] = musicPlayer.SecondsAtBeat(stepStart) -
+                            musicPlayer.SecondsAtBeat(stepStart - (i == 0 ? FullSetCelebration.FirstJumpDelayBeats : FullSetCelebration.BuildupBeats));
                     }
-                }
-                if (rewardEntrance > 0 && removalBeatDurations == null)
-                {
-                    float sequence = FullSetCelebration.DurationForBars(barBeatCount, CurrentBeatDuration);
-                    float finalSpike = sequence - sequence / Mathf.Max(1, earned.Count) * (1 - FullSetCelebration.SpikePhase);
-                    holdDuration = Mathf.Max(0, rewardEntrance - finalSpike);
                 }
                 float refillDuration = holdDuration + FullSetCelebration.DurationForBars(barBeatCount, CurrentBeatDuration);
                 if (removalBeatDurations != null)
@@ -1162,7 +1172,7 @@ namespace CandyCruisers
                 if (earned.Count > 0)
                 {
                     ClearCelebration.Begin(earned, plan, refillDuration, removalBeatDurations, holdDuration, partialClearCelebration,
-                        FullSetCelebration.BarOrder.ClearOrder);
+                        FullSetCelebration.BarOrder.ClearOrder, buildupDurations);
                     refillDuration = ClearCelebration.PlaybackDuration;
                     if (partialClearCelebration) soundEffects?.PlayCueForDuration(SoundEffect.BarPowerDown, refillDuration);
                 }
@@ -1171,8 +1181,12 @@ namespace CandyCruisers
                 {
                     var slots = DisplayedColorClearBarColors;
                     int barIndex = ClearCelebration.LastColor.HasValue ? slots.IndexOf(ClearCelebration.LastColor.Value) : 0;
+                    float entrance = Mathf.Min(rewardEntrance, ClearCelebration.FinalSpikeTime);
+                    float entranceSpeed = player.LifeIcons.RewardScreenSpeed(player) *
+                        (rewardEntrance / Mathf.Max(.0001f, entrance));
                     player.LifeIcons.ScheduleWaveGain(rewardedLifeSlot, musicPlayer,
-                        ClearCelebration.FinalSpikeTime, barIndex, slots.Count, ClearCelebration.FinalBarOverlaps, ClearCelebration.LastColor, rewardEntrance, player.LifeIcons.RewardScreenSpeed(player));
+                        ClearCelebration.FinalSpikeTime, barIndex, slots.Count, ClearCelebration.FinalBarOverlaps,
+                        ClearCelebration.LastColor, entrance, entranceSpeed);
                 }
                 BeginBatch(reservation, refillDuration);
                 return;
@@ -1187,21 +1201,14 @@ namespace CandyCruisers
 
         public const float FullSetFleetArrivalBeats = .5f;
 
-        public static float RefillDownbeat(float clearBeat, float minimumBarBeats, bool allBarsFull,
-            int offset = GameplayMusicPlayer.DownbeatOffsetBeats)
-        {
-            // A full set's last bar and fleet arrival both fit inside the final count-off beat.
-            float startBeat = allBarsFull ? Mathf.Ceil(clearBeat) : clearBeat;
-            float earliestArrival = startBeat + Mathf.Max(0, minimumBarBeats) + (allBarsFull ? 0 : 1);
-            return Mathf.Ceil((earliestArrival - offset) / GameplayMusicPlayer.BeatsPerMeasure) *
-                GameplayMusicPlayer.BeatsPerMeasure + offset;
-        }
+        public static float RefillArrivalBeat(float clearBeat, float barBeats, bool allBarsFull) =>
+            clearBeat + Mathf.Max(0, barBeats) + (allBarsFull ? FullSetCelebration.FirstJumpDelayBeats : 1);
 
-        public static float RefillDownbeat(GameplayMusicPlayer music, float clearBeat, float minimumBarBeats,
-            bool allBarsFull) => RefillDownbeat(clearBeat, minimumBarBeats, allBarsFull, music.CurrentDownbeatOffsetBeats);
+        public static float RefillArrivalBeat(GameplayMusicPlayer music, float clearBeat, float barBeats,
+            bool allBarsFull) => RefillArrivalBeat(clearBeat, barBeats, allBarsFull);
 
         public static float MinimumColorClearBarSequenceBeats(int earnedBars) =>
-            Mathf.Max(0, earnedBars);
+            Mathf.Max(0, earnedBars) * FullSetCelebration.JumpIntervalBeats;
 
         public static float ColorClearBarSequenceBeats(float clearBeat, float spawnBeat, int postBarBeats) =>
             Mathf.Max(0, spawnBeat - clearBeat - Mathf.Max(0, postBarBeats));
@@ -1218,7 +1225,7 @@ namespace CandyCruisers
             else if (musicPlayer != null && musicPlayer.BeatClockRunning && musicPlayer.Source.clip != null)
             {
                 float now = musicPlayer.PlaybackSeconds;
-                float downbeat = RefillDownbeat(musicPlayer, musicPlayer.BeatPositionAtTime(now), 0, false);
+                float downbeat = RefillArrivalBeat(musicPlayer, musicPlayer.BeatPositionAtTime(now), 0, false);
                 refillMusicClip = musicPlayer.Source.clip;
                 refillMusicSeconds = now;
                 refillSpawnSeconds = musicPlayer.SecondsAtBeat(downbeat - 1);
@@ -1317,6 +1324,11 @@ namespace CandyCruisers
         {
             MenuBacklight.Shutdown();
             MenuIntroAnimation.Shutdown();
+            if (celebrationBarShaftTexture != null)
+            {
+                if (Application.isPlaying) Destroy(celebrationBarShaftTexture);
+                else DestroyImmediate(celebrationBarShaftTexture);
+            }
             if (blackout != null)
             {
                 if (Application.isPlaying) Destroy(blackout.gameObject);
@@ -2581,13 +2593,17 @@ namespace CandyCruisers
                 // The enlarged bar stays inside the playfield, including the end slots.
                 animated.width = Mathf.Min(animated.width, width);
                 animated.x = Mathf.Clamp(animated.x, x, x + width - animated.width);
+                float illumination = ClearCelebration.IlluminationFor(color);
+                bool nextBar = ClearCelebration.IsNextBar(color);
+                if (nextBar) DrawCelebrationBarLightShaft(camera, color, resting, opacity, illumination);
                 float drain = losingPower ? LostBarAnimation.PowerDownProgressFor(color) : ClearCelebration.PowerDownProgressFor(color);
                 if (losingPower || transitioning && (ClearCelebration.SimultaneousPowerDown || drain > 0))
                     DrawPoweringDownColorClearBar(color, animated, opacity, drain);
                 else DrawPoweredColorClearBar(color, animated, opacity, beat, i);
-                float illumination = ClearCelebration.IlluminationFor(color);
-                if (illumination > 0) DrawCelebrationBarIllumination(color, animated, opacity, illumination);
-                if (ClearCelebration.IsNextBar(color)) DrawCelebrationBarOutline(animated, opacity, illumination);
+                float barIllumination = !losingPower && !transitioning ?
+                    Mathf.Max(illumination, clearBarAnimation.IlluminationFor(color)) : illumination;
+                if (barIllumination > 0) DrawCelebrationBarIllumination(color, animated, opacity, barIllumination);
+                if (nextBar) DrawCelebrationBarOutline(animated, opacity, illumination);
             }
             var comboRect = ComboMultiplierRestRect(x, textWidth, y, viewHeight);
             int comboFontSize = GameplayComboFontSize(viewHeight);
@@ -2644,6 +2660,37 @@ namespace CandyCruisers
             shine.a = .35f * opacity;
             GUI.color = shine;
             GUI.DrawTexture(new Rect(level.x, level.y, level.width, Mathf.Min(3, level.height * .28f)), Texture2D.whiteTexture);
+        }
+
+        private Texture2D celebrationBarShaftTexture;
+        private void DrawCelebrationBarLightShaft(Camera camera, EnemyColor color, Rect resting, float opacity, float illumination)
+        {
+            if (player == null || illumination <= 0) return;
+            // Stable actor bounds exclude the hop, flip, and squash of the artwork.
+            var bounds = CharacterVisuals.Ensure(player.gameObject).HitBounds;
+            float height = Mathf.Abs(camera.WorldToScreenPoint(bounds.max).y -
+                camera.WorldToScreenPoint(bounds.min).y) / GuiScale * 2 * ClearCelebration.ShaftExtensionFor(color);
+            if (celebrationBarShaftTexture == null)
+            {
+                const int size = 32;
+                celebrationBarShaftTexture = new Texture2D(size, size, TextureFormat.RGBA32, false, true) {
+                    name = "Celebration bar light shaft", hideFlags = HideFlags.HideAndDontSave,
+                    wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+                };
+                var pixels = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float topFade = 1 - Mathf.SmoothStep(0, 1, ((float)y / (size - 1) - .35f) / .65f);
+                    pixels[y * size + x] = new Color(1, 1, 1, topFade);
+                }
+                celebrationBarShaftTexture.SetPixels(pixels);
+                celebrationBarShaftTexture.Apply(false, true);
+            }
+            var light = Color.Lerp(EnemyPalette.Get(color), Color.white, .25f);
+            light.a = .6f * opacity * Mathf.Lerp(.35f, 1, illumination);
+            GUI.color = light;
+            GUI.DrawTexture(new Rect(resting.x + resting.width * .05f, resting.y - height, resting.width * .9f, height), celebrationBarShaftTexture);
         }
 
         private static void DrawCelebrationBarIllumination(EnemyColor color, Rect rect, float opacity, float illumination)

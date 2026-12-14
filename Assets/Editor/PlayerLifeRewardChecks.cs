@@ -224,9 +224,10 @@ namespace CandyCruisers.Editor
                 if (rewarded)
                 {
                     Near(player.LifeIcons.Gain.LaunchAt, spike, "Earned life shares the final bar's spike time");
-                    Check(spike + .001f >= player.LifeIcons.RewardEntranceDuration(player,
-                        player.LifeIcons.Gain.BarIndex, player.LifeIcons.Gain.BarCount),
-                        "The final bounce leaves enough time to enter at the player's movement speed");
+                    Near(player.LifeIcons.Gain.LaunchAt - player.LifeIcons.Gain.EnterAt,
+                        Mathf.Min(spike, player.LifeIcons.RewardEntranceDuration(player,
+                            player.LifeIcons.Gain.BarIndex, player.LifeIcons.Gain.BarCount)),
+                        "The life entrance fits the fixed four-beat countdown without extending it");
                     Check(player.LifeIcons.RewardColor == session.ClearCelebration.LastColor &&
                         session.ProgressBarColor == session.ClearCelebration.Color,
                         "The incoming life reserves its final-bar color while the frame follows the upcoming bar");

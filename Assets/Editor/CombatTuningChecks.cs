@@ -58,14 +58,20 @@ namespace CandyCruisers.Editor
                 ability.Tick(wait - .01f);
                 Check(!shield.enabled && !ability.ShieldActive, "Ordinary shield remains absent until cooldown expires");
                 ability.Tick(ability.CooldownRemaining);
-                Check(shield.enabled && !ability.ShieldActive && shield.transform.localScale.x < fullScale.x * .01f,
-                    "Shield begins at a point only after the cooldown");
-                Check(shield.transform.localPosition.y < 0, "Power-up point is in front of the enemy");
-                ability.Tick(.175f);
-                Near(shield.transform.localScale.x / fullScale.x, .5f, "Shield expands gradually");
-                Check(!ability.Absorb(EnemyColor.Red), "Incomplete shield is not secretly protective");
-                ability.Tick(.175f);
-                Check(ability.ShieldActive && shield.transform.localPosition == Vector3.zero, "Completed shield returns to its original shape and position");
+                Check(!shield.enabled && !ability.ShieldActive, "Shield begins tracing after the cooldown");
+                float traceSeconds = EnemyAbilities.DefaultShieldTraceSeconds;
+                ability.Tick(traceSeconds / 2);
+                var line = blue.Visuals.Root.Find("Circular shield trace core").GetComponent<LineRenderer>();
+                Check(line.enabled && !shield.enabled && !ability.Absorb(EnemyColor.Red), "Incomplete trace is visible and cannot absorb shots");
+                Vector3 start = line.GetPosition(0);
+                Vector3 tip = line.GetPosition(line.positionCount - 1);
+                Near(start.magnitude, shield.sprite.bounds.extents.x * fullScale.x, "Trace uses the final ring radius");
+                Near((start + tip).magnitude, 0, "Two beats trace half the circle");
+                ability.Tick(traceSeconds / 2 - .01f);
+                Check(!ability.ShieldActive && line.enabled, "Shield remains in progress just before four beats");
+                ability.Tick(.01f);
+                Check(ability.ShieldActive && shield.enabled && !line.enabled && shield.transform.localPosition == Vector3.zero,
+                    "Four beats complete the ring and enable the original shield");
                 var bodyBounds = blue.GetComponentInChildren<SpriteRenderer>().bounds;
                 Near(shield.bounds.size.x, bodyBounds.size.x * 1.25f,
                     "Shield retains its original radius and thickness as a full ring");
@@ -83,7 +89,7 @@ namespace CandyCruisers.Editor
                 ability.BeginSpawnEffect();
                 ability.Tick(1.15f);
                 Check(!ability.ShieldActive && !shield.enabled, "Long-frame arrival does not bypass the initial cooldown");
-                ability.Tick(ability.CooldownRemaining + .35f);
+                ability.Tick(ability.CooldownRemaining + EnemyAbilities.DefaultShieldTraceSeconds);
                 Check(ability.ShieldActive, "Long-frame cooldown and power-up agree with stepped animation");
                 ability.BeginSpawnEffect();
                 ability.Tick(100);

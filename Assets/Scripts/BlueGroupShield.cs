@@ -15,6 +15,10 @@ namespace CandyCruisers
         private readonly List<Edge> edges = new List<Edge>();
         private readonly List<List<int>> contours = new List<List<int>>();
         private int contourCount;
+        private int activeEdgeCount, activeContourCount;
+        private readonly List<ShieldTrace> traces = new List<ShieldTrace>();
+        private readonly List<EnemyAbilities> traceSources = new List<EnemyAbilities>();
+        private EnemyGrid grid;
         private Mesh band;
         private MeshRenderer bandRenderer;
         private readonly List<Vector3> vertices = new List<Vector3>();
@@ -23,6 +27,7 @@ namespace CandyCruisers
         private readonly HashSet<int> protectedIds = new HashSet<int>();
         private readonly HashSet<int> yellowIds = new HashSet<int>();
         private readonly Dictionary<int, int> owners = new Dictionary<int, int>();
+        private readonly Dictionary<int, int> tracingOwners = new Dictionary<int, int>();
         private readonly int[] cachedIds = new int[GridModel.Columns * GridModel.Rows];
         private readonly int[] cachedStates = new int[GridModel.Columns * GridModel.Rows];
         private readonly int[] outgoingEdges = new int[(GridModel.Columns + 1) * (GridModel.Rows + 1) * 4];
@@ -31,15 +36,21 @@ namespace CandyCruisers
         private bool hasSnapshot;
         private float cachedSpacing;
         public int RebuildCount { get; private set; }
-        public int EdgeCount => edges.Count;
-        public int ContourCount => contourCount;
+        public int EdgeCount => activeEdgeCount;
+        public int ContourCount => activeContourCount;
         public bool Protects(int id) => protectedIds.Contains(id);
         public bool Blocks(int id, EnemyColor shotColor) => Protects(id) &&
             shotColor != (yellowIds.Contains(id) ? EnemyColor.Yellow : EnemyColor.Blue);
         private Color Tint(int owner) => yellowIds.Contains(owner) ? MimicAbilityVisuals.ShieldYellow : MimicAbilityVisuals.ShieldBlue;
 
+        private void LateUpdate()
+        {
+            if (traceSources.Count > 0) Refresh(grid);
+        }
+
         public void Refresh(EnemyGrid grid)
         {
+            this.grid = grid;
             // Check exact state rather than a frame number: abilities and hits can change
             // protection several times within a frame. Grid transforms need no local mesh rebuild.
             bool changed = !hasSnapshot || cachedSpacing != grid.Spacing;
@@ -51,15 +62,20 @@ namespace CandyCruisers
                 var enemy = cell == null ? null : grid.View(cell.Id);
                 var ability = enemy != null ? enemy.GetComponent<EnemyAbilities>() : null;
                 int id = cell?.Id ?? 0;
-                int state = cell == null ? 0 : 1 + (int)cell.Color * 8 +
+                int state = cell == null ? 0 : 1 + (int)cell.Color * 16 +
                     (enemy != null && enemy.IsSpecial ? 1 : 0) +
                     (ability != null && ability.isActiveAndEnabled && ability.ShieldActive ? 2 : 0) +
-                    (ability != null && ability.YellowBlueShield ? 4 : 0);
+                    (ability != null && ability.YellowBlueShield ? 4 : 0) +
+                    (ability != null && ability.isActiveAndEnabled && ability.IsTracingShield && enemy.IsSpecial ? 8 : 0);
                 changed |= cachedIds[index] != id || cachedStates[index] != state;
                 cachedIds[index] = id;
                 cachedStates[index] = state;
             }
-            if (!changed) return;
+            if (!changed)
+            {
+                DrawTraces();
+                return;
+            }
             hasSnapshot = true;
             cachedSpacing = grid.Spacing;
             RebuildCount++;
@@ -70,6 +86,7 @@ namespace CandyCruisers
             protectedIds.Clear();
             yellowIds.Clear();
             owners.Clear();
+            tracingOwners.Clear();
             visited.Clear();
             for (int row = 0; row < GridModel.Rows; row++)
             for (int column = 0; column < GridModel.Columns; column++)
@@ -78,55 +95,60 @@ namespace CandyCruisers
                 if (cell == null || cell.Color != EnemyColor.Blue || !visited.Add(cell.Id)) continue;
                 var group = grid.Model.ColorGroup(cell.Id);
                 int source = 0;
+                int tracingSource = 0;
+                float furthestTrace = -1;
                 foreach (var member in group)
                 {
                     visited.Add(member.Id);
                     var enemy = grid.View(member.Id);
+                    if (enemy == null || !enemy.IsSpecial) continue;
                     var ability = enemy.GetComponent<EnemyAbilities>();
-                    if (enemy.IsSpecial && ability != null && ability.isActiveAndEnabled && ability.ShieldActive) source = member.Id;
+                    if (ability == null || !ability.isActiveAndEnabled) continue;
+                    if (ability.ShieldActive) source = member.Id;
+                    if (ability.IsTracingShield && ability.ShieldTraceProgress > furthestTrace)
+                    {
+                        tracingSource = member.Id;
+                        furthestTrace = ability.ShieldTraceProgress;
+                    }
                 }
-                if (source == 0) continue;
+                if (source == 0 && tracingSource == 0) continue;
                 foreach (var member in group)
                 {
-                    protectedIds.Add(member.Id);
-                    owners[member.Id] = source;
+                    if (source != 0)
+                    {
+                        protectedIds.Add(member.Id);
+                        owners[member.Id] = source;
+                    }
+                    else tracingOwners[member.Id] = tracingSource;
                 }
             }
             foreach (var enemy in enemyBuffer)
             {
                 var ability = enemy.GetComponent<EnemyAbilities>();
-                if (ability == null || !ability.isActiveAndEnabled || !ability.YellowBlueShield || !ability.ShieldActive) continue;
-                protectedIds.Add(enemy.Id);
-                yellowIds.Add(enemy.Id);
-                owners[enemy.Id] = enemy.Id;
-            }
-            // Trace one union of shielded cells. Shared edges vanish even when their colors differ.
-            for (int row = 0; row < GridModel.Rows; row++)
-            for (int column = 0; column < GridModel.Columns; column++)
-            {
-                var member = grid.Model.At(column, row);
-                if (member == null || !Protects(member.Id)) continue;
-                int source = owners[member.Id];
-                var center = grid.CellPosition(column, row);
-                float half = grid.Spacing / 2;
-                var tl = center + new Vector3(-half, half, 0);
-                var tr = center + new Vector3(half, half, 0);
-                var bl = center + new Vector3(-half, -half, 0);
-                var br = center + new Vector3(half, -half, 0);
-                bool ShieldAt(int x, int y)
+                if (ability == null || !ability.isActiveAndEnabled || !ability.YellowBlueShield) continue;
+                if (ability.ShieldActive)
                 {
-                    var cell = grid.Model.At(x, y);
-                    return cell != null && Protects(cell.Id);
+                    protectedIds.Add(enemy.Id);
+                    yellowIds.Add(enemy.Id);
+                    owners[enemy.Id] = enemy.Id;
                 }
-                if (!ShieldAt(column, row - 1)) AddEdge(new Vector2Int(column, row), new Vector2Int(column + 1, row), tl, tr, source);
-                if (!ShieldAt(column + 1, row)) AddEdge(new Vector2Int(column + 1, row), new Vector2Int(column + 1, row + 1), tr, br, source);
-                if (!ShieldAt(column, row + 1)) AddEdge(new Vector2Int(column + 1, row + 1), new Vector2Int(column, row + 1), br, bl, source);
-                if (!ShieldAt(column - 1, row)) AddEdge(new Vector2Int(column, row + 1), new Vector2Int(column, row), bl, tl, source);
+                else if (ability.IsTracingShield) tracingOwners[enemy.Id] = enemy.Id;
             }
-            TraceContours(0, edges.Count);
+
+            // Only completed contours enter the collision and active mesh ranges.
+            BuildEdges(grid, owners, false);
+            activeEdgeCount = edges.Count;
+            TraceContours(0, activeEdgeCount, false);
+            activeContourCount = contourCount;
+            if (tracingOwners.Count > 0)
+            {
+                BuildEdges(grid, tracingOwners, true);
+                TraceContours(activeEdgeCount, edges.Count, true);
+            }
+            RebuildTraces();
             foreach (var enemy in enemyBuffer)
                 enemy.GetComponent<EnemyAbilities>()?.SetGroupShielded(Protects(enemy.Id));
-            if (band == null && edges.Count > 0)
+            if (band == null && activeEdgeCount > 0)
             {
                 var child = new GameObject("Rigid Blue perimeter", typeof(MeshFilter), typeof(MeshRenderer));
                 child.transform.SetParent(transform, false);
@@ -139,7 +161,7 @@ namespace CandyCruisers
             }
             if (band == null) return;
             vertices.Clear(); colors.Clear(); triangles.Clear();
-            for (int contourIndex = 0; contourIndex < contourCount; contourIndex++)
+            for (int contourIndex = 0; contourIndex < activeContourCount; contourIndex++)
             {
                 var contour = contours[contourIndex];
                 int cornerCount = contour.Count;
@@ -180,7 +202,62 @@ namespace CandyCruisers
             band.Clear();
             band.SetVertices(vertices); band.SetColors(colors); band.SetTriangles(triangles, 0);
             band.RecalculateBounds();
-            bandRenderer.enabled = edges.Count > 0;
+            bandRenderer.enabled = activeEdgeCount > 0;
+        }
+
+        private void BuildEdges(EnemyGrid grid, Dictionary<int, int> cellOwners, bool tracing)
+        {
+            for (int row = 0; row < GridModel.Rows; row++)
+            for (int column = 0; column < GridModel.Columns; column++)
+            {
+                var cell = grid.Model.At(column, row);
+                if (cell == null || !cellOwners.TryGetValue(cell.Id, out int source)) continue;
+                var center = grid.CellPosition(column, row);
+                float half = grid.Spacing / 2;
+                var tl = center + new Vector3(-half, half, 0);
+                var tr = center + new Vector3(half, half, 0);
+                var bl = center + new Vector3(-half, -half, 0);
+                var br = center + new Vector3(half, -half, 0);
+                bool SameShieldAt(int x, int y)
+                {
+                    var neighbor = grid.Model.At(x, y);
+                    return neighbor != null && cellOwners.TryGetValue(neighbor.Id, out int owner) && (!tracing || owner == source);
+                }
+                if (!SameShieldAt(column, row - 1)) AddEdge(new Vector2Int(column, row), new Vector2Int(column + 1, row), tl, tr, source);
+                if (!SameShieldAt(column + 1, row)) AddEdge(new Vector2Int(column + 1, row), new Vector2Int(column + 1, row + 1), tr, br, source);
+                if (!SameShieldAt(column, row + 1)) AddEdge(new Vector2Int(column + 1, row + 1), new Vector2Int(column, row + 1), br, bl, source);
+                if (!SameShieldAt(column - 1, row)) AddEdge(new Vector2Int(column, row + 1), new Vector2Int(column, row), bl, tl, source);
+            }
+        }
+
+        private void RebuildTraces()
+        {
+            traceSources.Clear();
+            for (int index = activeContourCount; index < contourCount; index++)
+            {
+                var contour = contours[index];
+                var source = grid.View(edges[contour[0]].Owner);
+                int traceIndex = traceSources.Count;
+                traceSources.Add(source.GetComponent<EnemyAbilities>());
+                if (traceIndex == traces.Count)
+                    traces.Add(new ShieldTrace(transform, EnemyPresentation.StableEffectMaterial(source.Visuals.Body), 14, "Group shield trace"));
+                var path = new Vector3[contour.Count + 1];
+                for (int point = 0; point < contour.Count; point++) path[point] = edges[contour[point]].A;
+                path[contour.Count] = path[0];
+                traces[traceIndex].SetPath(path);
+            }
+            for (int index = traceSources.Count; index < traces.Count; index++) traces[index].Draw(0, Color.clear);
+            DrawTraces();
+        }
+
+        private void DrawTraces()
+        {
+            for (int i = 0; i < traceSources.Count; i++)
+            {
+                var source = traceSources[i];
+                Color tint = source.YellowBlueShield ? MimicAbilityVisuals.ShieldYellow : MimicAbilityVisuals.ShieldBlue;
+                traces[i].Draw(source.ShieldTraceProgress, tint);
+            }
         }
 
         private void OnDestroy()
@@ -196,7 +273,7 @@ namespace CandyCruisers
             edges.Add(new Edge { From = from, To = to, A = a, B = b, Owner = owner });
         }
 
-        private void TraceContours(int firstEdge, int endEdge)
+        private void TraceContours(int firstEdge, int endEdge, bool tracing)
         {
             for (int startEdge = firstEdge; startEdge < endEdge; startEdge++)
             {
@@ -218,7 +295,7 @@ namespace CandyCruisers
                         closed = true;
                         break;
                     }
-                    current = FindNextEdge(edge.To, edge.To - edge.From, firstEdge, endEdge);
+                    current = FindNextEdge(edge, firstEdge, endEdge, tracing);
                     if (current < 0) break;
                 }
                 if (!closed || contour.Count < 4) continue;
@@ -227,8 +304,9 @@ namespace CandyCruisers
             }
         }
 
-        private int FindNextEdge(Vector2Int vertex, Vector2Int incoming, int firstEdge, int endEdge)
+        private int FindNextEdge(Edge incoming, int firstEdge, int endEdge, bool tracing)
         {
+            Vector2Int vertex = incoming.To;
             int selected = -1;
             int bestPriority = int.MaxValue;
             int firstSlot = (vertex.y * (GridModel.Columns + 1) + vertex.x) * 4;
@@ -237,8 +315,8 @@ namespace CandyCruisers
                 int i = outgoingEdges[firstSlot + direction];
                 if (i < firstEdge || i >= endEdge) continue;
                 var candidate = edges[i];
-                if (candidate.Traced || candidate.From != vertex) continue;
-                int incomingDirection = DirectionIndex(incoming);
+                if (candidate.Traced || tracing && candidate.Owner != incoming.Owner) continue;
+                int incomingDirection = DirectionIndex(incoming.To - incoming.From);
                 int outgoingDirection = DirectionIndex(candidate.To - candidate.From);
                 int turn = (outgoingDirection - incomingDirection + 4) % 4;
                 int priority = turn == 1 ? 0 : turn == 0 ? 1 : turn == 3 ? 2 : 3;
@@ -270,8 +348,9 @@ namespace CandyCruisers
 
         public void AddShotLaneBoundaries(List<float> positions, float radius)
         {
-            foreach (var edge in edges)
+            for (int i = 0; i < activeEdgeCount; i++)
             {
+                var edge = edges[i];
                 float a = transform.TransformPoint(edge.A).x, b = transform.TransformPoint(edge.B).x;
                 positions.Add(Mathf.Min(a, b) - .0175f - radius + .00001f);
                 positions.Add(Mathf.Max(a, b) + .0175f + radius - .00001f);
@@ -282,8 +361,9 @@ namespace CandyCruisers
         {
             id = 0;
             distance = float.PositiveInfinity;
-            foreach (var edge in edges)
+            for (int i = 0; i < activeEdgeCount; i++)
             {
+                var edge = edges[i];
                 if (shotColor.HasValue && !Blocks(edge.Owner, shotColor.Value)) continue;
                 Vector3 a = transform.TransformPoint(edge.A), b = transform.TransformPoint(edge.B);
                 if (origin.x + radius < Mathf.Min(a.x, b.x) - .0175f || origin.x - radius > Mathf.Max(a.x, b.x) + .0175f) continue;

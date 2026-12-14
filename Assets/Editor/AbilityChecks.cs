@@ -21,7 +21,7 @@ namespace CandyCruisers.Editor
                 var red = Add(grid, EnemyColor.Red, 0, 0);
                 var ability = blue.GetComponent<EnemyAbilities>();
                 Check(!ability.ShieldActive && !ability.Absorb(EnemyColor.Red), "Ordinary Blue starts unshielded");
-                ability.Tick(ability.CooldownRemaining + .35f);
+                ability.Tick(ability.CooldownRemaining + EnemyAbilities.DefaultShieldTraceSeconds);
                 Check(ability.ShieldActive, "Blue powers up after its initial cooldown");
                 Check(!ability.Absorb(EnemyColor.Blue) && ability.ShieldActive, "Matching color bypasses shield");
                 var tongue = shot.GetComponent<TongueShot>();
@@ -31,7 +31,7 @@ namespace CandyCruisers.Editor
                 Check(!ability.ShieldActive && grid.Model.Count == 2 && !tongue.Active, "Shield stops mismatch before enemy behind it");
                 ability.Tick(ability.CooldownRemaining * .5f);
                 Check(!ability.ShieldActive, "Shield stays down during cooldown");
-                ability.Tick(ability.CooldownRemaining + .35f);
+                ability.Tick(ability.CooldownRemaining + EnemyAbilities.DefaultShieldTraceSeconds);
                 Check(!ability.ShieldActive && !ability.Absorb(EnemyColor.Red), "Spent shield never recharges");
                 for (int i = 0; i < 600; i++) ability.Tick(.1f);
                 Check(!ability.ShieldActive, "Spent shield stays down across small frame steps");

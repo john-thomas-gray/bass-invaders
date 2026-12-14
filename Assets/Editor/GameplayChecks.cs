@@ -110,11 +110,11 @@ namespace CandyCruisers.Editor
                     ability.BeginSpawnEffect();
                     ability.Tick(.8f);
                     ability.Tick(ability.CooldownRemaining);
-                    ability.Tick(.175f);
+                    ability.Tick(EnemyAbilities.DefaultShieldTraceSeconds / 2);
                 }
             Capture(540, 960, "shield-powerup");
             foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
-                if (enemy.Color == EnemyColor.Blue) enemy.GetComponent<EnemyAbilities>().Tick(.175f);
+                if (enemy.Color == EnemyColor.Blue) enemy.GetComponent<EnemyAbilities>().Tick(EnemyAbilities.DefaultShieldTraceSeconds / 2);
             Capture(540, 960, "shield-active");
             tongue.TryFire(EnemyColor.Red, 10, true);
             tongue.Tick(.0625f);

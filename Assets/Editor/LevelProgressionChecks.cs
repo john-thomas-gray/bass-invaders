@@ -808,6 +808,7 @@ namespace CandyCruisers.Editor
                 var session = sessionRoot.AddComponent<GameSession>(); session.LevelCatalog = catalog;
                 // This fixture validates gameplay art; a new session now starts in the main menu.
                 typeof(GameSession).GetProperty("State").SetValue(session, GameSession.RunState.Playing);
+                session.Progress.Reset(7);
                 var framing = root.GetComponent<GameplayFraming>();
                 var camera = root.GetComponent<Camera>(); camera.orthographic = true;
                 framing.SetSession(session); framing.SetBackground(background);
@@ -832,12 +833,28 @@ namespace CandyCruisers.Editor
                         "Repeated updates do not drift or rotate configured art");
                     framing.SetWaveCrunch(0);
                 }
-                session.Progress.Reset(2); framing.TickBackground(0);
-                Check(!background.enabled && camera.backgroundColor == Color.black, "Unassigned next-level image restores black");
+                second.backgroundImage = Resources.Load<Sprite>("bg-level-2");
+                session.Progress.RegisterClear(1, true);
+                framing.TickBackground(GameplayFraming.BackgroundScrollSeconds);
+                Check(session.Progress.Level == 8 && framing.DisplayedBackgroundIndex == 1 &&
+                    background.sprite == second.backgroundImage, "Clearing a later starting level advances to the second background");
+                var properties = new MaterialPropertyBlock();
+                background.GetPropertyBlock(properties);
+                var mask = Resources.Load<Texture2D>("bg-level-2-flash-mask");
+                Check(mask != null && mask.width == 1080 && mask.height == 1920 && properties.GetTexture("_CloudFlashMask") == mask,
+                    "Second background uses its cloud highlight mask even when the gameplay level is eight");
+                session.Progress.Reset(99); framing.TickBackground(0);
+                Check(framing.DisplayedBackgroundIndex == 0 && background.sprite == image,
+                    "A new run at level 99 resets to the first background");
+                second.backgroundImage = null;
+                session.Progress.RegisterClear(1, true);
+                framing.TickBackground(0);
+                Check(!background.enabled && camera.backgroundColor == Color.black, "An unassigned background restores black");
             }
             finally
             {
                 first.backgroundImage = null;
+                second.backgroundImage = null;
                 GameplayFraming.ForceIphoneNotchOffsetForTests = false;
                 UnityEngine.Object.DestroyImmediate(root); UnityEngine.Object.DestroyImmediate(background.gameObject);
                 UnityEngine.Object.DestroyImmediate(sessionRoot); UnityEngine.Object.DestroyImmediate(image); UnityEngine.Object.DestroyImmediate(texture);

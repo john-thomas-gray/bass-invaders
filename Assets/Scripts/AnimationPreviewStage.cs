@@ -23,7 +23,7 @@ namespace CandyCruisers
             GameOver, RedShot, GreenTempo, PurpleSummon, YellowImitation, OrangeBurst, MissileGaze,
             StartGame, LevelTransitions,
             PerformanceSuite, PerformanceShieldMesh, PerformancePreparedSounds,
-            PerformanceDeathPool, PerformanceMimicConnectivity, PerformancePlayerReachability
+            PerformanceDeathPool, PerformanceMimicConnectivity, PerformancePlayerReachability, ShieldSpawn
         }
 
         public static AnimationPreviewStage Instance { get; private set; }
@@ -50,6 +50,9 @@ namespace CandyCruisers
         public GameSession Session { get; private set; }
         public PlayerMovement Player { get; private set; }
         public EnemyGrid Grid { get; private set; }
+        public int ShieldSpawnScenario => shieldSpawn?.Index ?? -1;
+        public string ShieldSpawnTitle => shieldSpawn?.Title ?? "";
+        private ShieldSpawnPreview shieldSpawn;
         private GameplayMusicPlayer music;
         private AudioClip clockClip;
         private EnemyRowSpawner spawner;
@@ -113,6 +116,7 @@ namespace CandyCruisers
             AudioListener.pause = true;
             Time.timeScale = Mathf.Clamp(Speed, .1f, 2);
             Session = null; Player = null; Grid = null; music = null; gazeMissile = null;
+            shieldSpawn = null;
             cues.Clear(); nextCue = 0; Elapsed = 0; ScenarioSeconds = 3;
             ResetPerformancePreview();
             ShotsFired = SummonsShown = ImitationsShown = MissileHits = 0;
@@ -172,6 +176,7 @@ namespace CandyCruisers
                 cues[nextCue++].action();
             }
             TickSummonPreview(seconds);
+            shieldSpawn?.Tick(music.BeatPosition, seconds);
             if (IsPerformancePreview) TickPerformanceScenario();
             if (shotMotion) TickMotion(seconds);
             if (Session.State != GameSession.RunState.MainMenu)
@@ -191,7 +196,8 @@ namespace CandyCruisers
 
         private void Prepare()
         {
-            Session.StartLevel = Selected == Animation.LevelTransitions ? 1 : Level;
+            Session.StartLevel = Selected == Animation.LevelTransitions ? 1 :
+                Selected == Animation.ShieldSpawn ? 19 : Level;
             if (Selected == Animation.MenuArrival)
             {
                 if ((int)MenuEntrance < 0)
@@ -227,6 +233,13 @@ namespace CandyCruisers
             if (IsPerformancePreview)
             {
                 PreparePerformanceScenarios();
+                return;
+            }
+            if (Selected == Animation.ShieldSpawn)
+            {
+                shieldSpawn = new ShieldSpawnPreview(Grid, Add, ClearEnemies);
+                shieldSpawn.Tick(0, 0);
+                ScenarioSeconds = music.SecondsForBeats(ShieldSpawnPreview.TotalBeats);
                 return;
             }
             if (Selected != Animation.LevelTransitions) Add(Color, 2, 1);
@@ -384,21 +397,22 @@ namespace CandyCruisers
                 var primer = Add(EnemyColor.Yellow, 0, 0);
                 Grid.ClearMatchingChain(primer.Id, primer.Color);
             }
-            float spacing = Selected == Animation.ShieldDeflection ?
-                3 + 3 / TongueShot.DeflectedReturnSpeed(Level) : 2.6f;
+            bool deflection = Selected == Animation.ShieldDeflection;
+            float windup = deflection ? music.SecondsForBeats(EnemyAbilities.ShieldTraceBeats) + .15f : .65f;
+            float spacing = deflection ? windup + 3 + 3 / TongueShot.DeflectedReturnSpeed(Level) : 2.6f;
             for (int i = 0; i < 5; i++)
             {
                 int context = i;
                 float start = .5f + i * spacing;
-                At(start, () => BeginShotContext(context));
-                At(start + .65f, () => { Player.ControlsLocked = false; if (Player.Fire()) ShotsFired++; });
+                At(start, () => BeginShotContext(context, windup - .65f));
+                At(start + windup, () => { Player.ControlsLocked = false; if (Player.Fire()) ShotsFired++; });
             }
             ScenarioSeconds = .5f + 5 * spacing;
         }
 
-        private void BeginShotContext(int context)
+        private void BeginShotContext(int context, float motionDelay)
         {
-            motionContext = context; motionStart = Elapsed;
+            motionContext = context; motionStart = Elapsed + motionDelay;
             if (Selected != Animation.MagicTongue)
             {
                 ClearEnemies();
@@ -612,14 +626,17 @@ namespace CandyCruisers
             foreach (var enemy in Grid.GetComponentsInChildren<GridEnemy>())
             {
                 var ability = enemy.GetComponent<EnemyAbilities>();
-                if (enemy == summoningPurple) { ability.Suspended = true; continue; }
+                if (enemy == summoningPurple || enemy == shieldSpawn?.Caster) { ability.Suspended = true; continue; }
                 if (Selected == Animation.StartGame || enemy == activeGreen || enemy.Color == EnemyColor.Blue ||
-                    Selected == Animation.YellowImitation && (ability.IsTransforming || Grid.Model.IsAttached(enemy.Id)))
+                    (Selected == Animation.YellowImitation || Selected == Animation.ShieldSpawn) &&
+                    (ability.IsTransforming || Grid.Model.IsAttached(enemy.Id)))
                 { ability.Suspended = false; continue; }
                 ability.Suspended = true;
                 enemy.GetComponent<EnemyPresentation>().Tick(Time.deltaTime, enemy.Color, 0);
             }
         }
+
+        private void OnGUI() => shieldSpawn?.DrawCaption(Camera.main);
 
         private void OnDestroy()
         {

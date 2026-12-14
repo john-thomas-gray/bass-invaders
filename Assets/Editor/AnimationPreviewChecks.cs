@@ -12,6 +12,7 @@ namespace CandyCruisers.Editor
         private const string Pending = "CandyCruisers.AnimationPreviewChecks";
         private static int index;
         private static bool preparing;
+        private static int shieldScenarios;
         private static double started;
         private static string leaderboard;
         private static string runtimeError;
@@ -32,7 +33,8 @@ namespace CandyCruisers.Editor
             (AnimationPreviewStage.Animation[])Enum.GetValues(typeof(AnimationPreviewStage.Animation));
         private static readonly AnimationPreviewStage.Animation[] PerformanceAnimations = AllAnimations
             .Where(AnimationPreviewStage.IsPerformanceAnimation).ToArray();
-        private static AnimationPreviewStage.Animation[] Animations => SessionState.GetBool(Pending + ".PurpleOnly", false) ?
+        private static AnimationPreviewStage.Animation[] Animations => SessionState.GetBool(Pending + ".ShieldOnly", false) ?
+            new[] { AnimationPreviewStage.Animation.ShieldSpawn } : SessionState.GetBool(Pending + ".PurpleOnly", false) ?
             new[] { AnimationPreviewStage.Animation.PurpleSummon } : SessionState.GetBool(Pending + ".PerformanceOnly", false) ?
             PerformanceAnimations : AllAnimations;
 
@@ -54,8 +56,11 @@ namespace CandyCruisers.Editor
 
         public static void RunPurpleSummon() => Begin(false, true);
 
-        private static void Begin(bool performanceOnly, bool purpleOnly = false)
+        public static void RunShieldSpawn() => Begin(false, shieldOnly: true);
+
+        private static void Begin(bool performanceOnly, bool purpleOnly = false, bool shieldOnly = false)
         {
+            SessionState.SetBool(Pending + ".ShieldOnly", shieldOnly);
             SessionState.SetBool(Pending + ".PurpleOnly", purpleOnly);
             SessionState.SetBool(Pending + ".PerformanceOnly", performanceOnly);
             AnimationPreviewWindow.CreateScene();
@@ -79,6 +84,14 @@ namespace CandyCruisers.Editor
                 if (stage == null || !stage.Ready) return;
                 if (index >= Animations.Length)
                 {
+                    if (SessionState.GetBool(Pending + ".ShieldOnly", false))
+                    {
+                        SessionState.SetBool(Pending, false);
+                        SessionState.SetBool(Pending + ".ShieldOnly", false);
+                        Debug.Log("All six shield spawn preview scenarios passed.");
+                        EditorApplication.Exit(0);
+                        return;
+                    }
                     if (SessionState.GetBool(Pending + ".PurpleOnly", false))
                     {
                         Check(LeaderboardSnapshot() == leaderboard, "Purple preview preserves leaderboard entries");
@@ -119,7 +132,7 @@ namespace CandyCruisers.Editor
                 }
                 if (!observing)
                 {
-                    observing = true; magicShots = deflections = clears = returns = 0; returnTint = null;
+                    observing = true; shieldScenarios = 0; magicShots = deflections = clears = returns = 0; returnTint = null;
                     sawGreenTempo = sawWaveGain = sawDisguiseHold = performanceCaptured = false;
                     menuEntrances.Clear();
                     if (stage.Selected == AnimationPreviewStage.Animation.LifeGain)
@@ -174,6 +187,8 @@ namespace CandyCruisers.Editor
                         GameplayChecks.Capture(390, 844, "PerformancePreviews/" + stage.Selected + "-phone");
                     }
                 }
+                if (stage.Selected == AnimationPreviewStage.Animation.ShieldSpawn)
+                    CheckShieldScenario(stage);
                 if (stage.Elapsed < .8f) return;
                 if (stage.Selected == AnimationPreviewStage.Animation.MenuArrival &&
                     stage.Session.MenuTitleIntroElapsed >= MenuIntroAnimation.CharacterStart &&
@@ -227,6 +242,8 @@ namespace CandyCruisers.Editor
                         "Magic shots clear singles and multiple groups, then the final miss depowers magic");
                 if (stage.Selected == AnimationPreviewStage.Animation.ShieldDeflection)
                     Check(stage.ShotsFired == 5 && deflections == 5, "All five shot contexts hit the live shield");
+                if (stage.Selected == AnimationPreviewStage.Animation.ShieldSpawn)
+                    Check(shieldScenarios == 6, "All six shield scenarios reached the expected protection and topology");
                 if (stage.Selected == AnimationPreviewStage.Animation.PurpleSummon)
                     Check(stage.SummonsShown == 6, "Purple summons all six colors through the real spawner; observed " + stage.SummonsShown);
                 if (stage.Selected == AnimationPreviewStage.Animation.GreenTempo)
@@ -270,6 +287,36 @@ namespace CandyCruisers.Editor
                 Debug.LogException(error);
                 EditorApplication.Exit(1);
             }
+        }
+
+        private static void CheckShieldScenario(AnimationPreviewStage stage)
+        {
+            if (stage.ShieldSpawnScenario != shieldScenarios ||
+                stage.Elapsed < stage.ScenarioSeconds * (shieldScenarios + .87f) / 6) return;
+            var grid = stage.Grid;
+            int x = shieldScenarios == 2 ? 1 : 2;
+            int y = shieldScenarios == 2 ? 2 : 4;
+            var cell = grid.Model.At(x, y);
+            if (cell == null || !grid.GroupShield.Protects(cell.Id)) return;
+
+            bool mimic = shieldScenarios == 0 || shieldScenarios == 1 || shieldScenarios == 5;
+            var enemy = grid.View(cell.Id);
+            Check(enemy.IsSpecial && enemy.Color == (mimic ? EnemyColor.Yellow : EnemyColor.Blue),
+                "The preview shields the expected special enemy for " + stage.ShieldSpawnTitle);
+            Check(grid.GroupShield.ContourCount == 1, "The finished shield has one connected perimeter");
+            if (mimic)
+            {
+                var host = grid.View(grid.Model.At(3, 4).Id);
+                Check(enemy.GetComponent<EnemyAbilities>().YellowBlueShield && host.IsSpecial == (shieldScenarios != 0),
+                    "Special Yellow copies the intended regular or special Blue");
+                if (shieldScenarios == 5)
+                    Check(grid.Model.HostGroup(enemy.Id).Count == 6, "One Yellow junction links both Blue groups");
+            }
+            else if (shieldScenarios == 4)
+                Check(grid.Model.ColorGroup(enemy.Id).Count == 7, "The summoned Blue joins both Blue groups");
+            else
+                Check(grid.Model.ColorGroup(enemy.Id).Count == 4, "One Blue joined the special group");
+            shieldScenarios++;
         }
 
         private static void CheckPerformance(AnimationPreviewStage stage)

@@ -8,6 +8,10 @@ namespace CandyCruisers
         public enum BarOrder { Wave, Random, Varied, ClearOrder }
         public const float StepDuration = 60f / GameplayMusicPlayer.DefaultBeatsPerMinute;
         public const int MaxRewardBars = 6;
+        public const float BuildupBeats = 4;
+        public const float FirstJumpDelayBeats = 3;
+        public const float ShaftExtensionSeconds = .18f;
+        public const float JumpIntervalBeats = 2;
         public const float Duration = StepDuration * MaxRewardBars;
         public const float SpikePhase = .22f;
         public static float SpikeScale(float phase)
@@ -38,6 +42,7 @@ namespace CandyCruisers
         private bool randomOrder;
         public bool FinalBarOverlaps => Active && !simultaneousPowerDown && !randomOrder && colors.Count > 1;
         private readonly List<float> stepEnds = new List<float>();
+        private readonly List<float> buildupSeconds = new List<float>();
         public float PlaybackDuration => Active ? stepEnds[stepEnds.Count - 1] : 0;
         public static float DurationForBars(float barBeats, float beatDuration) =>
             Mathf.Max(0, barBeats) * Mathf.Max(.0001f, beatDuration);
@@ -78,25 +83,27 @@ namespace CandyCruisers
         }
         public bool IsNextBar(EnemyColor color) => Active && !Finished && !simultaneousPowerDown &&
             colors.IndexOf(color) == (Waiting ? 0 : Step + 1);
-        private static float AnticipationIllumination(float progress) =>
-            Mathf.Lerp(.7f, .95f, Mathf.SmoothStep(0, 1, Mathf.Clamp01(progress / .4f)));
+        public float ShaftExtensionFor(EnemyColor color)
+        {
+            if (!IsNextBar(color)) return 0;
+            int index = colors.IndexOf(color);
+            float appeared = index == 0 ? 0 : index == 1 ? holdSeconds : stepEnds[index - 2];
+            float t = Mathf.Clamp01((age - appeared) / ShaftExtensionSeconds);
+            return 1 - Mathf.Pow(1 - t, 3);
+        }
         public float IlluminationFor(EnemyColor color)
         {
             int index = colors.IndexOf(color);
             if (!Active || simultaneousPowerDown || index < 0 || age >= stepEnds[index]) return 0;
-            if (Waiting) return index == 0 ? AnticipationIllumination(age / holdSeconds) : 0;
             float start = index == 0 ? holdSeconds : stepEnds[index - 1];
             if (age < start)
-            {
-                float previewStart = index == 1 ? holdSeconds : stepEnds[index - 2];
-                return age < previewStart ? 0 : AnticipationIllumination(Mathf.InverseLerp(previewStart, start, age));
-            }
+                return Mathf.SmoothStep(0, 1, Mathf.InverseLerp(start - buildupSeconds[index], start, age));
             float phase = (age - start) / Mathf.Max(.0001f, stepEnds[index] - start);
             return 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.5f, 1, phase));
         }
         public void Begin(List<EnemyColor> earned, EnemyColor[] plan = null, float duration = -1,
             float[] beatDurations = null, float holdDuration = 0, bool simultaneousPowerDown = false,
-            BarOrder order = BarOrder.Wave)
+            BarOrder order = BarOrder.Wave, float[] buildupDurations = null)
         {
             colors.Clear(); colors.AddRange(earned); age = 0; startedBars = 0;
             holdSeconds = Mathf.Max(0, holdDuration);
@@ -105,7 +112,7 @@ namespace CandyCruisers
                 (order == BarOrder.Random || order == BarOrder.Varied && random.Next(2) == 0);
             float totalDuration = duration >= 0 ? duration : DurationForBars(colors.Count, StepDuration);
             float fallback = BeatDurationForTotal(totalDuration - holdSeconds, colors.Count);
-            stepEnds.Clear();
+            stepEnds.Clear(); buildupSeconds.Clear();
             float end = holdSeconds;
             for (int i = 0; i < colors.Count; i++)
             {
@@ -118,6 +125,10 @@ namespace CandyCruisers
                 end += Mathf.Max(.0001f, step);
                 stepEnds.Add(end);
             }
+            float defaultBuildup = BuildupBeats * (colors.Count > 0 ? stepEnds[0] - holdSeconds : fallback);
+            for (int i = 0; i < colors.Count; i++)
+                buildupSeconds.Add(Mathf.Max(.0001f, buildupDurations != null && buildupDurations.Length == colors.Count
+                    ? buildupDurations[i] : defaultBuildup));
             // Clear-order playback keeps the fleet's chronological reward history.
             if (!simultaneousPowerDown && order == BarOrder.ClearOrder) return;
             colors.Sort();
@@ -147,7 +158,7 @@ namespace CandyCruisers
                     if (System.Array.IndexOf(plan, colors[i]) >= 0)
                     { var swap = colors[colors.Count - 1]; colors[colors.Count - 1] = colors[i]; colors[i] = swap; break; }
         }
-        public void Reset() { colors.Clear(); stepEnds.Clear(); age = 0; holdSeconds = 0; startedBars = 0; simultaneousPowerDown = randomOrder = false; }
+        public void Reset() { colors.Clear(); stepEnds.Clear(); buildupSeconds.Clear(); age = 0; holdSeconds = 0; startedBars = 0; simultaneousPowerDown = randomOrder = false; }
         public void Tick(float seconds)
         {
             float previous = age;
@@ -198,13 +209,27 @@ namespace CandyCruisers
     public sealed class ColorClearBarAnimation
     {
         public const float Duration = .65f;
+        public event System.Action<EnemyColor, float> BarSpiked;
         private readonly Dictionary<EnemyColor, float> ages = new Dictionary<EnemyColor, float>();
         public void Reset() => ages.Clear();
         public void Begin(EnemyColor color) => ages[color] = 0;
+        public bool IsActive(EnemyColor color) => ages.TryGetValue(color, out float age) && age < Duration;
         public void Tick(float seconds)
         {
             foreach (EnemyColor color in System.Enum.GetValues(typeof(EnemyColor)))
-                if (ages.ContainsKey(color)) ages[color] = Mathf.Min(Duration, ages[color] + Mathf.Max(0, seconds));
+                if (ages.TryGetValue(color, out float previous))
+                {
+                    float age = Mathf.Min(Duration, previous + Mathf.Max(0, seconds));
+                    ages[color] = age;
+                    float spikeTime = Duration * FullSetCelebration.SpikePhase;
+                    if (previous < spikeTime && age >= spikeTime) BarSpiked?.Invoke(color, Duration);
+                }
+        }
+        public float IlluminationFor(EnemyColor color)
+        {
+            if (!IsActive(color)) return 0;
+            float phase = ages[color] / Duration;
+            return Mathf.SmoothStep(0, 1, 1 - Mathf.Abs(2 * phase - 1));
         }
         private static readonly int[] MajorScale = { 0, 2, 4, 5, 7, 9 };
         public static float TonePitch(int bars) => Mathf.Pow(2, MajorScale[Mathf.Clamp(bars - 1, 0, 5)] / 12f);
@@ -212,11 +237,8 @@ namespace CandyCruisers
         {
             if (!ages.TryGetValue(color, out float age) || age >= Duration) return resting;
             float t = age / Duration;
-            float ease = 1 - Mathf.Pow(1 - t, 3);
-            float width = resting.width * Mathf.Lerp(1.25f, 1, ease);
-            float height = resting.height * Mathf.Lerp(4, 1, ease);
-            var center = resting.center + Vector2.up * Mathf.Lerp(-32, 0, ease);
-            return new Rect(center.x - width / 2, center.y - height / 2, width, height);
+            float height = resting.height * FullSetCelebration.WaveScale(t, false);
+            return new Rect(resting.x, resting.yMax - height, resting.width, height);
         }
     }
 }

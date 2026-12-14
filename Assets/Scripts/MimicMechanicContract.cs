@@ -29,7 +29,12 @@ namespace CandyCruisers
                 var enemy = instance.GetComponent<GridEnemy>() ?? instance.AddComponent<GridEnemy>();
                 enemy.Configure(color, x, y); instance.transform.SetParent(Grid.transform, false); Grid.Register(enemy);
                 enemy.GetComponent<EnemyAbilities>().Suspended = true;
-                if (special) { enemy.Promote(); enemy.GetComponent<EnemyAbilities>().OnPromoted(); }
+                if (special)
+                {
+                    enemy.Promote();
+                    enemy.GetComponent<EnemyAbilities>().OnPromoted();
+                    if (color == EnemyColor.Blue) TickAbility(enemy, EnemyAbilities.DefaultShieldTraceSeconds);
+                }
                 return enemy;
             }
             public void Copy(GridEnemy yellow, GridEnemy target, int rate)
@@ -45,6 +50,7 @@ namespace CandyCruisers
                     Require(!ability.IsTransforming, "Regular copying completes using frame updates");
                 }
                 ability.Suspended = true;
+                FinishSpecialShields(Grid);
             }
             public PlayerMovement Player(float x)
             {
@@ -74,6 +80,17 @@ namespace CandyCruisers
                 UnityEngine.Object.DestroyImmediate(Grid.gameObject);
             }
         }
+        private static void FinishSpecialShields(EnemyGrid grid)
+        {
+            foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
+            {
+                var ability = enemy.GetComponent<EnemyAbilities>();
+                if (enemy.IsSpecial && ability.AbilityColor == EnemyColor.Blue && !ability.ShieldActive)
+                    TickAbility(enemy, EnemyAbilities.DefaultShieldTraceSeconds);
+            }
+            grid.GroupShield.Refresh(grid);
+        }
+
         private static void Require(bool value, string message)
         { if (!value) throw new Exception("Mimic contract: " + message); }
 
@@ -125,11 +142,11 @@ namespace CandyCruisers
             Copy(add(EnemyColor.Yellow, 1, 2), square, true);
             var half = add(EnemyColor.Yellow, 1, 4);
             Copy(half, add(EnemyColor.Blue, 0, 4));
-            TickAbility(half, half.GetComponent<EnemyAbilities>().CooldownRemaining + .35f);
+            TickAbility(half, half.GetComponent<EnemyAbilities>().CooldownRemaining + EnemyAbilities.DefaultShieldTraceSeconds);
             var quarters = add(EnemyColor.Yellow, 4, 4);
             add(EnemyColor.Blue, 4, 3);
             Copy(quarters, add(EnemyColor.Blue, 5, 4));
-            TickAbility(quarters, quarters.GetComponent<EnemyAbilities>().CooldownRemaining + .35f);
+            TickAbility(quarters, quarters.GetComponent<EnemyAbilities>().CooldownRemaining + EnemyAbilities.DefaultShieldTraceSeconds);
             var red = add(EnemyColor.Yellow, 1, 7);
             Copy(red, add(EnemyColor.Red, 0, 7), true);
             var before = new System.Collections.Generic.HashSet<int>();
@@ -154,7 +171,7 @@ namespace CandyCruisers
             tempo.GetComponent<EnemyPresentation>().TempoDown();
             foreach (var fall in UnityEngine.Object.FindObjectsByType<GreenTempoFall>(FindObjectsSortMode.None))
             { fall.transform.position += Vector3.left * .75f; fall.enabled = false; }
-            grid.RefreshSpecials(); grid.enabled = false; grid.GetComponent<EnemyGridMovement>().enabled = false;
+            grid.RefreshSpecials(); FinishSpecialShields(grid); grid.enabled = false; grid.GetComponent<EnemyGridMovement>().enabled = false;
         }
 
         private static int RunHostDestruction(GameObject[] prefabs, GameObject missile, Sprite shield)
@@ -549,7 +566,7 @@ namespace CandyCruisers
                 if (finish == 2)
                 {
                     var blue = behind.GetComponent<EnemyAbilities>();
-                    blue.Suspended = false; blue.Tick(blue.CooldownRemaining + .35f); blue.Suspended = true;
+                    blue.Suspended = false; blue.Tick(blue.CooldownRemaining + EnemyAbilities.DefaultShieldTraceSeconds); blue.Suspended = true;
                     Require(blue.ShieldActive, "A regular Blue shield is active beyond the reveal");
                 }
                 for (int i = 0; i < 4; i++)
@@ -667,7 +684,7 @@ namespace CandyCruisers
                 Renderer effect;
                 if (color == EnemyColor.Blue)
                 {
-                    TickAbility(yellow, yellow.GetComponent<EnemyAbilities>().CooldownRemaining + .35f);
+                    TickAbility(yellow, yellow.GetComponent<EnemyAbilities>().CooldownRemaining + EnemyAbilities.DefaultShieldTraceSeconds);
                     effect = yellow.Visuals.Root.Find("Shield").GetComponent<SpriteRenderer>();
                     Require(yellow.GetComponent<EnemyAbilities>().ShieldActive && effect.enabled,
                         "Split-color regular Blue shield still activates normally");
@@ -725,6 +742,7 @@ namespace CandyCruisers
                 else
                 {
                     board.Add(EnemyColor.Blue, 4, 4); board.Grid.RefreshSpecials();
+                    FinishSpecialShields(board.Grid);
                     var band = board.Grid.GroupShield.GetComponentInChildren<MeshFilter>().sharedMesh;
                     bool saturatedBlue = false, saturatedYellow = false, darkEdge = false, brightEdge = false;
                     foreach (var tint in band.colors)
