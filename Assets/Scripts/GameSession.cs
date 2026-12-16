@@ -64,6 +64,7 @@ namespace CandyCruisers
             (State == RunState.Playing || State == RunState.Refilling) && !IsPaused;
         public double ElapsedRoundSeconds { get; private set; }
         public string RoundClockText => FormatRoundTime(ElapsedRoundSeconds);
+        public string GameOverSurvivalText => "SURVIVED " + RoundClockText;
         public static string FormatRoundTime(double seconds)
         {
             long wholeSeconds = (long)System.Math.Floor(System.Math.Max(0, seconds));
@@ -354,6 +355,7 @@ namespace CandyCruisers
             int index = colors.IndexOf(color);
             if (index < 0 || colors.Count == 0) return;
             var bar = ColorClearBarSlotRect(left / GuiScale, 0, (right - left) / GuiScale, colors.Count, index);
+            bar = PlayerCelebrationFlip.BounceSupportRect(bar);
             var body = CharacterVisuals.Ensure(player.gameObject).HitBounds;
             if (!PlayerCelebrationFlip.TryDirection(camera.WorldToScreenPoint(body.min).x,
                 camera.WorldToScreenPoint(body.max).x, bar.xMin * GuiScale, bar.xMax * GuiScale,
@@ -1232,7 +1234,7 @@ namespace CandyCruisers
                 refillArrivalSeconds = musicPlayer.SecondsAtBeat(downbeat);
             }
             Fleet.Reserve(reservation);
-            player.PrepareNextWave(reservation);
+            player.PrepareNextWave(reservation, ClearCelebration.NextBarColor.HasValue ? ClearCelebration.LastColor : null);
             player.SetCelebrationColor(ClearCelebration.NextBarColor.HasValue ? (Color?)ClearCelebration.Color : null);
             Suspend(true);
         }
@@ -1674,6 +1676,12 @@ namespace CandyCruisers
             return new Rect(title.x, title.yMax + 8, title.width, 26);
         }
 
+        public static Rect GameOverSurvivalRect(float screenWidth, float screenHeight)
+        {
+            var summary = GameOverSummaryRect(screenWidth, screenHeight);
+            return new Rect(summary.x, summary.yMax + 4, summary.width, 26);
+        }
+
         public static string GameOverSummaryText(int level, long score) =>
             "LEVEL " + RunProgress.LevelLabel(level) + "    SCORE " + score.ToString("N0");
 
@@ -1706,6 +1714,7 @@ namespace CandyCruisers
             summary.normal.textColor = Color.white;
             GUI.Label(GameOverSummaryRect(GuiWidth, GuiHeight),
                 GameOverSummaryText(Progress.Level, Progress.Score), summary);
+            GUI.Label(GameOverSurvivalRect(GuiWidth, GuiHeight), GameOverSurvivalText, summary);
             GUI.color = previousColor;
         }
 

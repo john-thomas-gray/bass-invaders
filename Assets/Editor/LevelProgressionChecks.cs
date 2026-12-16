@@ -91,6 +91,38 @@ namespace CandyCruisers.Editor
   }
 }";
         [MenuItem("Candy Cruisers/Run Level Map Checks")]
+        private static void CheckPairedFleetCounts()
+        {
+            var catalog = LevelCatalog.Parse(File.ReadAllText(LevelCatalog.FilePath));
+            foreach (int level in Enumerable.Range(1, 30).Concat(new[] { 99 }))
+            {
+                int expected = 5 + (level - 1) / 2;
+                var progress = new RunProgress { LevelCatalog = catalog }; progress.Reset(level);
+                Check(progress.FleetsToClear == expected, "Fleet counts grow once every two levels, including inherited levels");
+                for (int fleet = 0; fleet < expected - 1; fleet++) progress.RegisterClear(1, true);
+                Check(progress.Level == level && progress.ClearedFleets == expected - 1 && !progress.LevelUpPending,
+                    "The penultimate fleet does not advance the level");
+                progress.RegisterClear(1, true);
+                Check(progress.Level == level + 1 && progress.ClearedFleets == 0 && progress.ActiveLevelProgressFraction == 0,
+                    "Exactly the requested fleet count advances and resets level progress");
+            }
+            Check(LevelCatalog.Parse(FixtureJson).FleetCountForLevel(99) == 1,
+                "Maps without inherited fleet growth retain their authored completion counts");
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var session = grid.gameObject.AddComponent<GameSession>(); session.Configure(player);
+                session.LevelCatalog = catalog; session.Progress.Reset(15);
+                var spawner = grid.GetComponent<EnemyRowSpawner>();
+                Check(session.Progress.FleetsToClear == 12, "Level fifteen needs twelve fleets beyond the authored map");
+                for (int fleet = 0; fleet < session.Progress.FleetsToClear; fleet++)
+                {
+                    var plan = spawner.PlanNextFleet();
+                    Check(plan != null && plan.Rows == 7 && plan.Columns == 6,
+                        "Inherited fleet generators keep producing full-sized fleets through the extra progress slots");
+                }
+            });
+        }
+
         public static void Run()
         {
             var random = UnityEngine.Random.state;
@@ -101,6 +133,7 @@ namespace CandyCruisers.Editor
                 UnityEngine.Random.InitState(673091);
                 var catalog = LevelCatalog.Parse(FixtureJson);
                 Check(catalog.ForLevel(1) == catalog.levels[0] && catalog.ForLevel(99) == catalog.levels[1], "Numbered map and final-level inheritance");
+                CheckPairedFleetCounts();
                 CheckDevelopmentLevel();
                 CheckFleetRows(catalog);
                 CheckValidation();
@@ -124,6 +157,7 @@ namespace CandyCruisers.Editor
                 CheckBackground(catalog, catalog.levels[0], catalog.levels[1]);
                 var saved = LevelCatalog.Parse(File.ReadAllText(LevelCatalog.FilePath));
                 Check(saved.ValidationErrors().Count == 0, "The actual saved level map validates");
+                CheckSoundtrackPools(saved);
                 Debug.Log("Level map checks passed: JSON parsing, invalid settings, sparse fleets, exact letters, random palettes, required colors, round bindings, independent fleet palettes and line loops, cleared locks, restart/level resets, immutable plans, full-clear level advancement, progress bars and desktop/phone backgrounds.");
             }
             finally { SpawnOverride.Enabled = previousOverride; UnityEngine.Random.state = random; }
@@ -138,21 +172,61 @@ namespace CandyCruisers.Editor
                 "Retired test levels exist only in the preserved map");
             foreach (string key in new[] { "D", "1", "2", "3", "4" })
             {
-                Check(JToken.DeepEquals(current["levels"][key], archived["levels"][key]),
+                Check(JToken.DeepEquals(current["levels"][key]["backgroundImage"], archived["levels"][key]["backgroundImage"]) &&
+                    JToken.DeepEquals(current["levels"][key]["fleets"], archived["levels"][key]["fleets"]),
                     "Development and levels one through four retain their authored sequences");
                 foreach (var id in archived["fleetSubsets"]["level-" + key.ToLowerInvariant()])
-                    Check(JToken.DeepEquals(current["fleetLibrary"][id.Value<string>()], archived["fleetLibrary"][id.Value<string>()]),
-                        "Earlier spawn maps remain byte-for-byte equivalent in structure");
+                {
+                    string fleet = id.Value<string>();
+                    var expected = archived["fleetLibrary"][fleet].DeepClone();
+                    // These two level-four fleets received single-color incoming rows after the archive was created.
+                    if (fleet == "level-4-fleet-02") expected["lineSpawns"] = new JArray("bbbbbb", "gggggg");
+                    if (fleet == "level-4-fleet-03") expected["lineSpawns"] = new JArray("rrrrrr", "gggggg");
+                    Check(JToken.DeepEquals(current["fleetLibrary"][fleet], expected),
+                        "Earlier spawn maps match their authored layouts for " + fleet);
+                }
             }
             for (int number = 5; number <= 8; number++)
-                Check(JToken.DeepEquals(current["levels"][number.ToString()], archived["levels"][number.ToString()]),
-                    "The migration preserves later level backgrounds, soundtrack pools and fleet-clear counts");
+            {
+                var currentLevel = current["levels"][number.ToString()];
+                var archivedLevel = archived["levels"][number.ToString()];
+                var expectedFleets = archivedLevel["fleets"].DeepClone();
+                expectedFleets[0]["random"]["count"] = 5 + (number - 1) / 2;
+                expectedFleets[0]["random"]["allowRepeats"] = number >= 7;
+                Check(JToken.DeepEquals(currentLevel["backgroundImage"], archivedLevel["backgroundImage"]) &&
+                    JToken.DeepEquals(currentLevel["fleets"], expectedFleets),
+                    "Later level backgrounds and fleet pools stay the same while completion counts follow the paired pattern");
+            }
             // The previous authored mappings remain independently readable with the existing format.
             ((JObject)archived["levels"]).Remove("t");
             ((JObject)archived["levels"]).Remove("T2");
             var previous = LevelCatalog.Parse(archived.ToString());
             Check(previous.ValidationErrors().Count == 0 && previous.ForLevel(5).fleets.All(fleet => fleet.rowShapes.Length == 0),
                 "The archived authored map remains valid and retains its previous spawn system");
+        }
+
+        private static void CheckSoundtrackPools(LevelCatalog catalog)
+        {
+            var pools = new[] {
+                new { First = 1, Last = 4, Tracks = new[] { "DiscoDescent", "Contact" } },
+                new { First = 5, Last = 5, Tracks = new[] { "Skanska", "ShootingRobotsInSpace", "StyxAndStones" } },
+                new { First = 6, Last = 8, Tracks = new[] { "TheThirdKind", "UntilICollapse", "AnotherJoe", "ForWhomTheKnellTolls", "GameplayMusic" } },
+                new { First = 9, Last = 12, Tracks = new[] { "IntergalacticEmotionalBreakdown", "VertexStage1", "WarOnActivism" } },
+                new { First = 13, Last = 14, Tracks = new[] { "HeartOfTheCrypt", "AColdSweat" } }
+            };
+            var soundtrack = GameplayMusicPlayer.DefaultSoundtrackNames;
+            foreach (var pool in pools)
+            {
+                Check(pool.Tracks.All(soundtrack.Contains), "Level soundtrack names resolve in the soundtrack registry");
+                for (int level = pool.First; level <= pool.Last; level++)
+                    Check(catalog.ForLevel(level).possibleSoundtrackTracks.SequenceEqual(pool.Tracks),
+                        "Level " + level + " uses its configured soundtrack pool");
+            }
+            Check(catalog.ForLevel(99) == catalog.ForLevel(13), "Later levels inherit level thirteen's soundtrack and fleet");
+            for (int level = 11; level <= 13; level++)
+                Check(catalog.ForLevel(level).fleets.All(fleet => catalog.ForLevel(10).fleets.Contains(fleet)) &&
+                    catalog.ForLevel(level).backgroundImage == catalog.ForLevel(10).backgroundImage,
+                    "Levels eleven through thirteen reuse level ten's fleet generator and background");
         }
 
         public static void RunIncomingSpawnChecks()

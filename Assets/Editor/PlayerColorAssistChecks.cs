@@ -211,9 +211,87 @@ namespace CandyCruisers.Editor
                 Check(CloseColor(player.AccentColor, EnemyPalette.Get(EnemyColor.Green)),
                     "An updated preview finishes at 75% retraction");
             });
+            CheckMagicMissReturn();
             CheckActualReturnLength();
             CaptureReturnFade();
             Debug.Log("Next-color fade regression checks passed at 30, 60 and 120 frames per second and 90, 120 and 180 beats per minute.");
+        }
+
+        private static void CheckMagicMissReturn()
+        {
+            foreach (int frameRate in new[] { 30, 60, 120 })
+            foreach (float length in new[] { 1f, 10f })
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                Add(grid, EnemyColor.Blue, 4, 0);
+                var line = tongue.GetComponent<LineRenderer>();
+                line.startWidth = .075f; line.endWidth = .11f;
+                tongue.TryFire(EnemyColor.Red, length, true);
+                var rainbow = line.colorGradient;
+                Check(tongue.ReturnSpeed == 80 && Mathf.Abs(line.startWidth - .15f) < .00001f,
+                    "Magic retains its fast, wide outward shot");
+                tongue.Tick(length / 56, grid);
+                Check(tongue.Retracting && tongue.ReturnSpeed == 20 && Mathf.Abs(tongue.Length - length) < .0001f,
+                    "A missed magic shot turns around at normal tongue speed");
+                float returnSeconds = tongue.RemainingReturnSeconds;
+                void AdvanceTo(float fraction)
+                {
+                    float remaining = length * (1 - fraction);
+                    for (int frame = 0; tongue.Length > remaining + .000001f && frame < 1000; frame++)
+                        tongue.Tick(Mathf.Min(1f / frameRate, (tongue.Length - remaining) / tongue.ReturnSpeed), grid);
+                }
+                AdvanceTo(.375f);
+                Check(Mathf.Abs(line.startWidth - .1125f) < .00001f && Mathf.Abs(line.endWidth - .165f) < .00001f &&
+                    CloseColor(line.colorGradient.Evaluate(.5f), Color.Lerp(rainbow.Evaluate(.5f), EnemyPalette.Get(EnemyColor.Blue), .5f)),
+                    "Missed magic size and rainbow tint reach halfway together after 37.5% retraction");
+                Check(Mathf.Abs(tongue.TipBulb.transform.localScale.x - line.endWidth * TongueShot.TipBulbWidthMultiplier) < .00001f,
+                    "The tip shrinks with the returning tongue");
+                float width = line.startWidth, distance = tongue.Length;
+                tongue.Tick(0, grid); tongue.Tick(-1, grid);
+                Check(line.startWidth == width && tongue.Length == distance, "Pause freezes both the return and its transformation");
+                AdvanceTo(.75f);
+                Check(tongue.Active && Mathf.Abs(tongue.Length - length * .25f) < .0001f &&
+                    Mathf.Abs(line.startWidth - .075f) < .00001f && Mathf.Abs(line.endWidth - .11f) < .00001f &&
+                    CloseColor(line.colorGradient.Evaluate(.5f), EnemyPalette.Get(EnemyColor.Blue)),
+                    "The tongue reaches normal size and color at the normal shot's 75%-returned deadline");
+                tongue.Tick(returnSeconds, grid);
+                Check(!tongue.Active && !tongue.TipBulb.enabled, "Normal-speed return finishes and hides its tip");
+                tongue.TryFire(EnemyColor.Blue, length);
+                Check(tongue.ReturnSpeed == 20 && Mathf.Abs(line.startWidth - .075f) < .00001f,
+                    "A subsequent normal shot retains its authored size and speed");
+                tongue.Cancel(); tongue.TryFire(EnemyColor.Red, length, true);
+                tongue.Tick(length / 56, grid); AdvanceTo(.375f);
+                width = line.startWidth;
+                tongue.SetReturnColor(EnemyColor.Red, false);
+                Check(line.startWidth == width, "A changed return color cannot snap the shrinking tongue back to magic width");
+                AdvanceTo(.75f);
+                Check(Mathf.Abs(line.startWidth - .075f) < .00001f && CloseColor(line.startColor, EnemyPalette.Get(EnemyColor.Red)),
+                    "Retargeted width and color still finish at 75% retraction");
+                tongue.Cancel(); tongue.TryFire(EnemyColor.Blue, length, true);
+                Check(tongue.ReturnSpeed == 80 && Mathf.Abs(line.startWidth - .15f) < .00001f,
+                    "Canceling a transforming miss cannot slow or shrink the next magic shot");
+            });
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var target = Add(grid, EnemyColor.Red, 2, 2);
+                int targetId = target.Id;
+                Add(grid, EnemyColor.Blue, 4, 0);
+                player.transform.position = new Vector3(target.transform.position.x, -4.6f, 0);
+                var line = tongue.GetComponent<LineRenderer>(); line.startWidth = .075f; line.endWidth = .11f;
+                tongue.TryFire(EnemyColor.Red, 10, true);
+                for (int frame = 0; !tongue.Retracting && frame < 1000; frame++) tongue.Tick(.001f, grid);
+                Check(grid.View(targetId) == null && tongue.MagicMultiplier == 0 && tongue.ReturnSpeed == 80 &&
+                    Mathf.Abs(line.startWidth - .15f) < .00001f,
+                    "A singleton hit is successful magic even though it earns no multiplier");
+            });
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                Add(grid, EnemyColor.Blue, 4, 0);
+                tongue.TryFire(EnemyColor.Red, 10, true);
+                tongue.Tick(.25f, grid);
+                Check(tongue.Retracting && Mathf.Abs(tongue.Length - (10 - (.25f - 10f / 56) * 20)) < .0001f,
+                    "A long frame switches from fast extension to normal return at the exact turning point");
+            });
         }
 
         private static void CheckActualReturnLength()
@@ -348,9 +426,10 @@ namespace CandyCruisers.Editor
                 player.transform.position = new Vector3(-2.9f, -4.6f, 0);
                 Check(player.Fire() && tongue.IsMagic && player.MagicCharges == 0, "Next shot spends the magic charge");
                 while (tongue.Active && !tongue.Retracting) tongue.Tick(.005f, grid);
-                Check(tongue.Active && tongue.IsMagic && player.ReturnColorPreview == EnemyColor.Blue &&
+                tongue.Tick(tongue.RemainingReturnSeconds * .1f, grid);
+                Check(tongue.Active && tongue.IsMagic && tongue.ReturnSpeed == 20 && player.ReturnColorPreview == EnemyColor.Blue &&
                     !CloseColor(tongue.GetComponent<LineRenderer>().endColor, EnemyPalette.Get(EnemyColor.Purple)),
-                    "Spent magic fades toward the next ordinary color while retaining magic shot mechanics");
+                    "Missed magic fades toward the next ordinary color at normal return speed while retaining its shot identity");
                 tongue.Tick(10, grid);
                 Check(player.ReadyColor == EnemyColor.Blue, "Spent magic preview matches the next player color");
             });

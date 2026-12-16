@@ -9,7 +9,11 @@ namespace CandyCruisers
         private GridEnemy source;
         private LineRenderer rift;
         private Color tint;
-        private float progress, disperseAge;
+        private float progress, disperseAge, tintStartProgress;
+        public const float ColorCompletionProgress = .95f;
+        private const float ColorFadeStartProgress = .5f;
+        public EnemyColor SpawnColor { get; private set; }
+        public float Progress => progress;
         public Vector2Int Cell { get; private set; }
         public bool Dispersing { get; private set; }
         public bool IsValid => !Dispersing && grid != null && grid.gameObject.activeInHierarchy &&
@@ -17,7 +21,7 @@ namespace CandyCruisers
             (source.GetComponent<EnemyAbilities>()?.AbilityColor ?? source.Color) == EnemyColor.Purple &&
             grid.Model.At(Cell.x, Cell.y) == null;
 
-        public static SummonPortal Create(EnemyGrid grid, GridEnemy source, Vector2Int cell)
+        public static SummonPortal Create(EnemyGrid grid, GridEnemy source, Vector2Int cell, EnemyColor spawnColor)
         {
             var go = new GameObject("Purple summoning portal", typeof(LineRenderer), typeof(SummonPortal));
             go.transform.SetParent(grid.transform, false);
@@ -26,8 +30,9 @@ namespace CandyCruisers
             portal.grid = grid;
             portal.source = source;
             portal.Cell = cell;
-            portal.tint = EnemyPalette.Get(source.GetComponent<EnemyAbilities>()?.IsDisguised == true
-                ? EnemyColor.Yellow : EnemyColor.Purple);
+            portal.tint = Color.Lerp(EnemyPalette.Get(source.GetComponent<EnemyAbilities>()?.IsDisguised == true
+                ? EnemyColor.Yellow : EnemyColor.Purple), Color.white, .25f);
+            portal.SpawnColor = spawnColor;
             portal.rift = go.GetComponent<LineRenderer>();
             portal.rift.sharedMaterial = EnemyPresentation.StableEffectMaterial(source.Visuals.Body);
             portal.rift.useWorldSpace = false;
@@ -52,11 +57,26 @@ namespace CandyCruisers
             grid.Model.Updated -= Validate;
             grid.Model.ColumnsShifted -= ShiftColumns;
         }
-        private void Validate() { if (!IsValid) Disperse(); }
+        private void Validate()
+        {
+            if (!IsValid) { Disperse(); return; }
+            if (grid.GetComponent<GameSession>()?.IsPaused != true)
+                grid.GetComponent<EnemyRowSpawner>()?.RefreshSummonColor(this);
+        }
+        private Color CurrentTint => Color.Lerp(tint, EnemyPalette.Get(SpawnColor),
+            Mathf.SmoothStep(0, 1, Mathf.InverseLerp(Mathf.Max(ColorFadeStartProgress, tintStartProgress), ColorCompletionProgress, progress)));
+        internal void Retarget(EnemyColor color)
+        {
+            tint = CurrentTint;
+            tintStartProgress = progress;
+            SpawnColor = color;
+            Draw();
+        }
         public void SetProgress(float value)
         {
             if (Dispersing) return;
             progress = Mathf.Clamp01(value);
+            Validate();
             Draw();
         }
         public void Disperse()
@@ -88,7 +108,7 @@ namespace CandyCruisers
         {
             float fade = Mathf.Clamp01(disperseAge / .35f);
             float radius = Mathf.Lerp(.08f, .38f, progress) + fade * .4f;
-            var color = UnityEngine.Color.Lerp(tint, UnityEngine.Color.white, .25f);
+            var color = CurrentTint;
             color.a = Mathf.Lerp(.2f, 1, progress) * (1 - fade);
             rift.startColor = rift.endColor = color;
             rift.startWidth = rift.endWidth = Mathf.Lerp(.018f, .055f, progress) * (1 - fade);

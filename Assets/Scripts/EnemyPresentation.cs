@@ -65,7 +65,7 @@ namespace CandyCruisers
         private AudioClip movementPulseClip;
         private bool movementPulsePreview;
         private float movementPulseEndSeconds, movementPulseMusicSeconds;
-        private bool tempoArrow;
+        private bool tempoArrow, tempoMovementPulse;
         private bool greenCloakActive, greenCloakPermanent, cloakAlphaApplied;
         private float greenCloakElapsed, greenCloakReturnDelay, greenCloakFadeSeconds, uncloakedBodyAlpha;
         private GameplayMusicPlayer greenCloakMusic;
@@ -73,6 +73,7 @@ namespace CandyCruisers
         private bool greenCloakPreview;
         private float greenCloakStartSeconds, greenCloakMusicSeconds;
         public const float MovementPulseSeconds = .38f;
+        private const float TempoTurnFraction = .3f;
         private Transform movementArrow;
         private TextMesh tempoLabel;
         private MeshRenderer[] movementArrowLayers;
@@ -128,6 +129,7 @@ namespace CandyCruisers
                 movementPulseDuration = Mathf.Max(.0001f, movementPulseEndSeconds - movementPulseMusicSeconds);
             }
             movementPulseRemaining = movementPulseDuration;
+            tempoMovementPulse = tempoArrow;
             BeginGreenCloak(tempoArrow, movementPulseDuration);
             Tick(0, EnemyColor.Green, 0);
         }
@@ -137,6 +139,7 @@ namespace CandyCruisers
             if (!tempoArrow)
             {
                 movementPulseMusic = null;
+                tempoMovementPulse = false;
                 movementPulseRemaining = movementPulseDuration = MovementPulseSeconds;
                 BeginGreenCloak(true);
             }
@@ -589,13 +592,13 @@ namespace CandyCruisers
             return triangles.ToArray();
         }
 
-        private void RefreshMovementArrowDirection()
+        private void RefreshMovementArrowDirection(float tempoTurn)
         {
-            if (movementArrow == null) return;
             // Follow a reversal during the pulse while retaining explicit preview directions.
-            if (!tempoArrow && arrowFleet != null && arrowFleet.Direction != arrowFleetDirection)
+            if (arrowFleet != null && arrowFleet.Direction != arrowFleetDirection)
                 movementArrowDirection = arrowFleetDirection = arrowFleet.Direction;
-            movementArrow.rotation = Quaternion.Euler(0, 0, tempoArrow ? 90 : movementArrowDirection < 0 ? 180 : 0);
+            float horizontal = movementArrowDirection < 0 ? 180 : 0;
+            movementArrow.rotation = Quaternion.Euler(0, 0, tempoArrow ? Mathf.Lerp(90, horizontal, tempoTurn) : horizontal);
         }
 
         private void BeginGreenCloak(bool permanent, float? secondsToNextBeat = null)
@@ -703,24 +706,34 @@ namespace CandyCruisers
             foreach (var renderer in movementArrowLayers) renderer.enabled = active;
             if (tempoLabel != null) tempoLabel.gameObject.SetActive(active && tempoArrow);
             if (color != EnemyColor.Green) return;
-            RefreshMovementArrowDirection();
             float progress = Mathf.Clamp01(1 - movementPulseRemaining / movementPulseDuration);
-            float sizeRatio = Mathf.Lerp(.3f, 1.75f, progress);
+            float tempoTurn = tempoMovementPulse
+                ? Mathf.SmoothStep(0, 1, Mathf.Min(progress, 1 - progress) / TempoTurnFraction)
+                : 0;
+            RefreshMovementArrowDirection(tempoTurn);
+            float growthProgress = tempoMovementPulse
+                ? Mathf.InverseLerp(TempoTurnFraction, 1 - TempoTurnFraction, progress)
+                : progress;
+            float sizeRatio = Mathf.Lerp(.3f, 1.75f, growthProgress);
+            float fade = 1 - Mathf.SmoothStep(0, 1, (sizeRatio - 1.1f) / .65f);
             float enemySize = Mathf.Max(body.bounds.size.x, body.bounds.size.y);
             // Include the outer outline when measuring the regular arrow's percentage.
             float width = enemySize * sizeRatio / 1.12f;
             if (tempoArrow)
             {
-                width = Mathf.Min(Mathf.Clamp(enemySize * 1.8f, 1.05f, 1.35f),
+                float beatScale = GetComponent<GridEnemy>().Visuals.BeatScale;
+                // Clamp the resting size before applying the same beat scale as the enemy.
+                float tempoWidth = Mathf.Min(Mathf.Clamp(enemySize / beatScale * 1.8f, 1.05f, 1.35f),
                     (GetComponentInParent<EnemyGrid>()?.Spacing ?? .75f) * .78f);
-                width *= 1 + .12f * Mathf.Sin(progress * Mathf.PI);
+                tempoWidth *= beatScale * (1 + .12f * Mathf.Sin(progress * Mathf.PI));
+                width = Mathf.Lerp(tempoWidth, width, tempoTurn);
+                fade = Mathf.Lerp(1, fade, tempoTurn);
             }
             var parentScale = movementArrow.parent.lossyScale;
             movementArrow.localScale = new Vector3(width / Mathf.Max(.001f, Mathf.Abs(parentScale.x)),
                 width / Mathf.Max(.001f, Mathf.Abs(parentScale.y)), 1);
             movementArrow.position = body.bounds.center;
-            if (tempoArrow) PresentTempoLabel(width);
-            float fade = tempoArrow ? 1 : 1 - Mathf.SmoothStep(0, 1, Mathf.Clamp01((sizeRatio - 1.1f) / .65f));
+            if (tempoArrow) PresentTempoLabel(width, 1 - tempoTurn);
             var ability = GetComponent<EnemyAbilities>();
             for (int i = 0; i < movementArrowLayers.Length; i++)
             {
@@ -734,7 +747,7 @@ namespace CandyCruisers
             }
         }
 
-        private void PresentTempoLabel(float arrowWidth)
+        private void PresentTempoLabel(float arrowWidth, float opacity)
         {
             if (tempoLabel == null)
             {
@@ -746,13 +759,13 @@ namespace CandyCruisers
                 tempoLabel.characterSize = 1;
                 tempoLabel.anchor = TextAnchor.MiddleCenter;
                 tempoLabel.alignment = TextAlignment.Center;
-                tempoLabel.color = Color.white;
                 var renderer = tempoLabel.GetComponent<MeshRenderer>();
                 renderer.sharedMaterial = tempoLabel.font.material;
                 renderer.sortingLayerID = body.sortingLayerID;
                 renderer.sortingOrder = body.sortingOrder + 8;
             }
             tempoLabel.gameObject.SetActive(true);
+            tempoLabel.color = new Color(1, 1, 1, opacity);
             // Keep the caption upright and centered across the arrow's bottom third.
             tempoLabel.transform.rotation = Quaternion.identity;
             tempoLabel.transform.localScale = Vector3.one;
@@ -802,7 +815,7 @@ namespace CandyCruisers
             growing = false;
             if (greenSpinRemaining > 0 && body != null) body.transform.localRotation = greenRestingRotation;
             greenSpinRemaining = 0;
-            tempoArrow = false;
+            tempoArrow = tempoMovementPulse = false;
             if (tempoLabel != null) tempoLabel.gameObject.SetActive(false);
             movementPulseMusic = null;
             if (aimingApplied && body != null) body.transform.localRotation = restingRotation;

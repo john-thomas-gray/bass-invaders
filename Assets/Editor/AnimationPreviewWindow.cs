@@ -150,7 +150,9 @@ namespace CandyCruisers.Editor
             EditorGUI.BeginChangeCheck();
             int speedIndex = Array.IndexOf(Speeds, SessionState.GetFloat(Key + "Speed", 1));
             float speed = Speeds[EditorGUILayout.Popup("Speed", Mathf.Max(0, speedIndex), SpeedNames)];
-            float duration = EditorGUILayout.Slider("Minimum seconds", SessionState.GetFloat(Key + "Duration", 10), 2, 30);
+            float duration = SessionState.GetFloat(Key + "Duration", 10);
+            if (selected != AnimationPreviewStage.Animation.GreenTempo)
+                duration = EditorGUILayout.Slider("Minimum seconds", duration, 2, 30);
             bool loop = EditorGUILayout.Toggle("Loop", SessionState.GetBool(Key + "Loop", true));
             bool sound = EditorGUILayout.Toggle("Sound effects", SessionState.GetBool(Key + "Sound", false));
             if (EditorGUI.EndChangeCheck())

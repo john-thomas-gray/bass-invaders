@@ -25,6 +25,7 @@ namespace CandyCruisers.Editor
         private static int magicShots, deflections, clears, returns;
         private static Color? returnTint;
         private static bool sawGreenTempo, sawWaveGain, sawDisguiseHold, performanceCaptured;
+        private static int greenPulses, greenEdgeBeat, greenEdgeEnemy;
         private static string fleetBefore;
         private static int introPreference;
         private static bool hadIntroPreference;
@@ -33,7 +34,8 @@ namespace CandyCruisers.Editor
             (AnimationPreviewStage.Animation[])Enum.GetValues(typeof(AnimationPreviewStage.Animation));
         private static readonly AnimationPreviewStage.Animation[] PerformanceAnimations = AllAnimations
             .Where(AnimationPreviewStage.IsPerformanceAnimation).ToArray();
-        private static AnimationPreviewStage.Animation[] Animations => SessionState.GetBool(Pending + ".ShieldOnly", false) ?
+        private static AnimationPreviewStage.Animation[] Animations => SessionState.GetBool(Pending + ".GreenOnly", false) ?
+            new[] { AnimationPreviewStage.Animation.GreenTempo } : SessionState.GetBool(Pending + ".ShieldOnly", false) ?
             new[] { AnimationPreviewStage.Animation.ShieldSpawn } : SessionState.GetBool(Pending + ".PurpleOnly", false) ?
             new[] { AnimationPreviewStage.Animation.PurpleSummon } : SessionState.GetBool(Pending + ".PerformanceOnly", false) ?
             PerformanceAnimations : AllAnimations;
@@ -58,8 +60,11 @@ namespace CandyCruisers.Editor
 
         public static void RunShieldSpawn() => Begin(false, shieldOnly: true);
 
-        private static void Begin(bool performanceOnly, bool purpleOnly = false, bool shieldOnly = false)
+        public static void RunGreenTempo() => Begin(false, greenOnly: true);
+
+        private static void Begin(bool performanceOnly, bool purpleOnly = false, bool shieldOnly = false, bool greenOnly = false)
         {
+            SessionState.SetBool(Pending + ".GreenOnly", greenOnly);
             SessionState.SetBool(Pending + ".ShieldOnly", shieldOnly);
             SessionState.SetBool(Pending + ".PurpleOnly", purpleOnly);
             SessionState.SetBool(Pending + ".PerformanceOnly", performanceOnly);
@@ -84,6 +89,14 @@ namespace CandyCruisers.Editor
                 if (stage == null || !stage.Ready) return;
                 if (index >= Animations.Length)
                 {
+                    if (SessionState.GetBool(Pending + ".GreenOnly", false))
+                    {
+                        SessionState.SetBool(Pending, false);
+                        SessionState.SetBool(Pending + ".GreenOnly", false);
+                        Debug.Log("Eight-beat Green Tempo preview passed.");
+                        EditorApplication.Exit(0);
+                        return;
+                    }
                     if (SessionState.GetBool(Pending + ".ShieldOnly", false))
                     {
                         SessionState.SetBool(Pending, false);
@@ -134,6 +147,31 @@ namespace CandyCruisers.Editor
                 {
                     observing = true; shieldScenarios = 0; magicShots = deflections = clears = returns = 0; returnTint = null;
                     sawGreenTempo = sawWaveGain = sawDisguiseHold = performanceCaptured = false;
+                    if (stage.Selected == AnimationPreviewStage.Animation.GreenTempo)
+                    {
+                        var grid = stage.Grid;
+                        Check(grid.SpecialGreenCount == 3 && grid.RegularGreenCount == 1 && grid.ActiveGreenTempoCount == 2,
+                            "Green preview starts with two active tempo specials, one idle special and one separate regular");
+                        var movement = grid.GetComponent<EnemyGridMovement>();
+                        greenPulses = greenEdgeBeat = greenEdgeEnemy = 0;
+                        int lastGreen = 0;
+                        movement.GreenPulsed += id =>
+                        {
+                            greenPulses++;
+                            lastGreen = id;
+                            if (greenPulses == 6)
+                                Check(movement.Direction == -1 && id != greenEdgeEnemy &&
+                                    grid.View(id).GetComponent<EnemyAbilities>().GreenTempoActive,
+                                    "A different active special pulses first after the edge");
+                        };
+                        movement.SweepEnded += () =>
+                        {
+                            Check(greenEdgeBeat == 0 && grid.View(lastGreen).GetComponent<EnemyAbilities>().GreenTempoActive,
+                                "An active tempo special reaches the edge once");
+                            greenEdgeBeat = greenPulses;
+                            greenEdgeEnemy = lastGreen;
+                        };
+                    }
                     menuEntrances.Clear();
                     if (stage.Selected == AnimationPreviewStage.Animation.LifeGain)
                     {
@@ -247,7 +285,8 @@ namespace CandyCruisers.Editor
                 if (stage.Selected == AnimationPreviewStage.Animation.PurpleSummon)
                     Check(stage.SummonsShown == 6, "Purple summons all six colors through the real spawner; observed " + stage.SummonsShown);
                 if (stage.Selected == AnimationPreviewStage.Animation.GreenTempo)
-                    Check(sawGreenTempo, "Special Green activates a persistent upward tempo arrow");
+                    Check(sawGreenTempo && greenPulses == 8 && greenEdgeBeat == 5,
+                        "Green preview shows eight pulses, a persistent tempo arrow and a reversal on beat five");
                 if (stage.Selected == AnimationPreviewStage.Animation.YellowImitation)
                     Check(stage.ImitationsShown == 18 && sawDisguiseHold,
                         "Regular and special Yellows repeat across all eligible target variants and retain their finished disguises");

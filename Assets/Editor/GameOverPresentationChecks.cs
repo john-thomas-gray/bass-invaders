@@ -21,11 +21,15 @@ namespace CandyCruisers.Editor
                 var canvas = size / GameSession.GuiScaleFor(mobile, size.x, size.y);
                 var title = GameSession.GameOverTitleRect(canvas.x, canvas.y);
                 var summary = GameSession.GameOverSummaryRect(canvas.x, canvas.y);
+                var survival = GameSession.GameOverSurvivalRect(canvas.x, canvas.y);
+                Check(survival.yMin >= summary.yMax && survival.yMax <= canvas.y - 16 &&
+                    survival.xMin == summary.xMin && survival.xMax == summary.xMax,
+                    "Survival time stays below the level and score and inside desktop and phone layouts");
                 Check(summary.xMin >= 16 && summary.xMax <= canvas.x - 16 && summary.yMin >= title.yMax &&
                     summary.height == 26 && GameSession.GameOverSummaryText(7, 123456) == "LEVEL 7    SCORE 123,456",
                     "Game-over summary stays beneath the title and preserves the final level and score format");
             }
-            Debug.Log("Game-over summary checks passed: centered final level and score fit beneath the title.");
+            Debug.Log("Game-over summary checks passed: final level, score and survival time fit beneath the title.");
         }
 
         static GameOverPresentationChecks() => EditorApplication.update += PollFatalPlayCheck;

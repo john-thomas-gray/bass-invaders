@@ -17,7 +17,7 @@ namespace CandyCruisers.Editor
             {
                 var animating = colors[i];
                 var next = colors[Math.Min(i + 1, colors.Count - 1)];
-                Check(celebration.Color == EnemyPalette.Get(next), "Every earned-bar beat accents the upcoming bar");
+                Check(celebration.NextBarColor == next, "Every earned-bar beat targets the upcoming bar while its displayed tint eases");
                 celebration.Tick(FullSetCelebration.StepDuration * .75f);
                 visited.Add(animating);
                 Check(celebration.Color == EnemyPalette.Get(next) && celebration.Visible(animating),
@@ -87,9 +87,9 @@ namespace CandyCruisers.Editor
                 Check(jackpots == 1 && grid.AllColorClearBarsFilled && player.Lives == PlayerMovement.MaxLives,
                     "Completing the bars sounds once, including at maximum lives");
                 Check(session.ClearCelebration.Active && player.CelebrationColor == session.ClearCelebration.Color &&
-                    player.ReadyColor.HasValue && session.Fleet.PendingPlan.Contains(player.ReadyColor.Value) &&
+                    player.ReadyColor == session.ClearCelebration.LastColor &&
                     player.DisplayColor == session.ClearCelebration.Color,
-                    "Full fleet clear colors the player for the next bar while retaining the planned firing color");
+                    "Full fleet clear follows the upcoming bar while reserving its final color as the next loaded shot");
                 session.Pause();
                 var heldColor = player.DisplayColor;
                 session.Tick(10);

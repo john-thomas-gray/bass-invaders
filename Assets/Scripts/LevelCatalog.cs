@@ -13,14 +13,24 @@ namespace CandyCruisers
         public const string FilePath = "Assets/Resources/LevelMap.json";
         public readonly Dictionary<string, FleetDefinition> fleetLibrary = new Dictionary<string, FleetDefinition>(StringComparer.Ordinal);
         public readonly Dictionary<string, string[]> fleetSubsets = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        public int additionalFleetEveryLevels;
         public LevelDefinition developmentLevel;
         public LevelDefinition[] levels = Array.Empty<LevelDefinition>();
         public LevelDefinition ForLevel(int number) => number == RunProgress.DevelopmentLevel ? developmentLevel : number < 1 || levels == null || levels.Length == 0 ? null :
             levels[Math.Min(number, levels.Length) - 1];
 
+        public int FleetCountForLevel(int number)
+        {
+            int count = Math.Max(1, ForLevel(number)?.fleets?.Length ?? 1);
+            if (additionalFleetEveryLevels <= 0 || levels == null || number <= levels.Length) return count;
+            long extra = (number - 1L) / additionalFleetEveryLevels - (levels.Length - 1L) / additionalFleetEveryLevels;
+            return (int)Math.Min(int.MaxValue, count + extra);
+        }
+
         public List<string> ValidationErrors()
         {
             var errors = new List<string>();
+            if (additionalFleetEveryLevels < 0) errors.Add("additionalFleetEveryLevels cannot be negative.");
             if (developmentLevel != null)
                 foreach (string error in developmentLevel.ValidationErrors()) errors.Add("Level D: " + error);
             if (levels == null || levels.Length == 0) errors.Add("The level map needs level 1.");
@@ -49,10 +59,18 @@ namespace CandyCruisers
                 int version = Integer(root, "schemaVersion");
                 if (version != 3 && version != 4) throw new FormatException("schemaVersion must be 3 or 4.");
                 if (version == 3) Fields(root, "schemaVersion", "levels");
-                else Fields(root, "schemaVersion", "fleetLibrary", "fleetSubsets", "levels");
+                else Fields(root, "schemaVersion", "fleetLibrary", "fleetSubsets", "levels", "additionalFleetEveryLevels");
                 if (!(root["levels"] is JObject entries) || entries.Count == 0) throw new FormatException("levels must be an object containing level 1.");
                 var catalog = new LevelCatalog { levels = new LevelDefinition[entries.Count - (entries.Property("D") != null ? 1 : 0)] };
-                if (version == 4) catalog.ReadLibrary(root);
+                if (version == 4)
+                {
+                    catalog.ReadLibrary(root);
+                    if (root.Property("additionalFleetEveryLevels") != null)
+                    {
+                        catalog.additionalFleetEveryLevels = Integer(root, "additionalFleetEveryLevels");
+                        if (catalog.additionalFleetEveryLevels <= 0) throw new FormatException("additionalFleetEveryLevels must be positive.");
+                    }
+                }
                 foreach (var entry in entries.Properties())
                 {
                     bool development = entry.Name == "D";

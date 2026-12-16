@@ -45,7 +45,11 @@ namespace CandyCruisers
         public TongueShot Tongue => tongue;
         public Transform MagicAbsorptionTarget => body != null ? body.transform : transform;
         public void SetCelebrationColor(Color? color)
-        { CelebrationColor = color; RefreshPresentation(Time.time); }
+        {
+            CelebrationColor = color;
+            if (tongue != null) tongue.SetCelebrationColor(color);
+            RefreshPresentation(Time.time);
+        }
         private EnemyColor? nextWaveColor;
         private EnemyColor? returnColor;
         private bool returnColorPrepared;
@@ -68,10 +72,9 @@ namespace CandyCruisers
             if (plan == null) return;
             var weights = plan.PlayerColorWeights();
             if (weights.Count > 1 && ReadyColor.HasValue) weights.Remove(ReadyColor.Value);
-            if (reservedColor.HasValue && !plan.Contains(reservedColor.Value)) reservedColor = null;
             nextWaveColor = reservedColor ?? ChooseColor(weights);
             reservedCelebrationColor = reservedColor.HasValue;
-            RefreshColor();
+            RefreshColor(reservedColor.HasValue);
         }
 
         private static EnemyColor? ChooseColor(Dictionary<EnemyColor, int> weights)
@@ -96,9 +99,9 @@ namespace CandyCruisers
         public void RefreshPresentation(float time)
         {
             if (body == null) return;
+            if (CelebrationColor.HasValue) { body.color = CelebrationColor.Value; return; }
             var shock = GetComponent<PlayerShockVisual>();
             if (shock != null && shock.BodyTint.HasValue) { body.color = shock.BodyTint.Value; return; }
-            if (CelebrationColor.HasValue) { body.color = CelebrationColor.Value; return; }
             if (Stunned) { if (tongue == null || !tongue.ShockActive) body.color = Color.gray; return; }
             bool magic = MagicPowerActive;
             var music = Music;

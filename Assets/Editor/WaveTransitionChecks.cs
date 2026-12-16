@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using UnityEditor;
 using UnityEngine;
@@ -30,8 +31,60 @@ namespace CandyCruisers.Editor
             finally { MetronomeCheckSettings.EndRuntime("CandyCruisers.RefillBeatChecks"); }
             EditorApplication.Exit(exitCode);
         }
+        // LineRenderer gradients can quantize channel values when read back.
+        private static bool TintMatches(Color a, Color b) =>
+            Mathf.Max(Mathf.Abs(a.r - b.r), Mathf.Abs(a.g - b.g), Mathf.Abs(a.b - b.b), Mathf.Abs(a.a - b.a)) < .0041f;
+
+        private static void CheckFinalReturnCelebrationTint()
+        {
+            foreach (bool magic in new[] { false, true })
+            foreach (float frame in new[] { 1f / 30, 1f / 60, 1f / 120, .1f })
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var session = grid.gameObject.AddComponent<GameSession>(); session.Configure(player);
+                if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(session, null);
+                session.GetComponent<GameplayMusicPlayer>().StopPlayback();
+                var first = ProgressionChecks.Add(grid, EnemyColor.Blue, 0, 0);
+                var last = ProgressionChecks.Add(grid, EnemyColor.Red, 2, 0);
+                grid.ClearMatchingChain(first.Id, EnemyColor.Blue);
+                player.transform.position = new Vector3(last.transform.position.x, -4.6f, 0);
+                tongue.TryFire(EnemyColor.Red, 20, magic);
+                for (int count = 0; session.State == GameSession.RunState.Playing && count < 1000; count++) tongue.Tick(frame, grid);
+                Check(session.State == GameSession.RunState.Refilling && tongue.Active && session.ClearCelebration.NextBarColor == EnemyColor.Blue,
+                    "A final normal or magic hit starts with the first earned bar color while its tongue remains visible");
+                // Force a different next-wave preview, including a newly available magic preview.
+                player.PrepareNextWave(new[] { EnemyColor.Red });
+                tongue.SetReturnColor(EnemyColor.Red, true);
+                void CheckTint(Color expected)
+                {
+                    var line = tongue.GetComponent<LineRenderer>();
+                    Check(TintMatches(player.DisplayColor, expected) && TintMatches(player.AccentColor, expected) &&
+                        line.colorGradient.colorKeys.All(key => TintMatches(key.color, expected)) && TintMatches(tongue.TipBulb.color, expected),
+                        "Player, border accent, entire returning tongue and tip share the same celebration tint");
+                }
+                CheckTint(EnemyPalette.Get(EnemyColor.Blue));
+                float remaining = tongue.RemainingReturnSeconds;
+                tongue.Tick(remaining * .375f, grid); CheckTint(EnemyPalette.Get(EnemyColor.Blue));
+                tongue.Tick(remaining * .375f, grid); CheckTint(EnemyPalette.Get(EnemyColor.Blue));
+                session.ClearCelebration.Tick(FullSetCelebration.FirstJumpDelayBeats * session.GetComponent<GameplayMusicPlayer>().BeatDuration + .1f);
+                player.SetCelebrationColor(session.ClearCelebration.Color);
+                CheckTint(session.ClearCelebration.Color);
+                tongue.Draw(); CheckTint(session.ClearCelebration.Color);
+                tongue.Tick(remaining, grid);
+                Check(!tongue.Active && player.ReturnColorPreview != EnemyColor.Blue,
+                    "The next-shot reservation remains independent of the celebration display");
+                player.SetCelebrationColor(null);
+                Check(tongue.TryFire(EnemyColor.Red, 3), "The fresh shot is accepted after the final return");
+                Check(TintMatches(tongue.GetComponent<LineRenderer>().startColor, EnemyPalette.Get(EnemyColor.Red)) &&
+                    TintMatches(tongue.TipBulb.color, EnemyPalette.Get(EnemyColor.Red)),
+                    $"A fresh shot cannot inherit a stale celebration tint (line={tongue.GetComponent<LineRenderer>().startColor}, tip={tongue.TipBulb.color}, expected={EnemyPalette.Get(EnemyColor.Red)})");
+            });
+        }
+
         public static void Run()
         {
+            CheckFinalReturnCelebrationTint();
             var root = new GameObject("Transition fixture", typeof(EnemyGrid), typeof(EnemyGridMovement), typeof(EnemyRowSpawner));
             var playerObject = new GameObject("Transition player", typeof(PlayerMovement), typeof(SpriteRenderer));
             var mouth = new GameObject("Transition tongue", typeof(LineRenderer), typeof(TongueShot));
@@ -57,7 +110,7 @@ namespace CandyCruisers.Editor
                 tongue.TryFire(EnemyColor.Red, 2, true);
                 tongue.Tick(2f / 56);
                 tongue.Tick(.02f);
-                Near(tongue.Length, .4f, "Magic retracts at eighty units per second");
+                Near(tongue.Length, 1.6f, "Missed magic retracts at normal tongue speed");
                 tongue.Cancel();
                 tongue.TryFire(EnemyColor.Red, 2);
                 Near(line.endWidth, .11f, "Normal width restored after magic");
@@ -95,19 +148,19 @@ namespace CandyCruisers.Editor
                 SpawnOverride.Types = 1 << (int)EnemyColor.Red;
                 tongue.Tick(10, grid);
                 player.RefreshColor(true);
-                Check(player.ReadyColor == EnemyColor.Blue && player.DisplayColor == EnemyPalette.Get(EnemyColor.Red) &&
+                Check(player.ReadyColor == EnemyColor.Red && player.DisplayColor == EnemyPalette.Get(EnemyColor.Red) &&
                     player.CelebrationColor == session.ClearCelebration.Color && !player.Fire(),
-                    "The player shows the celebration bar color while retaining its reserved firing color");
+                    "The player retains the final celebration color as its loaded firing color");
                 session.Tick(session.ClearCelebration.PlaybackDuration - firstWhitePhase - .001f);
                 Check(grid.Model.Count == 0 && player.DisplayColor == EnemyPalette.Get(EnemyColor.Red), "The final bar color stays until the next fleet spawns");
                 session.Tick(.002f);
                 Check(grid.Model.Count == 0 && session.ClearCelebration.Finished,
                     "Last bar disappears before the following-beat spawn");
                 session.Tick(music.BeatDuration + .001f);
-                Check(grid.Model.ColorCount(EnemyColor.Blue) == session.Progress.BatchEnemies && player.ReadyColor == EnemyColor.Blue,
-                    "The reserved fleet keeps its planned colors even when the earned bar has a different color");
-                Check(player.DisplayColor == EnemyPalette.Get(EnemyColor.Blue) && !player.CelebrationColor.HasValue,
-                    "Player keeps the reserved color on the spawn frame");
+                Check(grid.Model.ColorCount(EnemyColor.Blue) == session.Progress.BatchEnemies && player.ReadyColor == EnemyColor.Red,
+                    "The reserved fleet keeps its planned colors while the player retains the final celebration color");
+                Check(player.DisplayColor == EnemyPalette.Get(EnemyColor.Red) && !player.CelebrationColor.HasValue,
+                    "Removing the celebration tint cannot recolor the player on the spawn frame");
 
                 tongue.TryFire(EnemyColor.Blue, 10, true);
                 var bottom = grid.View(grid.Model.At(2, session.Progress.BatchRows - 1).Id).GetComponentInChildren<SpriteRenderer>().bounds.min.y;
@@ -120,8 +173,9 @@ namespace CandyCruisers.Editor
                 session.Tick(session.ClearCelebration.PlaybackDuration);
                 Check(grid.Model.Count == 0, "Magic refill also keeps the last bar-removal frame empty");
                 session.Tick(music.BeatDuration + .001f);
-                Check(player.ReadyColor == EnemyColor.Red && grid.Model.ColorCount(EnemyColor.Red) > 0,
-                    "Following wave uses newly selected override and matching player color");
+                Check(player.ReadyColor == EnemyColor.Blue && player.DisplayColor == EnemyPalette.Get(EnemyColor.Blue) &&
+                    grid.Model.ColorCount(EnemyColor.Red) > 0,
+                    "The next celebration also retains its final color while new overrides control the fleet");
             }
             finally
             {
@@ -131,7 +185,7 @@ namespace CandyCruisers.Editor
                 SpawnOverride.Types = types;
                 UnityEngine.Random.state = random;
             }
-            Debug.Log("Wave transition checks passed: magic width/speed, visible final-hit returns, non-grey player and guaranteed next-batch color.");
+            Debug.Log("Wave transition checks passed: magic width/speed, visible final-hit returns, non-grey player and retained final celebration color.");
             RunRefillDelayEnvelope();
         }
         public static void RunRefillDelayEnvelope()

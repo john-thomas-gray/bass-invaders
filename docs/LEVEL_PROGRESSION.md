@@ -20,7 +20,12 @@ It uses the same background, soundtrack, fleet and line-spawn settings as regula
 levels. Older maps without D remain valid. Each key
 identifies a level, so there is no redundant `levelNumber` setting. Object key
 order does not matter. Levels beyond the last entry reuse the last entry's
-settings and complete fleet sequence; their spawn cursors still reset.
+settings and fleet sequence; their spawn cursors still reset. The optional
+version 4 root setting `additionalFleetEveryLevels` adds one required fleet per
+that many numbered levels beyond the final authored entry, grouped from level 1.
+It is set to `2` in the active map, so levels 13–14 need eleven fleets,
+15–16 need twelve, and so on. The inherited sequence repeats as needed to fill
+those additional slots. Omitting the setting retains the authored count.
 
 ```json
 {
@@ -129,14 +134,15 @@ The library remains unchanged. Selecting a configuration does not resolve its
 colors early: numbered groups, wildcards and incoming lines still follow the
 per-fleet rules below. Parsing and validation do not consume random draws.
 
-The active map preserves development and levels 1–4 exactly. Levels 5 onward use
+The active map preserves the development and levels 1–4 fleet sequences. Levels 5 onward use
 full rows generated independently from row-shape pools: five rows on levels 5 and 7,
 six on levels 6, 8 and 9, and seven from level 10 onward. Levels 5–6 remain
 five columns wide; levels 7 onward remain six columns wide. Completion targets
-remain seven fleets for level 5, nine for level 6, and one for levels 7 and 8.
-Level 9 adds Orange with one fleet to clear; level 10 adds a seven-row fleet with the same
+are 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, and so on: one additional fleet every
+two levels. Level 9 adds Orange; level 10 adds a seven-row fleet with the same
 row-generation settings, which later levels reuse and continue advancing.
-Backgrounds and soundtrack pools are unchanged. The previous map, spawn library,
+Level soundtrack pools are assigned for levels 1–4, 5, 6–8, 9–12, and 13 onward.
+Levels 11–13 reuse level 10's fleet generator and background settings. The previous map, spawn library,
 parser sources and documentation are preserved separately in
 [the previous progression archive](../Archive/previous-level-progression/README.md).
 
@@ -243,7 +249,8 @@ For a resolved sequence of three fleets, the bar moves to one third after the fi
 clear and two thirds after the second. The third full clear advances the level
 and resets the bar. Fleet slots do not loop within normal progression; the
 next level begins when the last entry is cleared. Levels beyond the map repeat
-the final level's entire sequence under each new level number.
+the final level's sequence under each new level number, repeating it as needed
+when `additionalFleetEveryLevels` increases the completion target.
 
 ## Configuration, plans and live state
 

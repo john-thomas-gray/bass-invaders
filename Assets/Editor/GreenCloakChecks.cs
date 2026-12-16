@@ -95,11 +95,68 @@ namespace CandyCruisers.Editor
                 visual.Tick(0, EnemyColor.Green, 0);
                 Check(green.Visuals.Body.color.a == 0, "Special uses the same cloak on activation");
                 visual.MovementPulse();
+                var arrow = green.Visuals.Root.Find("Green movement arrow");
+                var label = green.GetComponentInChildren<TextMesh>();
+                var outline = arrow.GetComponentInChildren<MeshRenderer>();
+                var tint = new MaterialPropertyBlock();
+                float enemySize = Mathf.Max(green.Visuals.Body.bounds.size.x, green.Visuals.Body.bounds.size.y);
+                float restingWidth = arrow.lossyScale.x;
+                float start = music.PlaybackSeconds;
+                float pulse = visual.MovementPulseDuration;
+                Check(arrow.right.y > .99f && label.color.a == 1, "Tempo movement begins at the resting pose");
+                music.PreviewTime = start + pulse * .15f;
+                visual.Tick(0, EnemyColor.Green, 0);
+                Check(arrow.right.x > .5f && arrow.right.y > .5f && Mathf.Abs(label.color.a - .5f) < .01f,
+                    "Tempo movement turns and fades together");
+                var movement = grid.GetComponent<EnemyGridMovement>();
+                grid.OccupiedHorizontalBounds(out _, out float right);
+                movement.AdvanceDistance(PlayerMovement.HalfWidth - right);
+                music.PreviewTime = start + pulse * .3f;
+                visual.Tick(0, EnemyColor.Green, 0);
+                outline.GetPropertyBlock(tint);
+                Check(Mathf.Abs(outline.bounds.size.x / enemySize - .3f) < .01f && tint.GetColor("_Color").a > .99f,
+                    "The horizontal tempo arrow starts at the regular pulse's size and opacity");
+                music.PreviewTime = start + pulse * .5f;
+                green.GetComponent<EnemyAbilities>().Tick(0);
+                Check(movement.Direction == -1 && arrow.right.x < -.99f && label.color.a == 0,
+                    "An edge reversal points the tempo arrow in the same direction as a regular pulse");
+                visual.Tick(10, EnemyColor.Green, 0);
+                Check(arrow.right.x < -.99f && label.color.a == 0, "A stopped beat clock holds the turning pose");
+                music.PreviewTime = start + pulse * (.3f + .4f * (1.125f / 1.45f));
+                visual.Tick(0, EnemyColor.Green, 0);
+                outline.GetPropertyBlock(tint);
+                Check(Mathf.Abs(outline.bounds.size.x / enemySize - 1.425f) < .01f &&
+                    Mathf.Abs(tint.GetColor("_Color").a - .5f) < .01f,
+                    "The horizontal tempo arrow shares the regular pulse's growth and fade curve");
+                music.PreviewTime = start + pulse * .7f;
+                visual.Tick(0, EnemyColor.Green, 0);
+                outline.GetPropertyBlock(tint);
+                Check(Mathf.Abs(outline.bounds.size.x / enemySize - 1.75f) < .01f && tint.GetColor("_Color").a < .01f,
+                    "The horizontal tempo arrow completes the regular pulse before turning upright");
+                music.PreviewTime = start + pulse * .85f;
+                visual.Tick(0, EnemyColor.Green, 0);
+                Check(arrow.right.x < -.5f && arrow.right.y > .5f && Mathf.Abs(label.color.a - .5f) < .01f,
+                    "Tempo movement rewinds the turn and fade");
                 music.PreviewTime = music.BeatDuration * 8.5f;
                 green.GetComponent<EnemyAbilities>().Tick(0);
-                Check(green.Visuals.Body.color.a == 0 &&
+                outline.GetPropertyBlock(tint);
+                Check(arrow.right.y > .99f && label.color.a == 1 && tint.GetColor("_Color").a == 1 &&
+                    Mathf.Abs(arrow.lossyScale.x - restingWidth) < .01f && green.Visuals.Body.color.a == 0 &&
                     green.GetComponentsInChildren<MeshRenderer>().All(layer => layer.enabled),
                     "Movement pulses preserve the activated special cloak and tempo arrow");
+                var labelRenderer = label.GetComponent<MeshRenderer>();
+                float restingLabelWidth = labelRenderer.bounds.size.x;
+                foreach (float beat in new[] { 9f, 9.5f, 10f })
+                {
+                    music.PreviewTime = music.SecondsAtBeat(beat);
+                    green.Visuals.RefreshBeat(music.BeatPosition, false);
+                    visual.Tick(0, EnemyColor.Green, 0);
+                    float expectedScale = beat % 1 == 0 ? 1.09f : 1;
+                    Check(Mathf.Abs(arrow.lossyScale.x / restingWidth - expectedScale) < .001f &&
+                        Mathf.Abs(labelRenderer.bounds.size.x / restingLabelWidth - expectedScale) < .001f &&
+                        arrow.right.y > .99f && label.color.a == 1,
+                        "The idle arrow and label pulse with the enemy on each beat");
+                }
                 music.PreviewTime = null;
                 visual.Tick(10, EnemyColor.Green, 0);
                 Check(green.Visuals.Body.color.a == 0, "Changing tracks does not reveal a spent special");

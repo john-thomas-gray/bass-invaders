@@ -286,22 +286,23 @@ namespace CandyCruisers.Editor
                         System.Reflection.BindingFlags.NonPublic).Invoke(session, new object[] {
                             grid.GetComponent<EnemyRowSpawner>().PlanNextFleet(), 4f });
                     player.LifeIcons.ScheduleWaveGain(0, music, 3, 2, 3, rewardColor: EnemyColor.Green);
-                    void Verify(EnemyColor color)
+                    void Verify(Color expected)
                     {
-                        var expected = EnemyPalette.Get(color);
                         player.RefreshPresentation(0);
                         Check(player.DisplayColor == expected && player.AccentColor == expected &&
                             session.ProgressBarColor == expected,
-                            "Player and edge accents match the next celebration bar despite reward and shot previews");
+                            "Player and edge accents share the eased celebration tint despite reward and shot previews");
                         frame.Refresh(0); CheckTint(frame, expected);
                         frame.RefreshBeat(0); CheckTint(frame, expected);
                         frame.RefreshBeat(.75f); CheckTint(frame, expected);
                     }
-                    Verify(EnemyColor.Purple);
-                    session.Tick(1.001f); Verify(EnemyColor.Red);
-                    session.Pause(); session.Tick(10); Verify(EnemyColor.Red);
+                    Verify(EnemyPalette.Get(EnemyColor.Purple));
+                    session.Tick(1.001f); Verify(session.ClearCelebration.Color);
+                    var pausedTint = session.ClearCelebration.Color;
+                    session.Pause(); session.Tick(10); Verify(pausedTint);
                     session.Resume(); music.StopPlayback();
-                    session.Tick(1); Verify(EnemyColor.Green);
+                    session.Tick(1); Verify(session.ClearCelebration.Color);
+                    session.Tick(.2f); Verify(EnemyPalette.Get(EnemyColor.Green));
                     player.SetCelebrationColor(null);
                     Check(player.AccentColor == EnemyPalette.Get(EnemyColor.Green),
                         "Removing the celebration override restores the existing reward accent");

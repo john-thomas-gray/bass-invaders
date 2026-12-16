@@ -108,6 +108,9 @@ namespace CandyCruisers.Editor
         private static JObject RandomBlock(JObject root) => (JObject)root["levels"]["1"]["fleets"][1]["random"];
         private static void CheckValidation()
         {
+            Invalid(r => r["additionalFleetEveryLevels"] = 0, "must be positive");
+            Invalid(r => r["additionalFleetEveryLevels"] = -1, "must be positive");
+            Invalid(r => r["additionalFleetEveryLevels"] = 1.5, "must be an integer");
             Invalid(r => r["fleetLibrary"] = JValue.CreateNull(), "fleetLibrary must be an object");
             Invalid(r => r["fleetSubsets"] = JValue.CreateNull(), "fleetSubsets must be an object");
             Invalid(r => r["fleetLibrary"]["red"]["initialFleet"] = new JArray("q"), "unknown character");
@@ -144,15 +147,21 @@ namespace CandyCruisers.Editor
             Check(saved.fleetLibrary.Count > 0, "The shipped map has a shared fleet library");
             foreach (var entry in ((JObject)root["levels"]).Properties())
             {
-                var level = saved.ForLevel(entry.Name == "D" ? 0 : int.Parse(entry.Name));
-                var ids = saved.fleetSubsets["level-" + entry.Name.ToLowerInvariant()];
-                bool random = entry.Name != "D" && int.Parse(entry.Name) >= 5;
-                Check(level.fleets.Length == ids.Length, "Migration preserves completion count for " + entry.Name);
+                int number = entry.Name == "D" ? RunProgress.DevelopmentLevel : int.Parse(entry.Name);
+                var level = saved.ForLevel(number);
+                string subset = number > 10 ? "level-10" : "level-" + entry.Name.ToLowerInvariant();
+                var ids = saved.fleetSubsets[subset];
+                bool random = number >= 5;
+                Check(level.fleets.Length == (number == RunProgress.DevelopmentLevel ? ids.Length : 5 + (number - 1) / 2),
+                    "The saved level uses the requested paired fleet count for " + entry.Name);
                 var sequence = level.ResolveFleets();
                 if (random)
-                    Check(new HashSet<FleetDefinition>(sequence).SetEquals(ids.Select(id => saved.fleetLibrary[id])) &&
-                        RandomEntry(entry.Value)["allowRepeats"].Value<bool>() == false,
-                        "Later levels draw their complete existing pool without replacement");
+                {
+                    bool repeats = RandomEntry(entry.Value)["allowRepeats"].Value<bool>();
+                    Check(sequence.All(fleet => ids.Any(id => saved.fleetLibrary[id] == fleet)) &&
+                        (repeats || sequence.Distinct().Count() == sequence.Length) && repeats == (sequence.Length > ids.Length),
+                        "Later levels use their existing pools, allowing repeats when the required count exceeds the pool");
+                }
                 else Check(sequence.SequenceEqual(ids.Select(id => saved.fleetLibrary[id])), "Exact authored order through level 4 and development");
             }
         }

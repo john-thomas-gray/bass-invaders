@@ -1,5 +1,6 @@
 {
   "schemaVersion": 4,
+  "additionalFleetEveryLevels": 2,
   "fleetLibrary": {
     "level-d-fleet-01": {
       "possibleColors": [
@@ -1096,7 +1097,10 @@
     },
     "1": {
       "backgroundImage": "bg-level-1",
-      "possibleSoundtrackTracks": [],
+      "possibleSoundtrackTracks": [
+        "DiscoDescent",
+        "Contact"
+      ],
       "fleets": [
         {
           "fleet": "level-1-fleet-01"
@@ -1117,7 +1121,10 @@
     },
     "2": {
       "backgroundImage": "bg-level-2",
-      "possibleSoundtrackTracks": [],
+      "possibleSoundtrackTracks": [
+        "DiscoDescent",
+        "Contact"
+      ],
       "fleets": [
         {
           "fleet": "level-2-fleet-01"
@@ -1138,7 +1145,10 @@
     },
     "3": {
       "backgroundImage": "bg-level-3",
-      "possibleSoundtrackTracks": [],
+      "possibleSoundtrackTracks": [
+        "DiscoDescent",
+        "Contact"
+      ],
       "fleets": [
         {
           "fleet": "level-3-fleet-01"
@@ -1162,7 +1172,10 @@
     },
     "4": {
       "backgroundImage": "bg-level-4",
-      "possibleSoundtrackTracks": [],
+      "possibleSoundtrackTracks": [
+        "DiscoDescent",
+        "Contact"
+      ],
       "fleets": [
         {
           "fleet": "level-4-fleet-01"
@@ -1186,7 +1199,11 @@
     },
     "5": {
       "backgroundImage": "bg-level-5",
-      "possibleSoundtrackTracks": [],
+      "possibleSoundtrackTracks": [
+        "Skanska",
+        "ShootingRobotsInSpace",
+        "StyxAndStones"
+      ],
       "fleets": [
         {
           "random": {
@@ -1201,11 +1218,17 @@
     },
     "6": {
       "backgroundImage": "",
-      "possibleSoundtrackTracks": [],
+      "possibleSoundtrackTracks": [
+        "TheThirdKind",
+        "UntilICollapse",
+        "AnotherJoe",
+        "ForWhomTheKnellTolls",
+        "GameplayMusic"
+      ],
       "fleets": [
         {
           "random": {
-            "count": 9,
+            "count": 7,
             "fromSubsets": [
               "level-6"
             ],
@@ -1216,60 +1239,136 @@
     },
     "7": {
       "backgroundImage": "",
-      "possibleSoundtrackTracks": [],
+      "possibleSoundtrackTracks": [
+        "TheThirdKind",
+        "UntilICollapse",
+        "AnotherJoe",
+        "ForWhomTheKnellTolls",
+        "GameplayMusic"
+      ],
       "fleets": [
         {
           "random": {
-            "count": 1,
+            "count": 8,
             "fromSubsets": [
               "level-7"
             ],
-            "allowRepeats": false
+            "allowRepeats": true
           }
         }
       ]
     },
     "8": {
       "backgroundImage": "",
-      "possibleSoundtrackTracks": [],
+      "possibleSoundtrackTracks": [
+        "TheThirdKind",
+        "UntilICollapse",
+        "AnotherJoe",
+        "ForWhomTheKnellTolls",
+        "GameplayMusic"
+      ],
       "fleets": [
         {
           "random": {
-            "count": 1,
+            "count": 8,
             "fromSubsets": [
               "level-8"
             ],
-            "allowRepeats": false
+            "allowRepeats": true
           }
         }
       ]
     },
     "9": {
       "backgroundImage": "",
-      "possibleSoundtrackTracks": [],
+      "possibleSoundtrackTracks": [
+        "IntergalacticEmotionalBreakdown",
+        "VertexStage1",
+        "WarOnActivism"
+      ],
       "fleets": [
         {
           "random": {
-            "count": 1,
+            "count": 9,
             "fromSubsets": [
               "level-9"
             ],
-            "allowRepeats": false
+            "allowRepeats": true
           }
         }
       ]
     },
     "10": {
       "backgroundImage": "",
-      "possibleSoundtrackTracks": [],
+      "possibleSoundtrackTracks": [
+        "IntergalacticEmotionalBreakdown",
+        "VertexStage1",
+        "WarOnActivism"
+      ],
       "fleets": [
         {
           "random": {
-            "count": 1,
+            "count": 9,
             "fromSubsets": [
               "level-10"
             ],
-            "allowRepeats": false
+            "allowRepeats": true
+          }
+        }
+      ]
+    },
+    "11": {
+      "backgroundImage": "",
+      "possibleSoundtrackTracks": [
+        "IntergalacticEmotionalBreakdown",
+        "VertexStage1",
+        "WarOnActivism"
+      ],
+      "fleets": [
+        {
+          "random": {
+            "count": 10,
+            "fromSubsets": [
+              "level-10"
+            ],
+            "allowRepeats": true
+          }
+        }
+      ]
+    },
+    "12": {
+      "backgroundImage": "",
+      "possibleSoundtrackTracks": [
+        "IntergalacticEmotionalBreakdown",
+        "VertexStage1",
+        "WarOnActivism"
+      ],
+      "fleets": [
+        {
+          "random": {
+            "count": 10,
+            "fromSubsets": [
+              "level-10"
+            ],
+            "allowRepeats": true
+          }
+        }
+      ]
+    },
+    "13": {
+      "backgroundImage": "",
+      "possibleSoundtrackTracks": [
+        "HeartOfTheCrypt",
+        "AColdSweat"
+      ],
+      "fleets": [
+        {
+          "random": {
+            "count": 11,
+            "fromSubsets": [
+              "level-10"
+            ],
+            "allowRepeats": true
           }
         }
       ]

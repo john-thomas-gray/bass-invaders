@@ -11,6 +11,7 @@ namespace CandyCruisers
         public const float BuildupBeats = 4;
         public const float FirstJumpDelayBeats = 3;
         public const float ShaftExtensionSeconds = .18f;
+        public const float ColorTransitionSeconds = .2f;
         public const float JumpIntervalBeats = 2;
         public const float Duration = StepDuration * MaxRewardBars;
         public const float SpikePhase = .22f;
@@ -67,8 +68,20 @@ namespace CandyCruisers
         }
         public EnemyColor? NextBarColor => Active && !simultaneousPowerDown ?
             colors[Waiting ? 0 : Mathf.Min(Step + 1, colors.Count - 1)] : (EnemyColor?)null;
-        public Color Color => NextBarColor.HasValue ? EnemyPalette.Get(NextBarColor.Value) :
-            Active && Finished ? EnemyPalette.Get(LastColor.Value) : UnityEngine.Color.white;
+        public Color Color
+        {
+            get
+            {
+                if (!NextBarColor.HasValue)
+                    return Active && Finished ? EnemyPalette.Get(LastColor.Value) : UnityEngine.Color.white;
+                int index = Waiting ? 0 : Mathf.Min(Step + 1, colors.Count - 1);
+                if (index == 0) return EnemyPalette.Get(colors[0]);
+                float start = index == 1 ? holdSeconds : stepEnds[index - 2];
+                float duration = Mathf.Min(ColorTransitionSeconds, Mathf.Max(.0001f, stepEnds[index - 1] - start));
+                float blend = Mathf.SmoothStep(0, 1, (age - start) / duration);
+                return UnityEngine.Color.Lerp(EnemyPalette.Get(colors[index - 1]), EnemyPalette.Get(colors[index]), blend);
+            }
+        }
         public bool SimultaneousPowerDown => Active && simultaneousPowerDown;
         public float PowerDownProgress => SimultaneousPowerDown ?
             Mathf.Clamp01((age - holdSeconds) / Mathf.Max(.0001f, PlaybackDuration - holdSeconds)) : 0;

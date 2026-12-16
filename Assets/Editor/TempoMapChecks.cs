@@ -112,10 +112,12 @@ namespace CandyCruisers.Editor
             animation.Tick(.49f);
             Check(starts == 1 && removals == 0 && animation.Color != Color.white, "First bar starts once before its mapped removal");
             animation.Tick(.02f);
-            Check(starts == 2 && removals == 1 && animation.Color == EnemyPalette.Get(EnemyColor.Green),
-                "Second bar and its cue begin at the faster beat boundary while the accents show the next bar");
+            Check(starts == 2 && removals == 1 && animation.NextBarColor == EnemyColor.Green &&
+                animation.Color != EnemyPalette.Get(EnemyColor.Green),
+                "Second bar and its cue begin at the faster beat boundary while the accents ease toward the next bar");
             animation.Tick(.24f);
-            Check(starts == 3 && removals == 2 && !animation.Finished, "Faster second bar is removed and the third starts on schedule");
+            Check(starts == 3 && removals == 2 && !animation.Finished && animation.Color == EnemyPalette.Get(EnemyColor.Green),
+                "Faster second bar is removed and its color ease finishes before the third starts on schedule");
             animation.Tick(.74f);
             Check(removals == 2 && !animation.Finished, "Slower third bar retains its full interval");
             animation.Tick(.02f);

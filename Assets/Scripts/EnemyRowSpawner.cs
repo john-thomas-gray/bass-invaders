@@ -134,8 +134,8 @@ namespace CandyCruisers
 
         public SummonPortal BeginSummon(GridEnemy source)
         {
-            if (!TryPlanSummon(source, out var cell)) return null;
-            var portal = SummonPortal.Create(grid, source, cell);
+            if (!TryPlanSummon(source, out var cell) || !TrySelectSummonColor(cell, out var color)) return null;
+            var portal = SummonPortal.Create(grid, source, cell, color);
             GetComponent<SoundEffects>()?.PlayCue(SoundEffect.PurpleWarp);
             return portal;
         }
@@ -144,13 +144,29 @@ namespace CandyCruisers
         {
             if (portal == null || !portal.IsValid) return null;
             var cell = portal.Cell;
-            // Choose from the live palette on beat four, after any colors cleared during buildup.
-            bool allowed = TrySelectSummonColor(cell, out var color);
+            portal.SetProgress(1);
+            if (!portal.IsValid || !RefreshSummonColor(portal)) return null;
+            var color = portal.SpawnColor;
             portal.Disperse();
-            if (!allowed) return null;
             var summoned = Spawn(color, cell.x, cell.y, materialized: true);
             GetComponent<GameSession>()?.CheckPlayerContact();
             return summoned;
+        }
+
+        internal bool RefreshSummonColor(SummonPortal portal)
+        {
+            if (portal == null || !portal.IsValid) return false;
+            var cell = portal.Cell;
+            if (!grid.IsColorCleared(portal.SpawnColor) && CanSpawn(portal.SpawnColor, cell.x, cell.y)) return true;
+            // Never materialize a different color after the telegraph has committed.
+            if (portal.Progress >= SummonPortal.ColorCompletionProgress)
+            {
+                portal.Disperse();
+                return false;
+            }
+            if (!TrySelectSummonColor(cell, out var color)) return false;
+            portal.Retarget(color);
+            return true;
         }
 
         public bool CanSummon(GridEnemy source)

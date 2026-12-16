@@ -22,7 +22,7 @@ namespace CandyCruisers
         public LevelCatalog LevelCatalog { get; set; }
         public bool UsesScriptedProgression => LevelCatalog?.ForLevel(Level) != null;
         public int ClearedFleets { get; private set; }
-        public int FleetsToClear => Math.Max(1, LevelCatalog?.ForLevel(Level)?.fleets?.Length ?? 1);
+        public int FleetsToClear => LevelCatalog?.FleetCountForLevel(Level) ?? 1;
         private bool shotActive;
         private readonly HashSet<EnemyColor> shotColors = new HashSet<EnemyColor>();
         public int ScoringComboMultiplier => shotActive ? ActiveComboMultiplier : 1;

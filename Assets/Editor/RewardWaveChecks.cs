@@ -135,9 +135,22 @@ namespace CandyCruisers.Editor
                 "More than half-supported follows leftward motion despite left-side lift");
             Check(PlayerCelebrationFlip.TryDirection(0, 10, -10, 20, 0, out clockwise) && clockwise,
                 "Centered stationary player uses a deterministic clockwise fallback");
+            foreach (float scale in new[] { 1f, 1.6f, 2f, 3f })
+            {
+                var visible = new Rect(100 * scale, 0, 100 * scale, 5 * scale);
+                var support = PlayerCelebrationFlip.BounceSupportRect(visible);
+                Check(!PlayerCelebrationFlip.TryDirection(204 * scale, 214 * scale, visible.xMin, visible.xMax, 0, out clockwise) &&
+                    PlayerCelebrationFlip.TryDirection(204 * scale, 214 * scale, support.xMin, support.xMax, 0, out clockwise),
+                    "The extra right-side range launches players who were outside the original support");
+                Check(PlayerCelebrationFlip.TryDirection(86 * scale, 96 * scale, support.xMin, support.xMax, 0, out clockwise),
+                    "The extra left-side range matches the right side at desktop and phone scales");
+                Check(!PlayerCelebrationFlip.TryDirection(204.01f * scale, 214.01f * scale, support.xMin, support.xMax, 0, out clockwise) &&
+                    !PlayerCelebrationFlip.TryDirection(85.99f * scale, 95.99f * scale, support.xMin, support.xMax, 0, out clockwise),
+                    "Players beyond the extended range still cannot launch");
+            }
             var bar = GameSession.ColorClearBarSlotRect(0, 0, 100, 4, 0);
             Check(!PlayerCelebrationFlip.TryDirection(23, 33, bar.xMin, bar.xMax, 0, out clockwise),
-                "The gap between visible bars does not count as support");
+                "Unpadded overlap excludes the visual gutter");
         }
 
         private static void CheckRandomOrder()

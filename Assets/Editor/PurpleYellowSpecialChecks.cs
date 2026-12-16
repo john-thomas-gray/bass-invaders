@@ -123,6 +123,7 @@ namespace CandyCruisers.Editor
 
                 CheckPortalChannel();
                 CheckSummonColorTiming();
+                CheckPortalColorFade();
                 YellowTransformationChecks.RunHostRules();
             }
             finally { SpawnOverride.Enabled = previous; SpawnOverride.Types = types; }
@@ -327,6 +328,63 @@ namespace CandyCruisers.Editor
             });
         }
 
+        private static bool PortalTintMatches(Color a, Color b) =>
+            Mathf.Max(Mathf.Abs(a.r - b.r), Mathf.Abs(a.g - b.g), Mathf.Abs(a.b - b.b)) < .0041f;
+
+        private static void CheckPortalColorFade()
+        {
+            int previousTypes = SpawnOverride.Types;
+            try
+            {
+                foreach (var color in new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green, EnemyColor.Yellow })
+                foreach (int frameRate in new[] { 30, 60, 120 })
+                SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+                {
+                    SpawnOverride.Types = 1 << (int)color;
+                    var source = Add(grid, EnemyColor.Purple, 2, 1);
+                    Add(grid, EnemyColor.Red, 3, 1);
+                    var spawner = grid.GetComponent<EnemyRowSpawner>();
+                    var portal = spawner.BeginSummon(source);
+                    Check(portal != null && portal.SpawnColor == color, "A portal advertises a reserved spawn color from its first frame");
+                    var line = portal.GetComponent<LineRenderer>();
+                    var initial = line.startColor;
+                    Check(PortalTintMatches(initial, Color.Lerp(EnemyPalette.Get(EnemyColor.Purple), Color.white, .25f)),
+                        "The portal starts Purple before fading toward its reserved spawn color");
+                    portal.SetProgress(.5f);
+                    Check(PortalTintMatches(line.startColor, initial), "The portal remains Purple through the first half of its animation");
+                    float progress = .5f;
+                    while (progress < .725f - .000001f)
+                    {
+                        progress = Mathf.Min(.725f, progress + 1f / frameRate);
+                        portal.SetProgress(progress);
+                    }
+                    Check(PortalTintMatches(line.startColor, Color.Lerp(initial, EnemyPalette.Get(color), .5f)),
+                        "Portal color reaches the smooth halfway blend halfway through the delayed fade to the 95% deadline at every frame rate");
+                    portal.SetProgress(.95f);
+                    Check(PortalTintMatches(line.startColor, EnemyPalette.Get(color)), "The portal fully matches its spawn color at 95%");
+                    portal.SetProgress(.98f);
+                    Check(PortalTintMatches(line.startColor, EnemyPalette.Get(color)), "The committed spawn tint holds until materialization");
+                    var summoned = spawner.CompleteSummon(portal);
+                    Check(summoned != null && summoned.Color == color && portal.Dispersing,
+                        "The materialized enemy always matches the advertised portal color");
+                });
+                SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+                {
+                    SpawnOverride.Types = 1 << (int)EnemyColor.Red;
+                    var source = Add(grid, EnemyColor.Purple, 2, 1);
+                    var red = Add(grid, EnemyColor.Red, 3, 1);
+                    var spawner = grid.GetComponent<EnemyRowSpawner>();
+                    var portal = spawner.BeginSummon(source); portal.SetProgress(.98f);
+                    grid.ClearMatchingChain(red.Id, EnemyColor.Red);
+                    SpawnOverride.Types = 1 << (int)EnemyColor.Purple;
+                    portal.Tick(0);
+                    Check(portal.Dispersing && spawner.CompleteSummon(portal) == null,
+                        "A color locked after the portal commits cancels rather than spawning a different unadvertised enemy");
+                });
+            }
+            finally { SpawnOverride.Types = previousTypes; }
+        }
+
         private static void CheckSummonColorTiming()
         {
             int previousTypes = SpawnOverride.Types;
@@ -354,13 +412,17 @@ namespace CandyCruisers.Editor
                         music.PreviewTime = 120 / tempo;
                         ability.Tick(0);
                         Check(ability.IsCasting && grid.Model.Count == 1 && portal.IsValid,
-                            "The portal continues through beat three without prematurely selecting an enemy");
+                            "The portal continues through beat three with an updated target color");
+                        portal.SetProgress(.95f);
+                        Check(portal.SpawnColor == EnemyColor.Purple &&
+                            PortalTintMatches(portal.GetComponent<LineRenderer>().startColor, EnemyPalette.Get(EnemyColor.Purple)),
+                            "An early palette change finishes retargeting the portal by the original 95% deadline");
                         music.PreviewTime = 180 / tempo;
                         ability.Tick(0);
                         var spawned = grid.Model.At(portal.Cell.x, portal.Cell.y);
                         Check(spawned != null && spawned.Color == EnemyColor.Purple && grid.Model.Count == 2 &&
                             !ability.IsCasting && portal.Dispersing,
-                            "Beat four selects the currently spawnable Purple instead of cancelling for cleared Red");
+                            "Beat four materializes the retargeted Purple advertised by the portal");
                     });
                 }
             }

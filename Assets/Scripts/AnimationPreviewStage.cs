@@ -38,7 +38,7 @@ namespace CandyCruisers
         public MenuIntroAnimation.Entrance MenuEntrance { get; set; } = MenuIntroAnimation.Entrance.AllVariants;
         public float Elapsed { get; private set; }
         public float ScenarioSeconds { get; private set; }
-        public float PlaybackSeconds => Mathf.Max(CycleSeconds, ScenarioSeconds);
+        public float PlaybackSeconds => Selected == Animation.GreenTempo ? ScenarioSeconds : Mathf.Max(CycleSeconds, ScenarioSeconds);
         public int ShotsFired { get; private set; }
         public int SummonsShown { get; private set; }
         public int ImitationsShown { get; private set; }
@@ -62,7 +62,6 @@ namespace CandyCruisers
         private float motionStart = -100;
         private int motionContext;
         private bool shotMotion;
-        private GridEnemy activeGreen;
         private EnemyMissile gazeMissile;
         private readonly System.Random layouts = new System.Random();
         private float previousTimeScale;
@@ -120,7 +119,7 @@ namespace CandyCruisers
             cues.Clear(); nextCue = 0; Elapsed = 0; ScenarioSeconds = 3;
             ResetPerformancePreview();
             ShotsFired = SummonsShown = ImitationsShown = MissileHits = 0;
-            shotMotion = false; motionStart = -100; activeGreen = null;
+            shotMotion = false; motionStart = -100;
             SceneManager.SetActiveScene(gameObject.scene);
             if (previewWorld.IsValid() && previewWorld.isLoaded)
                 yield return SceneManager.UnloadSceneAsync(previewWorld);
@@ -169,7 +168,7 @@ namespace CandyCruisers
                 !(shotMotion || Selected == Animation.MissileGaze);
             Grid.enabled = false;
             Grid.RefreshSpecials();
-            Grid.GetComponent<EnemyGridMovement>().enabled = Selected == Animation.GreenTempo ||
+            Grid.GetComponent<EnemyGridMovement>().enabled = Selected == Animation.GreenTempo && Elapsed < ScenarioSeconds ||
                 Selected == Animation.StartGame && Session.State == GameSession.RunState.Playing;
             while (nextCue < cues.Count && Elapsed >= cues[nextCue].time)
             {
@@ -323,13 +322,7 @@ namespace CandyCruisers
                     At(.5f, () => FireMissile(Grid.View(Grid.Model.At(2, 1).Id)));
                     break;
                 case Animation.GreenTempo:
-                    ClearEnemies();
-                    for (int row = 1; row <= 4; row++)
-                        for (int i = 1; i <= 4; i++) Add(EnemyColor.Green, i, row);
-                    Grid.RefreshSpecials();
-                    activeGreen = Grid.GetComponentsInChildren<GridEnemy>().First(enemy => enemy.IsSpecial);
-                    spawner.enabled = false;
-                    ScenarioSeconds = 12 * music.BeatDuration + 3;
+                    PrepareGreenTempo();
                     break;
                 case Animation.PurpleSummon:
                     float summonSpacing = music.SecondsForBeats(4) + .8f;
@@ -569,6 +562,30 @@ namespace CandyCruisers
             }
         }
 
+        private void PrepareGreenTempo()
+        {
+            ClearEnemies();
+            var edgePulse = Add(EnemyColor.Green, 2, 2);
+            var returnPulse = Add(EnemyColor.Green, 3, 2);
+            Add(EnemyColor.Green, 4, 2);
+            Add(EnemyColor.Green, 1, 4);
+            Grid.RefreshSpecials();
+            edgePulse.GetComponent<EnemyAbilities>().PreviewActiveGreenTempo();
+            returnPulse.GetComponent<EnemyAbilities>().PreviewActiveGreenTempo();
+
+            spawner.enabled = false;
+            var movement = Grid.GetComponent<EnemyGridMovement>();
+            movement.ResetSweep();
+            movement.UseLegacyMovement = false;
+            Grid.OccupiedHorizontalBounds(out _, out float right);
+            // The first active special reaches the right edge on beat five.
+            // The second active special starts the next beat moving left.
+            float distanceToEdge = 5 * movement.CurrentSpeed * music.BeatDuration;
+            Grid.transform.position += Vector3.right * (PlayerMovement.HalfWidth - right - distanceToEdge);
+            // One beat to show the resting formation, then eight complete movement pulses.
+            ScenarioSeconds = music.SecondsForBeats(9);
+        }
+
         private GridEnemy Add(EnemyColor color, int column, int row)
         {
             // Configure the cell before OnEnable registers the prefab with the live grid.
@@ -627,7 +644,7 @@ namespace CandyCruisers
             {
                 var ability = enemy.GetComponent<EnemyAbilities>();
                 if (enemy == summoningPurple || enemy == shieldSpawn?.Caster) { ability.Suspended = true; continue; }
-                if (Selected == Animation.StartGame || enemy == activeGreen || enemy.Color == EnemyColor.Blue ||
+                if (Selected == Animation.StartGame || enemy.Color == EnemyColor.Blue ||
                     (Selected == Animation.YellowImitation || Selected == Animation.ShieldSpawn) &&
                     (ability.IsTransforming || Grid.Model.IsAttached(enemy.Id)))
                 { ability.Suspended = false; continue; }

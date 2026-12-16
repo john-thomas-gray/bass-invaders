@@ -324,6 +324,14 @@ namespace CandyCruisers
             return true;
         }
 
+#if UNITY_EDITOR
+        internal void PreviewActiveGreenTempo()
+        {
+            CompleteCast();
+            if (GreenTempoActive) presentation.TempoUp();
+        }
+#endif
+
         private bool CompleteCast()
         {
             if (AbilityColor == EnemyColor.Green && CanCastGreen)

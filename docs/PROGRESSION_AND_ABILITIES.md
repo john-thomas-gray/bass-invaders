@@ -224,7 +224,9 @@ not change type when a level changes. Restart reloads a fresh score and
 level-one state.
 See `docs/LEVEL_PROGRESSION.md` for the dedicated level-by-level design reference.
 The heads-up display shows score, level, progress toward the next level, and
-brief score/level/unlock feedback. Game over also shows final score.
+brief score/level/unlock feedback. Game over shows the final level and score, with survival time in minutes and
+seconds beneath them. Survival time excludes pauses and the death animation
+and appears even when the in-game round clock is hidden.
 
 ## Purple: Preserve the Original Rule
 
@@ -238,10 +240,12 @@ are also excluded to respect the rebuild's occupied-column motion.
 
 Purple follows the level-scaled cooldown curve described above. Its portal
 materializes at the selected empty cell for three beats while the caster flashes.
-On beat four, it chooses an enemy from the currently spawnable colors and the
-enemy appears fully. The portal reserves a destination, not a color: clearing a
-color during buildup removes that color from the final choice without cancelling
-the cast. Destroying the caster or occupying the destination cancels the spawn
+The portal reserves its spawn color when the channel starts and eases toward
+that color from 50% of the channel, reaching it at 95%. On beat four, that enemy appears
+fully. If its color becomes locked before 95%, the portal can retarget another
+spawnable color and finish its fade by the same deadline. A color invalidated
+after that commitment cancels the spawn rather than materializing an enemy
+that disagrees with the portal. Destroying the caster or occupying the destination cancels the spawn
 and disperses the portal. A full fleet produces no summon.
 The original random-neighbor upper-bound bug is not reproduced.
 
@@ -466,8 +470,12 @@ ordinary same-color chain. An accepted magic shot fires
 immediately, with no wind-up or charge animation. Repeated fire is blocked while
 the shot is active, and hit/game-over cancellation stops the shot. The old
 `MagicChargePresentation` placeholder remains unused for possible future reuse.
-Magic is twice as wide and travels at four times the normal extension and return
-speeds (56 and 80 world units/second). It continues
+Magic is twice as wide and extends at four times the normal speed (56 world
+units/second). A magic shot that hits an enemy also returns at four times normal
+speed (80 world units/second). A miss returns at normal tongue speed (20 world
+units/second), blending from rainbow to the next normal shot color and shrinking
+the shaft and tip to normal size. Size and color share the normal return fade,
+finishing after 75% of the actual return distance. It continues
 extending rather than retracting at first contact, unless that hit clears the
 fleet, in which case it immediately begins its visible return. Hits are swept over the full travel
 segment so a slow frame cannot skip intermediate enemies. Retraction does not
@@ -576,7 +584,8 @@ Uncleared colors draw nothing; clearing a color fills its slot and immediately
 plays the celebration rise-and-fall bounce over 0.65 seconds, anchored at the
 slot's base. Its illumination eases to full brightness at the apex, then returns
 to normal activated brightness as it falls. The rising bar launches an overlapping
-player into the same hop and flip as a celebration bar. Normal beat pulsing resumes
+player into the same hop and flip as a celebration bar. Both bounces use a support
+area 10% wider than the visible bar (5% extra on each side). Normal beat pulsing resumes
 after the bounce. Slots represent
 distinct colors actually encountered in the current fleet, including cleared
 colors. Each slot is the full progress-track width divided by that seen count, with a two-pixel
@@ -624,7 +633,10 @@ a quick ease-out each time the next bar changes, including the first bar. It fad
 retain their brightness so the visible shaft fills its stated width.
 It is twice as tall as the player and centered at 90% of the resting bar slot
 width. It stays anchored while bars jump; player hops and flips do not
-change its height. Bar starts remain two beats
+change its height. The player, border, and playfield accents ease between cue
+colors over 0.2 seconds. The final returning tongue and its tip share that same
+tint, starting with the first bar, regardless of the reserved next-shot color.
+Bar starts remain two beats
 apart. The character's hop and flip keep their original one-beat duration,
 clamped to 0.35–0.7 seconds, independently of that spacing. The next fleet grows during the final half beat and arrives without
 rounding to a measure downbeat. Growth accelerates into a sharp full-size landing,
@@ -647,12 +659,15 @@ transition pauses with gameplay and does not delay enemy spawning.
 
 At fleet clear, the spawner prepares the exact next batch using the new level
 and current override. The outgoing firing color stays reserved until the tongue
-returns, then the next firing color comes from that prepared batch, preferring a
-different color when available. During full-set celebrations, the player, playfield edges
+returns. Ordinary refills choose the next firing color from that prepared batch,
+preferring a different color when available. Full celebrations reserve their
+final bar color as the next loaded shot instead. During full-set celebrations, the player, playfield edges
 and border show the next bar's color. During the existing wait before the first
 rise, the first bar glows and supplies that color. The final bar color holds until
-the next fleet spawns, when the reserved player color returns. The same batch is
-instantiated after the pause, guaranteeing that the selected color appears.
+the next fleet spawns, and remains the player's loaded shot color afterward.
+The same planned batch is instantiated after the pause. A full celebration keeps
+its final color even if the incoming fleet does not contain it; color assistance
+chooses the following shot color during the next return.
 Override edits during the pause apply to later spawning, not the reserved batch.
 
 ## Replaceable Presentation

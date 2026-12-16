@@ -22,6 +22,10 @@ namespace CandyCruisers
         private float normalStartWidth, normalEndWidth;
         private bool widthInitialized;
         private float deflectedRetractSpeed;
+        private bool magicMissReturn;
+        private Color? celebrationColor;
+        private readonly Gradient celebrationGradient = new Gradient();
+        private readonly GradientColorKey[] celebrationKeys = new GradientColorKey[2];
         public const float ShieldShockSeconds = 60f / GameplayMusicPlayer.DefaultBeatsPerMinute;
         private float shockAge, shockDuration;
         private LineRenderer shockGlow, shockCore;
@@ -35,6 +39,7 @@ namespace CandyCruisers
         private float returnPreviewStartDistance;
         public const float ReturnColorCompletionFraction = .75f;
         private Gradient returnPreviewFrom, returnPreviewTo;
+        private float returnPreviewStartWidth, returnPreviewEndWidth;
         private readonly Gradient returnPreviewBlend = new Gradient();
         private readonly GradientColorKey[] returnPreviewKeys = new GradientColorKey[5];
         private static readonly GradientAlphaKey[] PreviewAlpha = {
@@ -70,7 +75,7 @@ namespace CandyCruisers
         public bool RevealedYellow { get; private set; }
         public bool Retracting => Active && travel >= maximumLength;
         public float Length => Active ? (Retracting ? Mathf.Max(0, 2 * maximumLength - travel) : travel) : 0;
-        public float ReturnSpeed => deflectedRetractSpeed > 0 ? deflectedRetractSpeed : retractSpeed * (IsMagic ? 4 : 1);
+        public float ReturnSpeed => deflectedRetractSpeed > 0 ? deflectedRetractSpeed : retractSpeed * (IsMagic && !magicMissReturn ? 4 : 1);
         public float RemainingReturnSeconds => !Active ? 0 :
             Mathf.Max(0, Retracting ? 2 * maximumLength - travel : maximumLength) / Mathf.Max(.0001f, ReturnSpeed);
         public EnemyColor ShotColor { get; private set; }
@@ -147,6 +152,8 @@ namespace CandyCruisers
             ShotColor = color;
             IsMagic = magic;
             MagicMultiplier = 0;
+            magicMissReturn = false;
+            celebrationColor = null;
             magicHitRows.Clear();
             deflectedRetractSpeed = 0;
             ResetShock();
@@ -171,6 +178,8 @@ namespace CandyCruisers
             if (!Active || returnPreviewColor == color && returnPreviewMagic == magic) return false;
             float remainingFade = ReturnPreviewFading ? returnPreviewDuration - returnPreviewElapsed : 0;
             returnPreviewFrom = line.colorGradient;
+            returnPreviewStartWidth = line.startWidth;
+            returnPreviewEndWidth = line.endWidth;
             returnPreviewColor = color;
             returnPreviewMagic = magic;
             if (!IsDeflected) SetVisualColor(color, magic);
@@ -205,10 +214,33 @@ namespace CandyCruisers
             }
         }
 
+        public void SetCelebrationColor(Color? color)
+        {
+            celebrationColor = color;
+            if (!Active) return;
+            RefreshReturnPreview();
+            Draw();
+        }
+
+        private void ApplyCelebrationColor()
+        {
+            if (!celebrationColor.HasValue) return;
+            celebrationKeys[0] = new GradientColorKey(celebrationColor.Value, 0);
+            celebrationKeys[1] = new GradientColorKey(celebrationColor.Value, 1);
+            celebrationGradient.SetKeys(celebrationKeys, PreviewAlpha);
+            line.colorGradient = celebrationGradient;
+        }
+
         private void RefreshReturnPreview()
         {
-            if (IsDeflected || !returnPreviewColor.HasValue) return;
             float progress = TongueReturnColorProgress;
+            if (magicMissReturn && returnPreviewColor.HasValue)
+            {
+                line.startWidth = Mathf.Lerp(returnPreviewStartWidth, normalStartWidth, progress);
+                line.endWidth = Mathf.Lerp(returnPreviewEndWidth, normalEndWidth, progress);
+            }
+            if (celebrationColor.HasValue) { ApplyCelebrationColor(); return; }
+            if (IsDeflected || !returnPreviewColor.HasValue) return;
             // Keep the fired gradient intact until retraction actually starts.
             if (progress <= 0) { line.colorGradient = returnPreviewFrom; return; }
             if (progress >= 1) { line.colorGradient = returnPreviewTo; return; }
@@ -302,7 +334,9 @@ namespace CandyCruisers
             {
                 // Capture the actual turning-point length, including early hits and fleet clears.
                 retractionStartLength = Length;
+                magicMissReturn = IsMagic && magicHitRows.Count == 0;
                 RetractionStarted?.Invoke();
+                if (magicMissReturn) SetReturnColor(returnPreviewColor ?? ShotColor, false);
             }
             if (!Active) return;
             float returnRate = ReturnSpeed;
@@ -355,8 +389,9 @@ namespace CandyCruisers
         private void DrawShock()
         {
             if (shockGlow == null || shockCore == null) return;
-            shockGlow.enabled = shockCore.enabled = ShockActive;
-            if (!ShockActive) return;
+            bool visible = ShockActive && !celebrationColor.HasValue;
+            shockGlow.enabled = shockCore.enabled = visible;
+            if (!visible) return;
             float front = Mathf.Clamp01(1 - ShockProgress);
             var gradient = new Gradient();
             gradient.SetKeys(new[] {
@@ -400,6 +435,7 @@ namespace CandyCruisers
                 tipBulb.transform.localScale = Vector3.one * diameter;
             }
             DrawShock();
+            if (Active) ApplyCelebrationColor();
             if (Active) tipBulb.color = line.colorGradient.Evaluate(1);
             MotionUpdated?.Invoke();
         }
@@ -408,6 +444,7 @@ namespace CandyCruisers
             bool wasActive = Active;
             LastCompletionCancelled = wasActive && !completed;
             Active = false;
+            celebrationColor = null;
             if (!completed) returnPreviewDuration = 0;
             deflectedRetractSpeed = 0;
             ResetShock();

@@ -10,6 +10,12 @@ namespace CandyCruisers
         private float rotationSign = -1;
         public bool Active => duration > 0 && elapsed < duration;
 
+        public static Rect BounceSupportRect(Rect bar)
+        {
+            float padding = bar.width * .05f;
+            return new Rect(bar.x - padding, bar.y, bar.width + padding * 2, bar.height);
+        }
+
         public static bool TryDirection(float bodyLeft, float bodyRight, float barLeft, float barRight,
             float movement, out bool clockwise)
         {
