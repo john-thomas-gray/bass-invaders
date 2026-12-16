@@ -109,6 +109,12 @@ namespace CandyCruisers.Editor
                 var canvas = size / GameSession.GuiScaleFor(mobile, size.x, size.y);
                 var rect = GameSession.GameOverTitleRect(canvas.x, canvas.y);
                 var summaryRect = GameSession.GameOverSummaryRect(canvas.x, canvas.y);
+                var enemiesRect = GameSession.GameOverClearsRect(canvas.x, canvas.y, false);
+                var fleetsRect = GameSession.GameOverClearsRect(canvas.x, canvas.y, true);
+                Check(enemiesRect.yMin >= GameSession.GameOverSurvivalRect(canvas.x, canvas.y).yMax &&
+                    !fleetsRect.Overlaps(enemiesRect) && fleetsRect.yMax <= canvas.y - 16 &&
+                    fleetsRect.xMin >= 16 && fleetsRect.xMax <= canvas.x - 16,
+                    "Enemy and fleet totals fit beneath survival time without overlap at desktop and phone sizes");
                 var title = new GUIStyle
                 {
                     font = Resources.Load<Font>("Fonts/Bungee-Regular"), fontSize = 48,

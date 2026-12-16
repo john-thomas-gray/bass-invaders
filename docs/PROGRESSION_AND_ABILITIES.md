@@ -226,7 +226,7 @@ See `docs/LEVEL_PROGRESSION.md` for the dedicated level-by-level design referenc
 The heads-up display shows score, level, progress toward the next level, and
 brief score/level/unlock feedback. Game over shows the final level and score, with survival time in minutes and
 seconds beneath them. Survival time excludes pauses and the death animation
-and appears even when the in-game round clock is hidden.
+and appears even when the in-game round clock is hidden. Total enemies and fleets cleared appear below it. These run counters start at zero at every starting level, accumulate across level changes, and reset on restart.
 
 ## Purple: Preserve the Original Rule
 
@@ -636,8 +636,7 @@ width. It stays anchored while bars jump; player hops and flips do not
 change its height. The player, border, and playfield accents ease between cue
 colors over 0.2 seconds. The final returning tongue and its tip share that same
 tint, starting with the first bar, regardless of the reserved next-shot color.
-Bar starts remain two beats
-apart. The character's hop and flip keep their original one-beat duration,
+Bar starts are two beats apart at every level. The character's hop and flip keep their original one-beat duration,
 clamped to 0.35–0.7 seconds, independently of that spacing. The next fleet grows during the final half beat and arrives without
 rounding to a measure downbeat. Growth accelerates into a sharp full-size landing,
 without an early overshoot or a settling tail. The life reward keeps its final-bar

@@ -8,6 +8,7 @@ namespace CandyCruisers.Editor
     {
         public static void Run()
         {
+            CelebrationFleetChecks.Run();
             CheckClearOrder();
             CheckFullSetDrain();
             CheckRandomOrder();

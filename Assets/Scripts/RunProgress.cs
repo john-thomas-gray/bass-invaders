@@ -16,6 +16,8 @@ namespace CandyCruisers
         public int BackgroundLevel => Level - startingLevel + 1;
         public int Defeated { get; private set; }
         public long Score { get; private set; }
+        public int EnemiesCleared { get; private set; }
+        public int TotalFleetsCleared { get; private set; }
         public int ComboStreak { get; private set; }
         public int ComboMultiplier => Math.Max(1, ComboStreak + 1);
         public int ActiveComboMultiplier { get; private set; } = 1;
@@ -72,6 +74,7 @@ namespace CandyCruisers
             startingLevel = Level = level <= DevelopmentLevel ? DevelopmentLevel : Math.Max(MinLevel, level);
             Defeated = UsesScriptedProgression ? 0 : PreviousThreshold;
             ClearedFleets = 0;
+            EnemiesCleared = TotalFleetsCleared = 0;
             Score = 0;
             ResetCombo();
         }
@@ -82,9 +85,11 @@ namespace CandyCruisers
             long earned = (100L + 10L * (Level - 1)) * (scoreWeight ?? count) * (applyCombo ? ScoringComboMultiplier : 1);
             if (fleetCleared) earned += 10000L * Level;
             Score += earned;
+            EnemiesCleared = (int)Math.Min(int.MaxValue, (long)EnemiesCleared + count);
             Defeated = (int)Math.Min(int.MaxValue, (long)Defeated + count);
             if (fleetCleared)
             {
+                if (TotalFleetsCleared < int.MaxValue) TotalFleetsCleared++;
                 if (UsesScriptedProgression && !IsEndlessLevel) ClearedFleets++;
                 AdvanceLevelIfEarned();
             }

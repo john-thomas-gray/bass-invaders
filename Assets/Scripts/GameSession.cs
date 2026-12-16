@@ -1665,7 +1665,7 @@ namespace CandyCruisers
 
         public static Rect GameOverTitleRect(float screenWidth, float screenHeight)
         {
-            float width = Mathf.Min(560, screenWidth - 32), height = Mathf.Min(96, screenHeight - 32);
+            float width = Mathf.Min(560, screenWidth - 32), height = Mathf.Min(screenHeight < 400 ? 64 : 96, screenHeight - 32);
             float top = Mathf.Max(16, screenHeight * .4f - height / 2);
             return new Rect((screenWidth - width) / 2, top, width, height);
         }
@@ -1681,6 +1681,20 @@ namespace CandyCruisers
             var summary = GameOverSummaryRect(screenWidth, screenHeight);
             return new Rect(summary.x, summary.yMax + 4, summary.width, 26);
         }
+
+        public static Rect GameOverClearsRect(float screenWidth, float screenHeight, bool fleets)
+        {
+            var survival = GameOverSurvivalRect(screenWidth, screenHeight);
+            if (screenHeight < 280)
+            {
+                float width = (survival.width - 12) / 2;
+                return new Rect(survival.x + (fleets ? width + 12 : 0), survival.yMax + 4, width, 26);
+            }
+            return new Rect(survival.x, survival.yMax + 4 + (fleets ? 30 : 0), survival.width, 26);
+        }
+
+        public string GameOverEnemiesText => "ENEMIES CLEARED " + Progress.EnemiesCleared.ToString("N0");
+        public string GameOverFleetsText => "FLEETS CLEARED " + Progress.TotalFleetsCleared.ToString("N0");
 
         public static string GameOverSummaryText(int level, long score) =>
             "LEVEL " + RunProgress.LevelLabel(level) + "    SCORE " + score.ToString("N0");
@@ -1715,6 +1729,12 @@ namespace CandyCruisers
             GUI.Label(GameOverSummaryRect(GuiWidth, GuiHeight),
                 GameOverSummaryText(Progress.Level, Progress.Score), summary);
             GUI.Label(GameOverSurvivalRect(GuiWidth, GuiHeight), GameOverSurvivalText, summary);
+            var enemiesRect = GameOverClearsRect(GuiWidth, GuiHeight, false);
+            var fleetsRect = GameOverClearsRect(GuiWidth, GuiHeight, true);
+            foreach (string text in new[] { GameOverEnemiesText, GameOverFleetsText })
+                while (summary.fontSize > 8 && summary.CalcSize(new GUIContent(text)).x > enemiesRect.width) summary.fontSize--;
+            GUI.Label(enemiesRect, GameOverEnemiesText, summary);
+            GUI.Label(fleetsRect, GameOverFleetsText, summary);
             GUI.color = previousColor;
         }
 

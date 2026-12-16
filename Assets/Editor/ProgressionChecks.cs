@@ -9,6 +9,19 @@ namespace CandyCruisers.Editor
     {
         public static void Run()
         {
+            var totals = new RunProgress();
+            foreach (int start in new[] { 0, 1, 8, 9 })
+            {
+                totals.Reset(start);
+                Check(totals.EnemiesCleared == 0 && totals.TotalFleetsCleared == 0, "Run counters start at zero even when progression starts above level one");
+                totals.RegisterClear(4, false);
+                totals.RegisterClear(3, true, 15, false);
+                totals.RegisterClear(2, true);
+                totals.RegisterClear(0, true);
+                Check(totals.EnemiesCleared == 9 && totals.TotalFleetsCleared == 2, "Run counters include ordinary and Orange clears exactly once and survive level advances");
+            }
+            totals.Reset();
+            Check(totals.EnemiesCleared == 0 && totals.TotalFleetsCleared == 0, "Restart resets both run counters");
             var progress = new RunProgress();
             Check(progress.Level == 1 && progress.Score == 0, "Fresh run");
             Check(progress.RegisterClear(19, false) == 1900 && progress.Level == 1 && progress.EarnedLevel == 1,
