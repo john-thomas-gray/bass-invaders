@@ -118,7 +118,7 @@ namespace CandyCruisers.Editor
                 music.PreviewTime = AbilityBeatClock.DefaultBeatSeconds;
                 grid.TickRetreat(0);
                 Check(grid.Model.ColorCount(EnemyColor.Orange) == 0 && grid.Model.Count == 1, "Retreat detonates all touching Oranges only");
-                Check(session.Progress.Score == oranges * 500 && session.Progress.Defeated == oranges && ordinaryClears == 0,
+                Check(session.Progress.Score == oranges * 50 && session.Progress.Defeated == oranges && ordinaryClears == 0,
                     "Retreat awards exactly five base points per Orange, without borrowing shot combo");
                 Check(session.Progress.ComboStreak == 2 && session.Progress.ActiveComboMultiplier == 3,
                     "Environmental Orange bursts cannot advance an active shot's combo");

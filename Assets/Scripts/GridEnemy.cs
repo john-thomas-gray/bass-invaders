@@ -32,6 +32,8 @@ namespace CandyCruisers
         internal void Bind(EnemyGrid grid)
         {
             if (occupant != null) { color = occupant.Color; column = occupant.Column; row = occupant.Row; }
+            if (grid == null && owner != null && owner.Fleet.IsTutorial)
+                GetComponent<EnemyAbilities>()?.CancelTutorialTimer();
             owner = grid;
             occupant = grid != null ? grid.Model.Find(Id) : null;
         }

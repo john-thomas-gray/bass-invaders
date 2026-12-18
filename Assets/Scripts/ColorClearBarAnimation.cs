@@ -224,6 +224,76 @@ namespace CandyCruisers
         }
     }
 
+    // Interpolate each color's share of the row so neighboring bars never overlap.
+    public sealed class ColorClearBarLayoutAnimation
+    {
+        private static readonly EnemyColor[] AllColors = (EnemyColor[])System.Enum.GetValues(typeof(EnemyColor));
+        private readonly List<EnemyColor> colors = new List<EnemyColor>();
+        private readonly float[] fromWidths = new float[AllColors.Length];
+        private readonly float[] toWidths = new float[AllColors.Length];
+        private readonly float[] fromGaps = new float[AllColors.Length];
+        private readonly float[] toGaps = new float[AllColors.Length];
+        private float elapsed, duration;
+        public bool Active => elapsed < duration;
+        public IReadOnlyList<EnemyColor> Colors => colors;
+        private float Progress => Active ? Mathf.SmoothStep(0, 1, elapsed / duration) : 1;
+
+        public void Reset()
+        {
+            elapsed = duration = 0;
+            colors.Clear();
+        }
+
+        public void Begin(IReadOnlyList<EnemyColor> outgoing, IReadOnlyList<EnemyColor> incoming, float seconds)
+        {
+            if (outgoing.Count == 0 || incoming.Count == 0) { Reset(); return; }
+            float progress = Progress;
+            bool changed = false;
+            colors.Clear();
+            for (int i = 0; i < AllColors.Length; i++)
+            {
+                var color = AllColors[i];
+                float oldWidth = Share(outgoing, color);
+                float newWidth = Share(incoming, color);
+                fromWidths[i] = Active ? Mathf.Lerp(fromWidths[i], toWidths[i], progress) : oldWidth;
+                fromGaps[i] = Active ? Mathf.Lerp(fromGaps[i], toGaps[i], progress) : oldWidth > 0 ? 2 : 0;
+                toWidths[i] = newWidth;
+                toGaps[i] = newWidth > 0 ? 2 : 0;
+                changed |= fromWidths[i] != newWidth || fromGaps[i] != toGaps[i];
+                if (fromWidths[i] > 0 || newWidth > 0) colors.Add(color);
+            }
+            if (!changed) { Reset(); return; }
+            elapsed = 0;
+            duration = Mathf.Max(.0001f, seconds);
+        }
+
+        private static float Share(IReadOnlyList<EnemyColor> palette, EnemyColor color)
+        {
+            foreach (var entry in palette)
+                if (entry == color) return 1f / palette.Count;
+            return 0;
+        }
+
+        public void Tick(float seconds) => elapsed = Mathf.Min(duration, elapsed + Mathf.Max(0, seconds));
+
+        public Rect Present(Rect row, EnemyColor color)
+        {
+            float progress = Progress;
+            float x = row.x;
+            for (int i = 0; i < AllColors.Length; i++)
+            {
+                float span = row.width * Mathf.Lerp(fromWidths[i], toWidths[i], progress);
+                if (AllColors[i] == color)
+                {
+                    float gap = Mathf.Lerp(fromGaps[i], toGaps[i], progress);
+                    return new Rect(x, row.y, Mathf.Max(0, span - gap), 5);
+                }
+                x += span;
+            }
+            return new Rect(row.x, row.y, 0, 5);
+        }
+    }
+
     public sealed class ColorClearBarAnimation
     {
         public const float Duration = .65f;

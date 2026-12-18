@@ -5,17 +5,39 @@ namespace CandyCruisers
 {
     public sealed class RunProgress
     {
-        public const int DevelopmentLevel = 0;
-        public bool IsEndlessLevel => IsDevelopmentLevel;
+        public const int SpecialLoopLevel = 0;
+        public bool IsEndlessLevel => IsSpecialLoopLevel;
         public const int MinLevel = 1;
-        public static string LevelLabel(int level) => level == DevelopmentLevel ? "D" : level.ToString();
-        public bool IsDevelopmentLevel => Level == DevelopmentLevel;
+        // Keep map keys and saved levels stable across the tutorial rename.
+        public const int TutorialCount = 4;
+        public const int FirstRegularLevel = TutorialCount + 1;
+        public static string LevelLabel(int level) => level == SpecialLoopLevel ? "S" :
+            level <= TutorialCount ? "T" + level : (level - TutorialCount).ToString();
+
+        public static int MenuLevelFromNumber(int number) =>
+            number == 0 ? SpecialLoopLevel : TutorialCount + number;
+
+        public static int DefaultStartLevel(int highestReached) =>
+            highestReached >= FirstRegularLevel ? FirstRegularLevel : MinLevel;
+
+        public bool IsSpecialLoopLevel => Level == SpecialLoopLevel;
         public const int MaxMenuStartLevel = 99;
         public int Level { get; private set; } = 1;
-        private int startingLevel = MinLevel;
-        public int BackgroundLevel => Level - startingLevel + 1;
+        public int StartingLevel { get; private set; } = MinLevel;
+        public double LevelEntrySeconds { get; private set; }
+        public long LevelEntryScore { get; private set; }
+        public const int FirstSpecialLevel = FirstRegularLevel;
+        public int RelativeSpecialLevel => Math.Max(0, Level - Math.Max(FirstSpecialLevel, StartingLevel) + 1);
+        // Tutorials and S keep their own map entries. Numbered runs always begin at the first regular pool.
+        public int SoundtrackLevel => Level < FirstRegularLevel ? Level :
+            FirstRegularLevel + (Level - Math.Max(FirstRegularLevel, StartingLevel));
+        public int BackgroundLevel => Level - StartingLevel + 1;
         public int Defeated { get; private set; }
         public long Score { get; private set; }
+        // Tutorial stages use the NES level-zero fleet award and base enemy points.
+        private long NumberedLevel => Math.Max(0, Level - TutorialCount);
+        public long EnemyPoints => 10 * Math.Max(1, NumberedLevel);
+        public long FleetBonus => IsSpecialLoopLevel ? 0 : 1200 * (NumberedLevel + 1);
         public int EnemiesCleared { get; private set; }
         public int TotalFleetsCleared { get; private set; }
         public int ComboStreak { get; private set; }
@@ -24,7 +46,14 @@ namespace CandyCruisers
         public LevelCatalog LevelCatalog { get; set; }
         public bool UsesScriptedProgression => LevelCatalog?.ForLevel(Level) != null;
         public int ClearedFleets { get; private set; }
-        public int FleetsToClear => LevelCatalog?.FleetCountForLevel(Level) ?? 1;
+        public const int FleetsPerLevel = 4;
+        // Tutorials keep their authored sequences. The first numbered level gets the longer target.
+        public int FleetsToClear => Level < FirstRegularLevel || !UsesScriptedProgression
+            ? LevelCatalog?.FleetCountForLevel(Level) ?? 1
+            : Level == Math.Max(StartingLevel, FirstRegularLevel)
+                ? (int)Math.Min(int.MaxValue, FleetsPerLevel * (NumberedLevel + 1))
+                : FleetsPerLevel;
+
         private bool shotActive;
         private readonly HashSet<EnemyColor> shotColors = new HashSet<EnemyColor>();
         public int ScoringComboMultiplier => shotActive ? ActiveComboMultiplier : 1;
@@ -36,9 +65,10 @@ namespace CandyCruisers
         public bool LevelUpPending => EarnedLevel > Level;
         public int EarnedPreviousThreshold => PreviousThresholdForLevel(EarnedLevel);
         public int EarnedNextThreshold => NextThresholdForLevel(EarnedLevel);
-        public float ActiveLevelProgressFraction => IsEndlessLevel ? 0 : UsesScriptedProgression ?
+        public float ActiveLevelProgressFraction => IsEndlessLevel ? 0 :
+            UsesScriptedProgression ?
             ClearedFleets / (float)FleetsToClear : FractionBetween(Defeated, PreviousThreshold, NextThreshold);
-        public float BankedLevelProgressFraction => LevelUpPending ?
+        public float BankedLevelProgressFraction => !UsesScriptedProgression && LevelUpPending ?
             FractionBetween(Defeated, EarnedPreviousThreshold, EarnedNextThreshold) : 0;
         public const int StandardRowWidth = 5;
         public const int WideRowWidth = 6;
@@ -71,7 +101,9 @@ namespace CandyCruisers
 
         public void Reset(int level = MinLevel)
         {
-            startingLevel = Level = level <= DevelopmentLevel ? DevelopmentLevel : Math.Max(MinLevel, level);
+            LevelEntrySeconds = 0;
+            LevelEntryScore = 0;
+            StartingLevel = Level = level <= SpecialLoopLevel ? SpecialLoopLevel : Math.Max(MinLevel, level);
             Defeated = UsesScriptedProgression ? 0 : PreviousThreshold;
             ClearedFleets = 0;
             EnemiesCleared = TotalFleetsCleared = 0;
@@ -79,11 +111,11 @@ namespace CandyCruisers
             ResetCombo();
         }
 
-        public long RegisterClear(int count, bool fleetCleared, int? scoreWeight = null, bool applyCombo = true)
+        public long RegisterClear(int count, bool fleetCleared, int? scoreWeight = null, bool applyCombo = true, double roundSeconds = 0)
         {
             if (count <= 0) return 0;
-            long earned = (100L + 10L * (Level - 1)) * (scoreWeight ?? count) * (applyCombo ? ScoringComboMultiplier : 1);
-            if (fleetCleared) earned += 10000L * Level;
+            long earned = EnemyPoints * (scoreWeight ?? count) * (applyCombo ? ScoringComboMultiplier : 1);
+            if (fleetCleared) earned += FleetBonus;
             Score += earned;
             EnemiesCleared = (int)Math.Min(int.MaxValue, (long)EnemiesCleared + count);
             Defeated = (int)Math.Min(int.MaxValue, (long)Defeated + count);
@@ -91,18 +123,19 @@ namespace CandyCruisers
             {
                 if (TotalFleetsCleared < int.MaxValue) TotalFleetsCleared++;
                 if (UsesScriptedProgression && !IsEndlessLevel) ClearedFleets++;
-                AdvanceLevelIfEarned();
+                AdvanceLevelIfEarned(roundSeconds);
             }
             return earned;
         }
 
-        public bool AdvanceLevelIfEarned()
+        private void AdvanceLevelIfEarned(double roundSeconds)
         {
             int earned = EarnedLevel;
-            if (earned <= Level) return false;
+            if (earned <= Level) return;
             Level = earned;
+            LevelEntrySeconds = roundSeconds;
+            LevelEntryScore = Score;
             ClearedFleets = 0;
-            return true;
         }
 
         public void BeginShot()

@@ -72,12 +72,28 @@ namespace CandyCruisers.Editor
                     foreach (var effect in UnityEngine.Object.FindObjectsByType<EnemyDeathBurst>(FindObjectsSortMode.None)) effect.Tick(20);
                     session.Tick(100);
                     if (session.State == GameSession.RunState.Refilling)
+                    {
                         Check(session.DisplayedColorClearBarColors.SequenceEqual(expected), "Even a long celebration frame keeps the outgoing slots until arrival");
-                    session.Tick(100);
+                        session.Tick(100);
+                    }
                     Check(session.State == GameSession.RunState.Playing && session.Fleet.Count == 10 &&
                         session.Fleet.ColorCount(EnemyColor.Blue) == 10 && session.Fleet.ClearedColorCount == 0 &&
                         session.DisplayedColorClearBarColors.SequenceEqual(new[] { EnemyColor.Blue }),
                         "A smaller incoming fleet replaces all colors, counts and clear flags together");
+                    Check(session.BarLayoutTransitionActive && session.PresentedColorClearBarColors.SequenceEqual(expected.Concat(new[] { EnemyColor.Blue }).Distinct().OrderBy(color => color)),
+                        "The incoming fleet starts the departing bars' compression animation");
+                    var startBlue = session.PresentedColorClearBarSlotRect(row, EnemyColor.Blue);
+                    session.Tick(grid.GetComponent<GameplayMusicPlayer>().BeatDuration / 2);
+                    var midBlue = session.PresentedColorClearBarSlotRect(row, EnemyColor.Blue);
+                    Check(midBlue.width > startBlue.width && midBlue.width < row.width - 2,
+                        "The incoming Blue bar extends during fleet arrival");
+                    session.Pause(); session.Tick(100); session.Resume();
+                    Check(session.PresentedColorClearBarSlotRect(row, EnemyColor.Blue) == midBlue,
+                        "Pause freezes the horizontal layout animation");
+                    session.Tick(100);
+                    Check(!session.BarLayoutTransitionActive && session.PresentedColorClearBarColors.SequenceEqual(new[] { EnemyColor.Blue }) &&
+                        session.PresentedColorClearBarSlotRect(row, EnemyColor.Blue) == GameSession.ColorClearBarSlotRect(row.x, row.y, row.width, 1, 0),
+                        "The removed slots disappear and the remaining bar fills the row");
                     CheckGeometry(session);
                     if (!Application.isPlaying) Invoke(session, "OnDisable");
                 });

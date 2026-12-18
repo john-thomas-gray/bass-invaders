@@ -173,6 +173,8 @@ namespace CandyCruisers
             RefreshMimicCoverage();
         }
 
+        internal bool TutorialTimersDirty { get; set; }
+
         public void RefreshSpecials()
         {
             var visited = new HashSet<int>();
@@ -193,6 +195,13 @@ namespace CandyCruisers
                     if (spawner != null) spawner.ApplyAppearance(view);
                     else view.Visuals.Body.sprite = EnemyPlaceholderArt.Triangle;
                 }
+            }
+            // Wait for complete groups so a freshly promoted enemy never takes a basic slot.
+            if (Fleet.IsTutorial && TutorialTimersDirty)
+            {
+                TutorialTimersDirty = false;
+                foreach (var enemy in views.Values)
+                    if (enemy != null) enemy.GetComponent<EnemyAbilities>()?.TryScheduleTutorialTimer();
             }
             if (groupShield == null) groupShield = gameObject.AddComponent<BlueGroupShield>();
             groupShield.Refresh(this);

@@ -271,6 +271,8 @@ namespace CandyCruisers
         private int sequenceLevel = -1;
         private int nextFleet, nextLine;
         private FleetDefinition[] levelSequence;
+        private readonly System.Collections.Generic.Dictionary<int, FleetDefinition> specialFleets =
+            new System.Collections.Generic.Dictionary<int, FleetDefinition>();
         private LevelDefinition sequenceDefinition;
         public void ResetSequences()
         { sequenceLevel = -1; nextFleet = nextLine = 0; levelSequence = null; sequenceDefinition = null; }
@@ -280,6 +282,8 @@ namespace CandyCruisers
             sequenceLevel = Level; nextFleet = nextLine = 0;
             sequenceDefinition = Definition;
             levelSequence = sequenceDefinition.ResolveFleets();
+            var run = GetComponent<GameSession>().Progress;
+            run.LevelCatalog.ResolveSpecialFleets(run, specialFleets);
         }
 
         public FleetPlan PlanNextFleet()
@@ -290,12 +294,19 @@ namespace CandyCruisers
             var errors = definition.ValidationErrors();
             if (errors.Count > 0) { Debug.LogError(string.Join(" ", errors), this); return null; }
             EnsureSequenceLevel();
-            var plan = SpawnScript.Plan(levelSequence[nextFleet]);
+            if (Level == RunProgress.SpecialLoopLevel && nextFleet == levelSequence.Length)
+            {
+                levelSequence = definition.ResolveFleets();
+                nextFleet = 0;
+            }
+            if (!specialFleets.TryGetValue(nextFleet + 1, out var fleet))
+                fleet = levelSequence[nextFleet % levelSequence.Length];
+            var plan = SpawnScript.Plan(fleet);
             if (plan == null) { Debug.LogError("Cannot resolve the scripted fleet for level " + Level, this); return null; }
             foreach (var color in plan.SpawnPalette)
                 if (Prefab(color) == null || Prefab(color).GetComponentInChildren<SpriteRenderer>() == null)
                 { Debug.LogError("Missing enemy prefab for scripted color " + color, this); return null; }
-            nextFleet = Level == RunProgress.DevelopmentLevel ? 0 : (nextFleet + 1) % levelSequence.Length;
+            nextFleet++;
             return plan;
         }
 
@@ -447,7 +458,7 @@ namespace CandyCruisers
             foreach (var color in cells)
                 if (color.HasValue && (!System.Enum.IsDefined(typeof(EnemyColor), color.Value) || Prefab(color.Value) == null ||
                     Prefab(color.Value).GetComponentInChildren<SpriteRenderer>() == null)) return false;
-            Fleet.Begin(plan, UsesLevelDefinition);
+            Fleet.Begin(plan, UsesLevelDefinition, GetComponent<GameSession>()?.Progress.Level ?? 0);
             int rowWidth = plan.Columns;
             if (plan.IsScripted)
             {
@@ -522,7 +533,11 @@ namespace CandyCruisers
                 instance.transform.SetParent(transform, false);
                 instance.transform.localPosition = grid.CellPosition(column, row);
                 instance.SetActive(true);
-                grid.Register(enemy);
+                if (!grid.Register(enemy))
+                {
+                    Destroy(instance);
+                    return null;
+                }
                 if (!materialized) instance.GetComponent<EnemyAbilities>()?.BeginSpawnEffect(effectColor, warp);
                 return enemy;
         }

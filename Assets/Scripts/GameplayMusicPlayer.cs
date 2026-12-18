@@ -458,7 +458,7 @@ namespace CandyCruisers
                 }
                 return;
             }
-            var definition = session.CurrentLevelDefinition;
+            var definition = session.LevelCatalog?.ForLevel(session.Progress.SoundtrackLevel);
             if (!levelSoundtrackApplied && definition == null) return;
             if (levelSoundtrackApplied && appliedLevelDefinition == definition) return;
             appliedLevelDefinition = definition;

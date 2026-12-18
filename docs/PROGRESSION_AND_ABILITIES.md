@@ -148,7 +148,8 @@ the sum of the defeated enemies' death-cascade digits.
 `GameSession` awards score before handling the separate fleet refill event.
 Empty/repeated hits, shield absorption, and disabling enemies award nothing.
 
-Each enemy awards `(100 + 10 * (level - 1)) * multiplier` points. Ordinary shots
+The level factor is 1 for T1–T4 and the displayed number from level 1 onward.
+Each enemy awards `10 * level factor * multiplier` points. Ordinary shots
 use shortest connection depth: the hit enemy is 1, direct neighbors 2, and each
 further branch adds one. A host-colored hit on a regular mimic enters its host
 group; Yellow hits also enter the host groups of any regular mimics they destroy.
@@ -189,16 +190,22 @@ Returning or canceling a successful shot adds no extra point. A shot that
 defeats no enemies resets the streak when retraction begins or it is canceled.
 Rejected fire commands do not reset it, and a player hit resets it immediately.
 Shot feedback adds the already-awarded subtotal to the current calculation,
-such as `300 + 100 x4 = +700`, without multiplying earlier hits again.
+such as `30 + 10 x4 = +70`, without multiplying earlier hits again.
 
-Clearing the fleet adds `10000 * level`, without a digit or combo multiplier.
-Both use the level before that clear.
+A full fleet clear earns the NES Tetris four-line award, 1,200 points
+on T1–T4 or `1,200 × (displayed level + 1)` on numbered levels. The
+bonus uses the outgoing level and is independent of chains and combos.
+Level S awards 10 base points per enemy and no fleet bonus.
 
-Each level in `Assets/Resources/LevelMap.json` supplies an ordered `fleets`
-list. Clear every enemy from each fleet, including incoming lines and summons,
-to move to the next entry. The final full clear advances exactly one level.
-The progress bar counts completed fleets; defeat counts and score multipliers
-cannot skip entries. See [Level Progression](LEVEL_PROGRESSION.md).
+Every run starts at zero. The HUD, game over and leaderboard use the same
+cumulative score. A level change preserves the score and combo streak.
+Special fleet checks use the score at level entry, including the last fleet bonus.
+
+Tutorials advance after all scripted fleets. The first numbered level requires
+`4 × (displayed level + 1)` fleet clears, including 8 clears on level 1 after T4.
+Every later level requires 4 clears. Incoming enemies and Purple summons
+belong to the active fleet. The bar advances only when that fleet is empty.
+See [Level Progression](LEVEL_PROGRESSION.md).
 
 Procedural development fixtures without a catalog retain the legacy cumulative
 threshold `10 * level * (level + 1)` and the following default sizes and unlocks.

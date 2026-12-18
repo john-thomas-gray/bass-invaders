@@ -81,9 +81,23 @@ namespace CandyCruisers
         public bool AllColorsCleared => colors.Count > 0 && colors.TrueForAll(color => IsCleared(color) && ColorCount(color) == 0);
         internal FleetState(GridModel model) { this.model = model; Colors = colors.AsReadOnly(); }
         public void Reserve(FleetPlan plan) => PendingPlan = plan;
-        internal void Begin(FleetPlan plan, bool restrictSpawns)
+        // Missing means unused, null means claimed or spent, a beat means awaiting handoff.
+        private readonly Dictionary<(EnemyColor, bool), float?> tutorialTimers = new Dictionary<(EnemyColor, bool), float?>();
+        internal bool IsTutorial { get; private set; }
+        internal bool ClaimTutorialTimer(EnemyColor color, bool special, out float? inheritedBeat)
+        {
+            var key = (color, special);
+            if (tutorialTimers.TryGetValue(key, out inheritedBeat) && !inheritedBeat.HasValue) return false;
+            tutorialTimers[key] = null;
+            return true;
+        }
+        internal void ReleaseTutorialTimer(EnemyColor color, bool special, float deadline) =>
+            tutorialTimers[(color, special)] = deadline;
+
+        internal void Begin(FleetPlan plan, bool restrictSpawns, int level = 0)
         {
             ResetCycle();
+            IsTutorial = level >= 1 && level <= 4;
             ActivePlan = plan;
             PendingPlan = null;
             spawnPalette = restrictSpawns ? plan.SpawnPalette : null;
@@ -101,6 +115,8 @@ namespace CandyCruisers
         public void ResetClearStreak() => cleared.Clear();
         public void ResetCycle()
         {
+            IsTutorial = false;
+            tutorialTimers.Clear();
             colors.Clear(); cleared.Clear(); spawnPalette = null;
             ActivePlan = PendingPlan = null;
             // Useful for preview tools that reset history around an existing formation.

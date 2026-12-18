@@ -61,8 +61,8 @@ namespace CandyCruisers.Editor
                 if (!Application.isPlaying) InvokeLifecycle(session, "OnEnable");
                 session.StartLevel = RunProgress.MaxMenuStartLevel + 1;
                 Check(session.StartLevel == RunProgress.MaxMenuStartLevel, "Menu start level clamps to the maximum");
-                session.StartLevel = RunProgress.DevelopmentLevel - 1;
-                Check(session.StartLevel == RunProgress.DevelopmentLevel, "Menu clamps retired test levels to development");
+                session.StartLevel = RunProgress.SpecialLoopLevel - 1;
+                Check(session.StartLevel == RunProgress.SpecialLoopLevel, "Menu clamps retired test levels to level S");
                 var red = ProgressionChecks.Add(grid, EnemyColor.Red, 2, 0);
                 var ability = red.GetComponent<EnemyAbilities>();
                 player.RefreshColor();
@@ -126,14 +126,15 @@ namespace CandyCruisers.Editor
                     Check(session.State == GameSession.RunState.MainMenu, "Empty scene enters the main menu");
                     Check(session.MainMenuLevelSelectVisible, "Level select appears once the main menu has settled");
                     int selected = session.StartLevel;
+                    Check(selected == 5, "Completed tutorials default the menu to regular level 1");
                     Check(!session.HandleMenuKey(KeyCode.T) && session.StartLevel == selected,
                         "The retired T shortcut does not select a special level");
-                    Check(session.HandleMenuKey(KeyCode.Alpha9) && session.StartLevel == 9, "Typing one digit selects that start level");
+                    Check(session.HandleMenuKey(KeyCode.Alpha1) && session.StartLevel == 5, "Typing one digit selects that start level");
                     Check(session.HandleMenuKey(KeyCode.Alpha9) && session.StartLevel == 12,
                         "Typing above the all-time level clamps to the highest reached level");
-                    Check(session.HandleMenuKey(KeyCode.Alpha0) && session.StartLevel == RunProgress.DevelopmentLevel,
+                    Check(session.HandleMenuKey(KeyCode.Alpha0) && session.StartLevel == RunProgress.SpecialLoopLevel,
                         "Typing after two digits starts a fresh capped menu entry");
-                    Check(session.HandleMenuKey(KeyCode.Keypad7) && session.StartLevel == 7, "Numeric keypad digits continue typed level entry");
+                    Check(session.HandleMenuKey(KeyCode.Keypad7) && session.StartLevel == 11, "Numeric keypad digits continue typed level entry");
                     session.StartLevel = 11;
                     Check(session.HandleMenuKey(KeyCode.RightArrow) && session.StartLevel == 12, "Right increases starting level");
                     Check(session.HandleMenuKey(KeyCode.RightArrow) && session.StartLevel == 12, "Right stops at the all-time level");
@@ -445,10 +446,12 @@ namespace CandyCruisers.Editor
                 !GameSession.MainMenuLevelSelectVisibleFor(2, GameSession.MenuWordIntroDuration - .01f, false) &&
                 !GameSession.MainMenuLevelSelectVisibleFor(2, GameSession.MenuWordIntroDuration, true) &&
                 GameSession.MainMenuLevelSelectVisibleFor(2, GameSession.MenuWordIntroDuration, false),
-                "Level select includes development before any unlock once the startup animation has finished");
+                "Level select includes level S before any unlock once the startup animation has finished");
             Check(GameSession.SelectableMaxStartLevelFor(0) == RunProgress.MinLevel &&
                 GameSession.SelectableMaxStartLevelFor(120) == RunProgress.MaxMenuStartLevel,
                 "Selectable level cap remains within supported menu levels");
+            Check(RunProgress.DefaultStartLevel(4) == 1 && RunProgress.DefaultStartLevel(5) == 5,
+                "Clearing T4 changes the default from T1 to regular level 1");
             GameSession.RecordReachedLevel(2);
             Check(GameSession.HighestReachedLevel == 2 && PlayerPrefs.GetInt(GameSession.HighestReachedLevelKey, 0) == 2,
                 "Reaching level two persists the level select unlock");
@@ -481,9 +484,14 @@ namespace CandyCruisers.Editor
                     "Level select lays out as two square arrow buttons with a centered number slot");
                 var style = new GUIStyle { font = font, fontSize = Mathf.RoundToInt(row.height * .9f),
                     alignment = TextAnchor.MiddleCenter, wordWrap = false, padding = new RectOffset() };
-                while (style.fontSize > 12 && style.CalcSize(new GUIContent("99")).x > value.width) style.fontSize--;
-                Check(style.font == font && style.CalcSize(new GUIContent("99")).x <= value.width,
-                    "Level number uses the title font and fits the selector slot");
+                foreach (string label in new[] { "T1", "T2", "T3", "T4", "99" })
+                {
+                    style.fontSize = Mathf.RoundToInt(row.height * .9f);
+                    var content = new GUIContent(label);
+                    while (style.fontSize > 12 && style.CalcSize(content).x > value.width) style.fontSize--;
+                    Check(style.font == font && style.CalcSize(content).x <= value.width,
+                        "Level " + label + " fits the selector slot in the title font");
+                }
                 Check(!mobile || left.width >= 44, "Phone selector buttons provide a generous square touch target");
                 var start = left.center + new Vector2(5, -8);
                 var end = left.center + new Vector2(-5, 0);
@@ -536,13 +544,13 @@ namespace CandyCruisers.Editor
                     Check(session.StartLevel == 7 && !session.MenuArriving, "Upper level limit cannot fall through to start");
                     session.StartLevel = 1;
                     Tap(left.center);
-                    Check(session.StartLevel == RunProgress.DevelopmentLevel && !session.MenuArriving, "Left from one selects development");
+                    Check(session.StartLevel == RunProgress.SpecialLoopLevel && !session.MenuArriving, "Left from T1 selects level S");
                     Tap(left.center);
-                    Check(session.StartLevel == RunProgress.DevelopmentLevel && !session.MenuArriving, "Development is the lower selector limit");
+                    Check(session.StartLevel == RunProgress.SpecialLoopLevel && !session.MenuArriving, "Level S is the lower selector limit");
                     Tap(left.center);
-                    Check(session.StartLevel == RunProgress.DevelopmentLevel && !session.MenuArriving, "Repeated left taps cannot select retired test levels");
+                    Check(session.StartLevel == RunProgress.SpecialLoopLevel && !session.MenuArriving, "Repeated left taps cannot select retired test levels");
                     Tap(right.center);
-                    Check(session.StartLevel == 1 && !session.MenuArriving, "Right from development returns to level one");
+                    Check(session.StartLevel == 1 && !session.MenuArriving, "Right from level S returns to T1");
                     Tap(new Vector2(row.center.x, row.yMax + 40));
                     Check(session.MenuArriving, "A tap outside the selector still starts the selected game");
                 }

@@ -33,13 +33,13 @@ namespace CandyCruisers.Editor
         {
             var progress = new RunProgress();
             progress.BeginShot();
-            Check(progress.RegisterClear(2, false) == 200 && progress.ActiveComboMultiplier == 1,
+            Check(progress.RegisterClear(2, false) == 20 && progress.ActiveComboMultiplier == 1,
                 "First accepted shot uses base scoring");
             Check(progress.RegisterShotColor(EnemyColor.Red) && progress.ComboStreak == 1 && progress.ActiveComboMultiplier == 2,
                 "A new hit color immediately advances the active combo");
             Check(!progress.RegisterShotColor(EnemyColor.Red) && progress.ComboStreak == 1,
                 "The same color cannot advance a shot twice");
-            Check(progress.RegisterClear(1, false) == 200 && progress.RegisterShotColor(EnemyColor.Blue) &&
+            Check(progress.RegisterClear(1, false) == 20 && progress.RegisterShotColor(EnemyColor.Blue) &&
                 progress.ComboStreak == 2 && progress.ActiveComboMultiplier == 3,
                 "The next color scores with the increased multiplier before advancing it again");
             progress.FinishShot(true);
@@ -47,7 +47,7 @@ namespace CandyCruisers.Editor
             Check(progress.ComboStreak == 2 && progress.ComboMultiplier == 3 &&
                 !progress.RegisterShotColor(EnemyColor.Green), "Completing a shot never awards an extra streak or leaves it active");
             progress.BeginShot();
-            Check(progress.RegisterClear(1, false) == 300 && progress.RegisterShotColor(EnemyColor.Red) &&
+            Check(progress.RegisterClear(1, false) == 30 && progress.RegisterShotColor(EnemyColor.Red) &&
                 progress.ActiveComboMultiplier == 4, "A new shot can earn another streak for the same color");
             progress.FinishShot(false);
             Check(progress.ComboStreak == 0 && progress.ComboMultiplier == 1 && progress.ActiveComboMultiplier == 1,
@@ -378,7 +378,7 @@ namespace CandyCruisers.Editor
         private static void CheckScoreCalculation()
         {
             Check(GameSession.ScoreCalculation(200, 3, 0) == "200 x3 = +600", "Score calculation explicitly multiplies by the combo");
-            Check(GameSession.ScoreCalculation(200, 3, 10000) == "200 x3 + " + 10000.ToString("N0") + " = +" + 10600.ToString("N0"),
+            Check(GameSession.ScoreCalculation(20, 3, 1200) == "20 x3 + " + 1200.ToString("N0") + " = +" + 1260.ToString("N0"),
                 "Fleet bonus is added after the multiplier, matching awarded points");
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
@@ -397,7 +397,7 @@ namespace CandyCruisers.Editor
                     grid.ClearMatchingChain(red.Id, EnemyColor.Red);
                     grid.ClearMatchingChain(blue.Id, EnemyColor.Blue);
                     long earned = session.Progress.Score - before;
-                    Check(earned == 700 && session.ScoreFeedback == "300 + 100 x4 = +700",
+                    Check(earned == 70 && session.ScoreFeedback == "30 + 10 x4 = +70",
                         "Multiple clears in one shot accumulate in one accurate combo equation: earned " +
                         earned + ", feedback " + session.ScoreFeedback);
                     tongue.Cancel();
@@ -435,7 +435,7 @@ namespace CandyCruisers.Editor
                     player.RefreshColor(true);
                     Check(player.Fire(), "First combo shot fires");
                     tongue.Tick(10, grid);
-                    Check(session.Progress.Score == 100 && session.Progress.ComboStreak == 1 &&
+                    Check(session.Progress.Score == 10 && session.Progress.ComboStreak == 1 &&
                         session.Progress.ComboMultiplier == 2, "First hit scores base points and starts the streak");
                     grid.Unregister(sentinel); UnityEngine.Object.DestroyImmediate(sentinel.gameObject);
 
@@ -445,9 +445,9 @@ namespace CandyCruisers.Editor
                     player.RefreshColor(true);
                     Check(player.Fire(), "Second combo shot fires");
                     tongue.Tick(10, grid);
-                    Check(session.Progress.Score == 300 && session.Progress.ComboStreak == 2 &&
+                    Check(session.Progress.Score == 30 && session.Progress.ComboStreak == 2 &&
                         session.Progress.ComboMultiplier == 3, "Second hit uses combo x2 and advances the streak");
-                    Check(session.ScoreFeedback == "100 x2 = +200", "Completed shot keeps its actual multiplier after the next combo advances");
+                    Check(session.ScoreFeedback == "10 x2 = +20", "Completed shot keeps its actual multiplier after the next combo advances");
                     grid.Unregister(sentinel); UnityEngine.Object.DestroyImmediate(sentinel.gameObject);
                     Check(!player.Fire() && session.Progress.ComboMultiplier == 3,
                         "Rejected empty-field fire leaves combo intact");

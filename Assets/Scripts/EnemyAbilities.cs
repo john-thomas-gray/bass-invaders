@@ -12,12 +12,16 @@ namespace CandyCruisers
         private readonly AbilityBeatClock beatClock = new AbilityBeatClock();
         private float cooldownBeat;
         private float castBeat;
+        private float? regularDeadline;
+        private bool tutorialSpecial;
+
         private GameplayMusicPlayer music;
         private float cooldown => beatClock.SecondsUntil(cooldownBeat, music != null && (Application.isPlaying || music.PreviewTime.HasValue) ? music : null);
         private EnemyGrid grid;
         private EnemyPresentation presentation;
         private float castRemaining;
         private SummonPortal summonPortal;
+        private const int WarningBeats = 1;
         private const int SummonBeats = 3;
         public const int ImitationBeats = 2;
         public const float DefaultImitationSeconds = ImitationBeats * AbilityBeatClock.DefaultBeatSeconds;
@@ -54,8 +58,40 @@ namespace CandyCruisers
         public bool Suspended { get; set; }
         public bool ShieldActive { get; private set; }
         public float CooldownRemaining => Mathf.Max(0, cooldown);
+
+        internal void TryScheduleTutorialTimer()
+        {
+            // Basic green is passive. Special blue already traces on arrival.
+            if (regularDeadline.HasValue || IsCasting || IsTransforming || currentColor != AbilityColor ||
+                currentColor == EnemyColor.Green && !CanCastGreen ||
+                currentColor == EnemyColor.Blue && (enemy.IsSpecial || ShieldActive || shieldSpent || IsTracingShield) ||
+                !grid.Fleet.ClaimTutorialTimer(currentColor, enemy.IsSpecial, out var inheritedBeat)) return;
+
+            AdvanceBeatClock(0);
+            tutorialSpecial = enemy.IsSpecial;
+            regularDeadline = cooldownBeat;
+            // Casts already play their windup after cooldown. Other abilities warn before it ends.
+            cooldownBeat = inheritedBeat.HasValue
+                ? beatClock.InheritedTutorialDeadline(inheritedBeat.Value, UsesCast ? 0 : WarningBeats)
+                : beatClock.TutorialDeadline(music);
+            wasGreenCaster = CanCastGreen;
+        }
+
+        // Only an untriggered timer can pass to another member of the same fleet.
+        internal void CancelTutorialTimer()
+        {
+            if (!regularDeadline.HasValue) return;
+            grid.TutorialTimersDirty = true;
+            AdvanceBeatClock(0);
+            grid.Fleet.ReleaseTutorialTimer(currentColor, tutorialSpecial, beatClock.ToSharedBeat(cooldownBeat));
+            cooldownBeat = regularDeadline.Value;
+            regularDeadline = null;
+        }
+
         internal void OnPromoted()
         {
+            grid.TutorialTimersDirty = true;
+            CancelTutorialTimer();
             if (grid.Model.PromoteImitation(enemy.Id))
             {
                 ResetAbility();
@@ -77,11 +113,11 @@ namespace CandyCruisers
             enemy.IsSpecial && !greenTempoTriggered;
         private bool UsesCast => enemy != null && (AbilityColor == EnemyColor.Green ||
             AbilityColor == EnemyColor.Purple || AbilityColor == EnemyColor.Orange);
-        private float TriggerBeat => IsCasting ? castBeat : cooldownBeat + (UsesCast ? 1 : 0);
+        private float TriggerBeat => IsCasting ? castBeat : cooldownBeat + (UsesCast ? WarningBeats : 0);
         public bool Warning => (AbilityColor == EnemyColor.Purple && IsCasting) || enemy != null && !IsTransforming &&
             (AbilityColor != EnemyColor.Green || CanCastGreen) &&
             (AbilityColor != EnemyColor.Blue || !ShieldActive && !shieldSpent && !awaitingSpawnShield && !IsTracingShield) &&
-            beatClock.Reached(TriggerBeat - 1) && !beatClock.Reached(TriggerBeat);
+            beatClock.Reached(TriggerBeat - WarningBeats) && !beatClock.Reached(TriggerBeat);
         public Bounds ShieldBounds => new Bounds(enemy.HitBounds.center, enemy.HitBounds.size * 1.25f);
         public void BeginSpawnEffect(EnemyColor? effectColor = null, bool warp = false)
         {
@@ -134,6 +170,8 @@ namespace CandyCruisers
 
         private void ResetAbility()
         {
+            grid.TutorialTimersDirty = true;
+            CancelTutorialTimer();
             CancelSummon();
             grid.GetComponent<EnemyRowSpawner>()?.ApplyAppearance(enemy);
             currentColor = AbilityColor;
@@ -156,6 +194,7 @@ namespace CandyCruisers
 
         private void ScheduleCooldown(bool noEffect = false)
         {
+            regularDeadline = null;
             var range = CombatBalance.CooldownBeats(currentColor, grid.GetComponent<GameSession>()?.Progress.Level ?? 1,
                 enemy.IsSpecial);
             float beats = Random.Range(Mathf.RoundToInt(range.x), Mathf.RoundToInt(range.y) + 1);
@@ -284,6 +323,7 @@ namespace CandyCruisers
 
         private void StartShieldTrace(float startBeat)
         {
+            regularDeadline = null;
             shieldTraceStart = startBeat;
             grid.GetComponent<SoundEffects>()?.PlayCue(SoundEffect.ShieldPower);
         }

@@ -75,7 +75,7 @@ namespace CandyCruisers.Editor
                 for (int i = 0; i < 100 && player.ReadyColor != EnemyColor.Red; i++) player.RefreshColor(true);
                 Check(player.Fire() && !tongue.HitRegularShield, "The next accepted shot clears the shield-contact flag");
                 tongue.Tick(2, grid);
-                Check(grid.View(red.Id) == null && session.Progress.Score == 500 && session.Progress.ComboStreak == 5,
+                Check(grid.View(red.Id) == null && session.Progress.Score == 50 && session.Progress.ComboStreak == 5,
                     "The next enemy clear uses the preserved x5 multiplier and advances the streak once");
                 player.transform.position = new Vector3(-2.9f, -4.6f, 0);
                 Check(player.Fire(), "Fire the next shot down an empty column");
@@ -142,7 +142,7 @@ namespace CandyCruisers.Editor
                 player.ShotCompleted -= completed;
                 Check(!tongue.Active && tongue.RevealedYellow && tongue.HitRegularShield == (finish == 2) && !ability.IsDisguised &&
                     (upper == null || !upper.GetComponent<EnemyAbilities>().IsDisguised) &&
-                    session.Progress.Score == (hitBehind ? 500 : 0) && session.Progress.Defeated == (hitBehind ? 1 : 0) &&
+                    session.Progress.Score == (hitBehind ? 50 : 0) && session.Progress.Defeated == (hitBehind ? 1 : 0) &&
                     retractions == 1 && completions == 1, "Reveals pass through and add no score or successful hit credit");
                 Check(grid.View(mimic.Id) == mimic && grid.View(host.Id) == host &&
                     (behind == null || (grid.View(behind.Id) == null) == hitBehind), "Only the matching enemy beyond the reveal is destroyed");
@@ -184,12 +184,12 @@ namespace CandyCruisers.Editor
                 Check(!tongue.Active && grid.Model.Count == (fullClear ? 0 : 1), "All crossed contacts resolve exactly once");
                 Check(multipliers.SequenceEqual(new[] { 1, 2, 3 }) && streaks.SequenceEqual(new[] { 1, 2, 2 }),
                     "Each distinct color advances immediately, but a later Red contact cannot award Red again");
-                long total = 1000 + (fullClear ? 10000 : 0);
-                Check(scores.SequenceEqual(new long[] { 500, 700, total }) && session.Progress.Score == total,
+                long total = 100 + (fullClear ? 1200 : 0);
+                Check(scores.SequenceEqual(new long[] { 50, 70, total }) && session.Progress.Score == total,
                     "Existing chain digits combine with the combo active at each contact");
                 Check(session.Progress.ComboStreak == 2 && session.Progress.ComboMultiplier == 3,
                     "Return and fleet refill cannot add an extra streak point");
-                Check(session.ScoreFeedback.StartsWith(GameSession.ScoreCalculation(100, 3, fullClear ? 10000 : 0, 700)),
+                Check(session.ScoreFeedback.StartsWith(GameSession.ScoreCalculation(10, 3, fullClear ? 1200 : 0, 70)),
                     "Score feedback preserves previously awarded points instead of multiplying them again");
                 Check(tongue.MagicMultiplier == 2, "Streak advancement does not alter the separate magic-chain peak");
             });
@@ -225,7 +225,7 @@ namespace CandyCruisers.Editor
                 while (session.Progress.Score == 0 && tongue.Active) tongue.Tick(.001f, grid);
                 int firstWeight = hitYellow ? 6 : 5;
                 int firstStreak = 2;
-                Check(session.Progress.Score == firstWeight * 100 && session.Progress.ComboStreak == firstStreak &&
+                Check(session.Progress.Score == firstWeight * 10 && session.Progress.ComboStreak == firstStreak &&
                     session.Progress.ActiveComboMultiplier == firstStreak + 1 && tongue.Active,
                     "Both host and regular Yellow hits score the linked Green and Yellow group with contact-relative depths" +
                     $" (magic={magic}, hitYellow={hitYellow}, score={session.Progress.Score}, streak={session.Progress.ComboStreak}, multiplier={session.Progress.ActiveComboMultiplier}, active={tongue.Active}, shotColor={tongue.ShotColor})");
@@ -235,7 +235,7 @@ namespace CandyCruisers.Editor
                     "Regular Yellow and its host group die together from either contact");
                 tongue.Tick(2, grid);
                 Check(session.Progress.ComboStreak == firstStreak + (magic ? 1 : 0) &&
-                    session.Progress.Score == firstWeight * 100 + (magic ? (firstStreak + 1) * 100 : 0),
+                    session.Progress.Score == firstWeight * 10 + (magic ? (firstStreak + 1) * 10 : 0),
                     "Magic's next contact uses the updated streak; ordinary return awards no additional point");
                 Check(magic ? grid.View(next.Id) == null : grid.View(next.Id) == next,
                     "Only the magic shot continues to the next enemy");
@@ -258,7 +258,7 @@ namespace CandyCruisers.Editor
                 player.transform.position = new Vector3(red.transform.position.x, -4.6f, 0);
                 Check(player.Fire(), "Start a magic shot with an existing streak");
                 tongue.Tick(.02f, grid);
-                Check(tongue.Active && session.Progress.Score == 400 && session.Progress.ComboMultiplier == 5,
+                Check(tongue.Active && session.Progress.Score == 40 && session.Progress.ComboMultiplier == 5,
                     "A milestone multiplier advances before the shot finishes");
                 int milestone = (int)typeof(GameSession).GetField("comboMilestoneMultiplier",
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(session);

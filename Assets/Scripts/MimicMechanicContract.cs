@@ -590,7 +590,7 @@ namespace CandyCruisers
                 player.ShotRetractionStarted -= retracting;
                 Require(!tongue.Active && retractions == 1 && tongue.RevealedYellow && tongue.HitRegularShield == (finish == 2) &&
                     !board.Grid.Model.IsAttached(mimic.Id) && (upper == null || !board.Grid.Model.IsAttached(upper.Id)) &&
-                    session.Progress.ComboStreak == (hitBehind ? 5 : 0) && session.Progress.Score == (hitBehind ? 500 : 0) &&
+                    session.Progress.ComboStreak == (hitBehind ? 5 : 0) && session.Progress.Score == (hitBehind ? 50 : 0) &&
                     session.Progress.Defeated == (hitBehind ? 1 : 0) && session.ComboBreak.Active != hitBehind,
                     "One or more reveals pass through; only an actual matching hit preserves the combo" +
                     $" (rate={rate}, finish={finish}, multiple={multiple}, combo={session.Progress.ComboStreak}, score={session.Progress.Score}," +

@@ -1,22 +1,25 @@
 {
   "schemaVersion": 4,
   "additionalFleetEveryLevels": 2,
+  "specialFleets": [
+    {
+      "relativeLevel": 1,
+      "slot": 1,
+      "fromSubset": "speed-run",
+      "chancePercent": 25,
+      "beforeSeconds": 180
+    }
+  ],
   "fleetLibrary": {
-    "level-d-fleet-01": {
-      "possibleColors": [
-        "Red",
-        "Blue",
-        "Green",
-        "Purple",
-        "Yellow",
-        "Orange"
-      ],
-      "initialFleet": [
-        "yybryy",
-        "pppppp",
-        "yygpyy"
-      ],
-      "lineSpawns": []
+    "special-diamond": {
+      "possibleColors": ["Red", "Blue", "Yellow"],
+      "initialFleet": ["00r00", "0rbr0", "rbybr", "0rbr0", "00r00"],
+      "lineSpawns": ["0rbr0", "bbybb"]
+    },
+    "special-crown": {
+      "possibleColors": ["Green", "Blue", "Yellow"],
+      "initialFleet": ["y0y0y", "gbgbg", "ggggg", "byyyb"],
+      "lineSpawns": ["y0y0y", "gbgbg"]
     },
     "level-1-fleet-01": {
       "possibleColors": [
@@ -1018,9 +1021,7 @@
     }
   },
   "fleetSubsets": {
-    "level-d": [
-      "level-d-fleet-01"
-    ],
+    "speed-run": ["special-diamond", "special-crown"],
     "level-1": [
       "level-1-fleet-01",
       "level-1-fleet-02",
@@ -1085,14 +1086,9 @@
     ]
   },
   "levels": {
-    "D": {
+    "S": {
       "backgroundImage": "",
-      "possibleSoundtrackTracks": [],
-      "fleets": [
-        {
-          "fleet": "level-d-fleet-01"
-        }
-      ]
+      "possibleSoundtrackTracks": []
     },
     "1": {
       "backgroundImage": "bg-level-1",

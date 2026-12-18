@@ -84,6 +84,10 @@ namespace CandyCruisers
         private SoundEffects soundEffects;
         private GameplayMusicPlayer musicPlayer;
         private float refillRemaining;
+        private int? heldBackgroundLevel;
+        private bool waitingForBackground;
+        internal GameplayFraming Framing { get; set; }
+        internal int BackgroundLevel => heldBackgroundLevel ?? Progress.BackgroundLevel;
         private readonly HashSet<EnemyColor> encounteredColors = new HashSet<EnemyColor>();
         private EnemyColor? refillTintTarget;
         private Color refillTintFrom;
@@ -156,7 +160,7 @@ namespace CandyCruisers
             }
             BeginMenuArrival();
         }
-        [SerializeField, Range(RunProgress.DevelopmentLevel, RunProgress.MaxMenuStartLevel)] private int startLevel = RunProgress.MinLevel;
+        [SerializeField, Range(RunProgress.SpecialLoopLevel, RunProgress.MaxMenuStartLevel)] private int startLevel = RunProgress.MinLevel;
         private static readonly EnemyColor[] PreviewRegularColors = {
             EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green, EnemyColor.Purple, EnemyColor.Yellow, EnemyColor.Orange
         };
@@ -278,7 +282,7 @@ namespace CandyCruisers
             get => startLevel;
             set
             {
-                startLevel = value <= RunProgress.DevelopmentLevel ? RunProgress.DevelopmentLevel : RunProgress.ClampMenuStartLevel(value);
+                startLevel = value <= RunProgress.SpecialLoopLevel ? RunProgress.SpecialLoopLevel : RunProgress.ClampMenuStartLevel(value);
                 rememberedStartLevel = startLevel;
             }
         }
@@ -311,7 +315,7 @@ namespace CandyCruisers
             !arriving && introElapsed >= MenuWordIntroDuration;
 
         private int ClampSelectableStartLevel(int level) =>
-            Mathf.Clamp(level, RunProgress.DevelopmentLevel, SelectableMaxStartLevel);
+            Mathf.Clamp(level, RunProgress.SpecialLoopLevel, SelectableMaxStartLevel);
 
         private void SetSelectableStartLevel(int level)
         {
@@ -320,6 +324,18 @@ namespace CandyCruisers
         private float feedbackRemaining;
         private string feedback = "";
         private readonly ColorClearBarAnimation clearBarAnimation = new ColorClearBarAnimation();
+        private readonly ColorClearBarLayoutAnimation barLayoutAnimation = new ColorClearBarLayoutAnimation();
+        public bool BarLayoutTransitionActive => barLayoutAnimation.Active;
+        public IReadOnlyList<EnemyColor> PresentedColorClearBarColors => barLayoutAnimation.Active ?
+            barLayoutAnimation.Colors : DisplayedColorClearBarColors;
+        public Rect PresentedColorClearBarSlotRect(Rect row, EnemyColor color)
+        {
+            if (barLayoutAnimation.Active) return barLayoutAnimation.Present(row, color);
+            var colors = DisplayedColorClearBarColors;
+            int index = colors.IndexOf(color);
+            return index >= 0 ? ColorClearBarSlotRect(row.x, row.y, row.width, colors.Count, index) :
+                new Rect(row.x, row.y, 0, 5);
+        }
         public List<EnemyColor> DisplayedColorClearBarColors => Fleet?.BarColors() ?? new List<EnemyColor>();
         public Rect DisplayedColorClearBarSlotRect(Rect row, int index)
         {
@@ -361,7 +377,7 @@ namespace CandyCruisers
             float right = camera.WorldToScreenPoint(new Vector3(3, 0, 0)).x - 10 * GuiScale;
             int index = colors.IndexOf(color);
             if (index < 0 || colors.Count == 0) return;
-            var bar = ColorClearBarSlotRect(left / GuiScale, 0, (right - left) / GuiScale, colors.Count, index);
+            var bar = PresentedColorClearBarSlotRect(new Rect(left / GuiScale, 0, (right - left) / GuiScale, 5), color);
             bar = PlayerCelebrationFlip.BounceSupportRect(bar);
             var body = CharacterVisuals.Ensure(player.gameObject).HitBounds;
             if (!PlayerCelebrationFlip.TryDirection(camera.WorldToScreenPoint(body.min).x,
@@ -404,9 +420,12 @@ namespace CandyCruisers
         {
             int before = Progress.Level;
             int combo = applyCombo ? Progress.ScoringComboMultiplier : 1;
-            long basePoints = (100L + 10L * (before - 1)) * scoreWeight;
-            long fleetBonus = fleetCleared ? 10000L * before : 0;
-            long earned = Progress.RegisterClear(count, fleetCleared, scoreWeight, applyCombo);
+            long basePoints = Progress.EnemyPoints * scoreWeight;
+            long fleetBonus = fleetCleared ? Progress.FleetBonus : 0;
+            int previousBackground = Progress.BackgroundLevel;
+            long earned = Progress.RegisterClear(count, fleetCleared, scoreWeight, applyCombo, ElapsedRoundSeconds);
+            if (Progress.Level > before)
+                heldBackgroundLevel = previousBackground;
             CombatResolved?.Invoke(before, count, fleetCleared, applyCombo);
             long previousPoints = 0;
             if (applyCombo && accumulatingShotScore)
@@ -419,7 +438,7 @@ namespace CandyCruisers
             {
                 if (!PresentationPreview && !IsAutomatedPlaytest) RecordReachedLevel(Progress.Level);
                 soundEffects?.PlayCue(SoundEffect.LevelUp);
-                feedback += "  /  Level " + Progress.Level;
+                feedback += "  /  Level " + RunProgress.LevelLabel(Progress.Level);
                 foreach (EnemyColor color in System.Enum.GetValues(typeof(EnemyColor)))
                     if (CurrentLevelDefinition == null && RunProgress.UnlockLevel(color) > before && RunProgress.UnlockLevel(color) <= Progress.Level)
                         feedback += "  /  " + color + " unlocked";
@@ -470,7 +489,8 @@ namespace CandyCruisers
                 bool start = startAfterReload;
                 startAfterReload = false;
                 if (PresentationPreview) StartLevel = rememberedStartLevel;
-                else SetSelectableStartLevel(rememberedStartLevel);
+                else if (start) SetSelectableStartLevel(rememberedStartLevel);
+                else StartLevel = RunProgress.DefaultStartLevel(HighestReachedLevel);
                 State = RunState.MainMenu;
                 menuTitleElapsed = 0;
                 menuEyeDelayElapsed = menuEyeDelaySeconds = 0;
@@ -514,8 +534,11 @@ namespace CandyCruisers
             menuLevelDigits = "";
             if (!PresentationPreview && !IsAutomatedPlaytest) SetSelectableStartLevel(StartLevel);
             GetComponent<PlaytestHarness>()?.PrepareRun();
+            heldBackgroundLevel = null;
+            waitingForBackground = false;
             Progress.Reset(StartLevel);
             Fleet.ResetCycle();
+            barLayoutAnimation.Reset();
             encounteredColors.Clear();
             LostBarAnimation.Reset();
             spawner.ResetSequences();
@@ -832,7 +855,7 @@ namespace CandyCruisers
             if (digit < 0) return false;
             if (menuLevelDigits.Length >= 2) menuLevelDigits = "";
             menuLevelDigits += digit.ToString();
-            SetSelectableStartLevel(int.Parse(menuLevelDigits));
+            SetSelectableStartLevel(RunProgress.MenuLevelFromNumber(int.Parse(menuLevelDigits)));
             return true;
         }
 
@@ -1015,6 +1038,7 @@ namespace CandyCruisers
             ObserveComboStreak();
             TickComboPresentation(seconds);
             clearBarAnimation.Tick(seconds);
+            barLayoutAnimation.Tick(seconds);
             if (LostBarAnimation.Active)
             {
                 LostBarAnimation.Tick(seconds);
@@ -1050,6 +1074,21 @@ namespace CandyCruisers
             if (CheckPlayerContact()) return;
             feedbackRemaining = Mathf.Max(0, feedbackRemaining - Mathf.Max(0, seconds));
             if (State != RunState.Refilling) return;
+            if (waitingForBackground)
+            {
+                if (Framing != null && Framing.isActiveAndEnabled && Framing.LevelTransitionRemaining > 0) return;
+                waitingForBackground = false;
+                // The original arrival beat passed while the camera was moving.
+                bool syncArrival = musicPlayer != null && musicPlayer.BeatClockRunning && musicPlayer.Source.clip != null;
+                if (syncArrival)
+                {
+                    refillSpawnSeconds = musicPlayer.PlaybackSeconds;
+                    float beat = musicPlayer.BeatPositionAtTime(refillSpawnSeconds);
+                    refillArrivalSeconds = musicPlayer.SecondsAtBeat(beat + (partialClearCelebration ? 1 : FullSetFleetArrivalBeats));
+                }
+                SpawnReservedFleet(syncArrival);
+                return;
+            }
             float celebrationSeconds = Mathf.Max(0, seconds);
             float musicElapsed = 0;
             bool musicTimed = refillMusicClip != null && musicPlayer != null &&
@@ -1101,7 +1140,23 @@ namespace CandyCruisers
             }
             if (ClearCelebration.Active) player.FinishWaveReturn();
             else if (player.ShotActive || grid.HasDeathEffects) return;
+            if (heldBackgroundLevel.HasValue)
+            {
+                heldBackgroundLevel = null;
+                if (Framing != null && Framing.isActiveAndEnabled)
+                {
+                    Framing.TickBackground(0);
+                    waitingForBackground = Framing.LevelTransitionRemaining > 0;
+                    if (waitingForBackground) return;
+                }
+            }
+            SpawnReservedFleet(musicTimed);
+        }
+
+        private void SpawnReservedFleet(bool musicTimed)
+        {
             player.CommitNextWaveColor();
+            var outgoingBarColors = Fleet.CopyColors();
             movement.ResetSweep();
             if (!spawner.SpawnBatch(Fleet.PendingPlan))
             {
@@ -1109,6 +1164,7 @@ namespace CandyCruisers
                 EndGame();
                 return;
             }
+            barLayoutAnimation.Begin(outgoingBarColors, Fleet.Colors, CurrentBeatDuration);
             encounteredColors.UnionWith(Fleet.Colors);
             State = RunState.Playing;
             LostBarAnimation.Reset();
@@ -2649,15 +2705,20 @@ namespace CandyCruisers
                 GUI.DrawTexture(LevelProgressBankedRect(solidBar, Progress.BankedLevelProgressFraction), Texture2D.whiteTexture);
             }
             GUI.matrix = progressMatrix;
-            var colors = DisplayedColorClearBarColors;
+            var activeColors = DisplayedColorClearBarColors;
+            IReadOnlyList<EnemyColor> colors = barLayoutAnimation.Active ? barLayoutAnimation.Colors : activeColors;
             float bottom = GuiHeight - ToGuiPoint(camera.WorldToScreenPoint(new Vector3(0, -5.25f, 0))).y;
-            for (int i = 0; i < colors.Count; i++)
+            var barRow = new Rect(x, bottom, width, 5);
+            for (int barIndex = 0; barIndex < colors.Count; barIndex++)
             {
-                var color = colors[i];
-                var resting = ColorClearBarSlotRect(x, bottom, width, colors.Count, i);
+                var color = colors[barIndex];
+                var resting = barLayoutAnimation.Active ? barLayoutAnimation.Present(barRow, color) :
+                    ColorClearBarSlotRect(x, bottom, width, colors.Count, barIndex);
+                if (resting.width <= 0) continue;
+                int i = activeColors.IndexOf(color);
                 bool losingPower = grid != null && !grid.HasColorClearBar(color) &&
                     LostBarAnimation.Active && LostBarAnimation.Visible(color);
-                bool powered = losingPower || grid != null && grid.HasColorClearBar(color) && ClearCelebration.Visible(color);
+                bool powered = i >= 0 && (losingPower || grid != null && grid.HasColorClearBar(color) && ClearCelebration.Visible(color));
                 if (!powered)
                 {
                     DrawPoweredDownColorClearBar(color, resting, opacity);
@@ -2853,7 +2914,7 @@ namespace CandyCruisers
             }
             for (int i = 0; i < entries.Count && 24 + (i + 1) * 20 <= area.height; i++)
             {
-                string row = (i + 1) + ". " + entries[i].Score.ToString("N0") + "  Level " + entries[i].Level;
+                string row = (i + 1) + ". " + entries[i].Score.ToString("N0") + "  Level " + RunProgress.LevelLabel(entries[i].Level);
                 label.fontSize = 13;
                 while (label.fontSize > 8 && label.CalcSize(new GUIContent(row)).x > area.width - 48) label.fontSize--;
                 GUI.Label(new Rect(area.x + 24, area.y + 24 + i * 20, area.width - 48, 20), row, label);

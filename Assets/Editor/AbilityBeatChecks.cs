@@ -48,6 +48,7 @@ namespace CandyCruisers.Editor
                     "Extreme levels stay at one beat without overflow");
             }
             CheckLevelSchedules();
+            CheckTutorialTimers();
             CheckSharedWarnings();
             CheckYellowBeats();
             CheckShieldBeats();
@@ -89,6 +90,81 @@ namespace CandyCruisers.Editor
                 ability.Tick(0);
                 Check(UnityEngine.Object.FindObjectsByType<EnemyMissile>(FindObjectsSortMode.None).Length == missiles + 1,
                     "Level-scaled countdown fires on its scheduled music beat");
+            });
+        }
+        private static void CheckTutorialTimers()
+        {
+            foreach (int level in new[] { 0, 1, 2, 3, 4, 5 })
+            foreach (float tempo in new[] { 60f, 180f })
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var session = grid.gameObject.AddComponent<GameSession>();
+                session.Progress.Reset(level);
+                var music = grid.GetComponent<GameplayMusicPlayer>() ?? grid.gameObject.AddComponent<GameplayMusicPlayer>();
+                music.PreviewTempo = tempo;
+                music.PreviewTime = .17f;
+                var spawner = grid.GetComponent<EnemyRowSpawner>();
+                var red = EnemyColor.Red;
+                var plan = new FleetPlan(new EnemyColor?[] { red, red, red, null, red, red }, 6,
+                    lineSpawns: Array.Empty<string>());
+                for (int fleet = 0; fleet < 2; fleet++)
+                {
+                    Check(spawner.SpawnBatch(plan), "Tutorial fixture spawns a fresh fleet");
+                    grid.RefreshSpecials();
+                    var enemies = grid.GetComponentsInChildren<GridEnemy>();
+                    int basic = 0, special = 0;
+                    foreach (var enemy in enemies)
+                    {
+                        var ability = enemy.GetComponent<EnemyAbilities>();
+                        float delay = ability.CooldownRemaining;
+                        if (delay > 3.0001f) continue;
+                        Check(delay >= .9999f, "Tutorial cooldown waits at least one second");
+                        if (enemy.IsSpecial) special++;
+                        else basic++;
+                    }
+                    int expected = level >= 1 && level <= 4 ? 1 : 0;
+                    Check(basic == expected && special == expected, "One early timer per tier only on levels 1 through 4");
+                    if (expected == 1)
+                    {
+                        var chosen = Array.Find(enemies, e => !e.IsSpecial && e.GetComponent<EnemyAbilities>().CooldownRemaining <= 3.0001f);
+                        float due = music.PlaybackSeconds + chosen.GetComponent<EnemyAbilities>().CooldownRemaining;
+                        music.PreviewTime = due - .1f;
+                        chosen.GetComponent<EnemyAbilities>().Tick(0);
+                        grid.Unregister(chosen);
+                        float beat = 60f / tempo;
+                        // Exercise both a near-expiry handoff and an already overdue one.
+                        music.PreviewTime = due + (fleet == 0 ? -.05f : .05f);
+                        float warningStart = fleet == 0 ? due : due + beat;
+                        float fireTime = warningStart + beat;
+                        UnityEngine.Object.DestroyImmediate(chosen.gameObject);
+                        grid.RefreshSpecials();
+                        var survivor = Array.Find(enemies, e => e != null && !e.IsSpecial).GetComponent<EnemyAbilities>();
+                        Check(Mathf.Abs(survivor.CooldownRemaining - (fireTime - music.PlaybackSeconds)) < .0001f,
+                            "The replacement adds a full warning beat to the inherited wait");
+                        int missiles = UnityEngine.Object.FindObjectsByType<EnemyMissile>(FindObjectsSortMode.None).Length;
+                        survivor.Tick(0);
+                        Check(!survivor.Warning, "The replacement waits for its warning beat");
+                        music.PreviewTime = warningStart;
+                        survivor.Tick(0);
+                        Check(survivor.Warning, "The replacement begins telegraphing before firing");
+                        music.PreviewTime = fireTime - .001f;
+                        survivor.Tick(0);
+                        Check(survivor.Warning && UnityEngine.Object.FindObjectsByType<EnemyMissile>(FindObjectsSortMode.None).Length == missiles,
+                            "The replacement warns for the entire beat without firing");
+                        music.PreviewTime = fireTime;
+                        survivor.Tick(0);
+                        Check(!survivor.Warning && UnityEngine.Object.FindObjectsByType<EnemyMissile>(FindObjectsSortMode.None).Length == missiles + 1,
+                            "The replacement fires once after its warning");
+                        grid.RefreshSpecials();
+                        Check(survivor.CooldownRemaining > 3, "First shot restores regular scheduling for this fleet");
+                    }
+                    foreach (var enemy in enemies)
+                    {
+                        if (enemy == null) continue;
+                        grid.Unregister(enemy);
+                        UnityEngine.Object.DestroyImmediate(enemy.gameObject);
+                    }
+                }
             });
         }
         private static void CheckSharedWarnings()

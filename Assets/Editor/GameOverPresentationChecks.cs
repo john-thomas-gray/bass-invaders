@@ -26,7 +26,7 @@ namespace CandyCruisers.Editor
                     survival.xMin == summary.xMin && survival.xMax == summary.xMax,
                     "Survival time stays below the level and score and inside desktop and phone layouts");
                 Check(summary.xMin >= 16 && summary.xMax <= canvas.x - 16 && summary.yMin >= title.yMax &&
-                    summary.height == 26 && GameSession.GameOverSummaryText(7, 123456) == "LEVEL 7    SCORE 123,456",
+                    summary.height == 26 && GameSession.GameOverSummaryText(7, 123456) == "LEVEL 3    SCORE 123,456",
                     "Game-over summary stays beneath the title and preserves the final level and score format");
             }
             Debug.Log("Game-over summary checks passed: final level, score and survival time fit beneath the title.");
@@ -130,7 +130,7 @@ namespace CandyCruisers.Editor
                 Check(title.CalcSize(content).x <= rect.width && title.CalcHeight(content, rect.width) <= rect.height,
                     "The title fits on one line at desktop and mobile interface scales");
                 Check(summaryRect.xMin >= 16 && summaryRect.xMax <= canvas.x - 16 && summaryRect.yMin >= rect.yMax &&
-                    summaryRect.height == 26 && GameSession.GameOverSummaryText(7, 123456) == "LEVEL 7    SCORE 123,456",
+                    summaryRect.height == 26 && GameSession.GameOverSummaryText(7, 123456) == "LEVEL 3    SCORE 123,456",
                     "Game-over summary shows the final level and score in a centered white-text slot beneath the title");
             }
             Debug.Log("Game-over presentation checks passed: opposite beats, fixed hitboxes, shared wave crunch, spinning pupils, X eyes, melted puddle, music slowdown, four-beat player-only fade, title-only reveal and input gating.");

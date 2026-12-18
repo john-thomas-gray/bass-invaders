@@ -24,7 +24,7 @@ namespace CandyCruisers.Editor
             Check(totals.EnemiesCleared == 0 && totals.TotalFleetsCleared == 0, "Restart resets both run counters");
             var progress = new RunProgress();
             Check(progress.Level == 1 && progress.Score == 0, "Fresh run");
-            Check(progress.RegisterClear(19, false) == 1900 && progress.Level == 1 && progress.EarnedLevel == 1,
+            Check(progress.RegisterClear(19, false) == 190 && progress.Level == 1 && progress.EarnedLevel == 1,
                 "Nineteen defeats remain below the level-two threshold");
             progress.RegisterClear(1, false);
             Check(progress.Level == 1 && progress.EarnedLevel == 2 && progress.LevelUpPending &&
@@ -33,7 +33,7 @@ namespace CandyCruisers.Editor
             progress.RegisterClear(100, false);
             Check(progress.Level == 1 && progress.EarnedLevel == 4 && progress.Defeated == 120,
                 "Multiple thresholds can bank during one wave without changing the active level");
-            Check(progress.RegisterClear(1, true) == 10100 && progress.Level == 4 && progress.NextThreshold == 200,
+            Check(progress.RegisterClear(1, true) == 1210 && progress.Level == 4 && progress.NextThreshold == 200,
                 "Fleet clear jumps to the furthest earned level");
             progress.RegisterClear(179, false);
             Check(progress.Level == 4 && progress.EarnedLevel == 6 && progress.BatchRows == 5 &&
@@ -51,12 +51,26 @@ namespace CandyCruisers.Editor
             var bonusProgress = new RunProgress();
             while (bonusProgress.Level < 6)
                 bonusProgress.RegisterClear(bonusProgress.NextThreshold - bonusProgress.Defeated, true);
-            Check(bonusProgress.RegisterClear(2, true) == 60300, "Per-enemy scaling and fleet bonus");
+            Check(bonusProgress.RegisterClear(2, true) == 3640, "Per-enemy scaling and fleet bonus");
+            var late = new RunProgress();
+            late.Reset(5);
+            late.BeginShot();
+            late.RegisterShotColor(EnemyColor.Red);
+            Check(late.RegisterClear(100, true, 100) == 4400 && late.Level == 6 &&
+                late.LevelEntryScore == 4400 && late.Score == 4400 && late.ComboMultiplier == 2,
+                "Regular level one awards base points and preserves the score and combo");
+            late.FinishShot(true);
+            late.BeginShot();
+            Check(late.RegisterClear(1, false) == 40 && late.Score == 4440 && late.LevelEntryScore == 4400,
+                "Regular level two doubles base points with the existing combo");
+            late.Reset(99);
+            Check(late.Score == 0 && late.RegisterClear(1, true, 5, false) == 119950,
+                "Direct starts begin at zero and scale weighted hits and fleet bonuses");
             var weighted = new RunProgress();
-            Check(weighted.RegisterClear(5, false, 11) == 1100 && weighted.Defeated == 5,
+            Check(weighted.RegisterClear(5, false, 11) == 110 && weighted.Defeated == 5,
                 "Branch digits 1,2,2,3,3 multiply score without multiplying defeats");
             weighted.RegisterClear(13, false);
-            Check(weighted.RegisterClear(2, true, 3) == 10300 && weighted.Level == 2 && weighted.Defeated == 20,
+            Check(weighted.RegisterClear(2, true, 3) == 1230 && weighted.Level == 2 && weighted.Defeated == 20,
                 "Weighted clear uses pre-clear level and leaves fleet bonus unmultiplied");
             var progressBar = new Rect(10, 20, 100, 9);
             Check(Mathf.Abs(GameSession.LevelProgressBaseHeight - 9f * 1.5f) < .001f,

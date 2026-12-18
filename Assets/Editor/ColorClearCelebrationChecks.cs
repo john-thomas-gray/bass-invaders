@@ -14,6 +14,7 @@ namespace CandyCruisers.Editor
             CheckCelebrationColorEasing();
             CheckShaftExtension();
             CheckBarUnlockTransition();
+            CheckBarLayoutAnimation();
             CheckLostBars();
             var random = UnityEngine.Random.state;
             var sizes = Enumerable.Range(0, 4096).Select(_ => EnemyPlaceholderArt.RandomDustSize(.55f)).ToArray();
@@ -456,12 +457,73 @@ namespace CandyCruisers.Editor
                 var target = grid.Fleet.PresentColors();
                 Check(arrivals == 1 && session.State == GameSession.RunState.Playing &&
                     session.DisplayedColorClearBarColors.SequenceEqual(target),
-                    "Bars switch once to actual spawned colors, without another layout timer: level=" + level + ", partial=" + partial + ", arrivals=" + arrivals + ", state=" + session.State);
+                    "The logical palette switches once to actual spawned colors: level=" + level + ", partial=" + partial + ", arrivals=" + arrivals + ", state=" + session.State);
                 for (int i = 0; i < target.Count; i++)
                     Check(session.DisplayedColorClearBarSlotRect(row, i) ==
                         GameSession.ColorClearBarSlotRect(row.x, row.y, row.width, target.Count, i),
-                        "The incoming fleet immediately uses equal-width slots");
+                        "The incoming fleet immediately reserves its final equal-width slots");
             });
+        }
+
+        private static void CheckBarLayoutAnimation()
+        {
+            var red = EnemyColor.Red;
+            var blue = EnemyColor.Blue;
+            var purple = EnemyColor.Purple;
+            var yellow = EnemyColor.Yellow;
+            foreach (int width in new[] { 320, 540, 1206, 1920 })
+            foreach (int rate in new[] { 30, 60, 120 })
+            {
+                var row = new Rect(10, 500, width - 20, 5);
+                var layout = new ColorClearBarLayoutAnimation();
+                var from = new[] { red, blue };
+                var to = new[] { blue, purple, yellow };
+                const float duration = .4f;
+                layout.Begin(from, to, duration);
+                Check(layout.Active && layout.Colors.SequenceEqual(new[] { red, blue, purple, yellow }) &&
+                    layout.Present(row, red) == GameSession.ColorClearBarSlotRect(row.x, row.y, row.width, 2, 0) &&
+                    layout.Present(row, purple).width == 0, "A new palette starts from the outgoing geometry and introduces zero-width bars");
+                layout.Tick(duration * .25f);
+                var first = layout.Present(row, red);
+                Check(Mathf.Abs(first.width - (row.width / 2 - 2) * .84375f) < .001f,
+                    "A leaving bar compresses with eased, rather than linear, progress");
+                layout.Tick(-1);
+                Check(layout.Present(row, red) == first, "Negative frame time cannot reverse bar layout animation");
+                float previousRedWidth = first.width;
+                float previousPurpleWidth = layout.Present(row, purple).width;
+                while (layout.Active)
+                {
+                    layout.Tick(1f / rate);
+                    float end = row.x;
+                    foreach (var color in layout.Colors)
+                    {
+                        var rect = layout.Present(row, color);
+                        Check(rect.width >= 0 && rect.x >= end - .001f && rect.xMax <= row.xMax + .001f,
+                            "Animated slots remain contained and never overlap on desktop or phone");
+                        end = rect.xMax;
+                    }
+                    Check(layout.Present(row, red).width <= previousRedWidth && layout.Present(row, purple).width >= previousPurpleWidth,
+                        "Leaving bars shrink monotonically while new bars expand");
+                    previousRedWidth = layout.Present(row, red).width;
+                    previousPurpleWidth = layout.Present(row, purple).width;
+                }
+                for (int i = 0; i < to.Length; i++)
+                    Check(Vector2.Distance(layout.Present(row, to[i]).position, GameSession.ColorClearBarSlotRect(row.x, row.y, row.width, to.Length, i).position) < .001f &&
+                        Mathf.Abs(layout.Present(row, to[i]).width - GameSession.ColorClearBarSlotRect(row.x, row.y, row.width, to.Length, i).width) < .001f,
+                        "Animation finishes at the incoming equal-width slots");
+                layout.Begin(to, new[] { purple }, duration);
+                layout.Tick(duration / 2);
+                float expanding = layout.Present(row, purple).width;
+                Check(expanding > row.width / 3 - 2 && expanding < row.width - 2, "Surviving bars stretch as the number of slots decreases");
+                var before = layout.Present(row, purple);
+                layout.Begin(new[] { purple }, new[] { blue }, duration);
+                Check(layout.Present(row, purple) == before, "A rapid second palette change starts from its current geometry");
+                layout.Tick(10);
+                Check(!layout.Active && layout.Present(row, blue).width == row.width - 2 && layout.Present(row, purple).width == 0,
+                    "A same-count replacement and long frame settle on the new color");
+                layout.Begin(new[] { blue }, new[] { blue }, duration);
+                Check(!layout.Active, "An unchanged palette needs no animation");
+            }
         }
 
         private static SpriteRenderer[] Grains(EnemyDeathBurst dust) => dust.GetComponentsInChildren<SpriteRenderer>(true)

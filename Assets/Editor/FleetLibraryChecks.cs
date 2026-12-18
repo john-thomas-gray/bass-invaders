@@ -68,6 +68,8 @@ namespace CandyCruisers.Editor
                 progress.RegisterClear(1, true);
                 Check(progress.Level == 2 && progress.ClearedFleets == 0, "Last selected fleet advances exactly one level");
                 CheckSpawner(catalog);
+                CheckSpecialFleets();
+                CheckSpecialLoop();
                 CheckValidation();
                 CheckSavedMap();
                 Debug.Log("Fleet library checks passed: mixed exact/random sequences, subset unions, repeat policy, rerolls, reservations, progress, migration and validation.");
@@ -102,12 +104,118 @@ namespace CandyCruisers.Editor
                 VerifyVisit(701);
                 session.Progress.Reset(99);
                 VerifyVisit(812);
+
+                var extended = Fixture();
+                extended["additionalFleetEveryLevels"] = 1;
+                extended["specialFleets"] = new JArray(new JObject {
+                    ["relativeLevel"] = 1, ["slot"] = 5, ["fromSubset"] = "second", ["chancePercent"] = 100
+                });
+                session.LevelCatalog = LevelCatalog.Parse(extended.ToString());
+                session.Progress.Reset(9);
+                var visit = Enumerable.Range(1, 10).Select(_ => spawner.PlanNextFleet()).ToArray();
+                Check(visit[4].Columns < 4 && visit[9].Columns == 4,
+                    "A special replaces only its selected slot when the base sequence cycles");
             });
+        }
+
+        private static void CheckSpecialLoop()
+        {
+            var root = Fixture();
+            root["levels"]["S"] = new JObject {
+                ["backgroundImage"] = "", ["possibleSoundtrackTracks"] = new JArray()
+            };
+            root["specialFleets"] = new JArray(
+                new JObject { ["relativeLevel"] = 1, ["slot"] = 1, ["fromSubset"] = "first", ["chancePercent"] = 0 },
+                new JObject { ["relativeLevel"] = 3, ["slot"] = 1, ["fromSubset"] = "second", ["chancePercent"] = 1,
+                    ["minScore"] = 50000 });
+            var catalog = LevelCatalog.Parse(root.ToString());
+            Check(catalog.specialLoopLevel.fleets.Length == 3, "Level S merges overlapping pools without duplicates");
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var session = grid.gameObject.AddComponent<GameSession>();
+                session.Configure(player);
+                session.LevelCatalog = catalog;
+                session.Progress.Reset(RunProgress.SpecialLoopLevel);
+                var spawner = grid.GetComponent<EnemyRowSpawner>();
+                var orders = new HashSet<string>();
+                UnityEngine.Random.InitState(221);
+                for (int loop = 0; loop < 20; loop++)
+                {
+                    var widths = Enumerable.Range(0, 3).Select(_ => spawner.PlanNextFleet().Columns).ToArray();
+                    Check(widths.OrderBy(w => w).SequenceEqual(new[] { 1, 2, 3 }),
+                        "Level S reserves each special once per loop regardless of entry conditions");
+                    orders.Add(string.Join(",", widths));
+                }
+                Check(orders.Count > 1, "Level S reshuffles after completing a loop");
+            });
+        }
+
+        private static void CheckSpecialFleets()
+        {
+            var root = Fixture();
+            var rule = new JObject {
+                ["relativeLevel"] = 1, ["slot"] = 5, ["fromSubset"] = "second",
+                ["chancePercent"] = 100, ["beforeSeconds"] = 180
+            };
+            root["specialFleets"] = new JArray(rule);
+            var replacements = new Dictionary<int, FleetDefinition>();
+
+            bool Selected(int start, int destination, double seconds = 0)
+            {
+                var catalog = LevelCatalog.Parse(root.ToString());
+                var run = new RunProgress { LevelCatalog = catalog };
+                run.Reset(start);
+                while (run.Level < destination)
+                {
+                    run.RegisterClear(1, true, roundSeconds: seconds);
+                }
+                run.RegisterClear(1, false, roundSeconds: 200);
+                catalog.ResolveSpecialFleets(run, replacements);
+                Check(catalog.ForLevel(destination).fleets[4].initialFleet[0] == "rrrr", "Special preserves catalog");
+                return replacements.TryGetValue((int)rule["slot"], out var fleet) &&
+                    (fleet == catalog.fleetLibrary["blue"] || fleet == catalog.fleetLibrary["green"]);
+            }
+
+            for (int start = 1; start <= 4; start++)
+            {
+                Check(!Selected(start, 4) && Selected(start, 5) && !Selected(start, 6),
+                    "Tutorial levels neither receive specials nor consume relative levels");
+            }
+            Check(Selected(5, 5) && Selected(9, 9) && Selected(99, 99), "Direct starts use relative level one");
+            Check(Selected(3, 5, 179.99) && !Selected(3, 5, 180), "Strict run clock cutoff at entry");
+            rule["relativeLevel"] = 2;
+            rule["slot"] = 4;
+            Check(!Selected(9, 9) && Selected(9, 10) && Selected(1, 6), "Second eligible level follows the first");
+            rule["minScore"] = 19280;
+            Check(Selected(5, 6), "Entry score includes the last clear bonus");
+            rule["minScore"] = 19281;
+            Check(!Selected(5, 6), "Later points cannot change eligibility");
+            rule.Remove("minScore");
+            rule["chancePercent"] = 0;
+            Check(!Selected(9, 10), "Zero chance disables a rule");
         }
 
         private static JObject RandomBlock(JObject root) => (JObject)root["levels"]["1"]["fleets"][1]["random"];
         private static void CheckValidation()
         {
+            void InvalidSpecial(string field, JToken value, string expected)
+            {
+                Invalid(r => {
+                    var rule = new JObject { ["relativeLevel"] = 1, ["slot"] = 1, ["fromSubset"] = "first", ["chancePercent"] = 50 };
+                    rule[field] = value;
+                    r["specialFleets"] = new JArray(rule);
+                }, expected);
+            }
+            Invalid(r => r["levels"]["S"] = new JObject {
+                ["backgroundImage"] = "", ["possibleSoundtrackTracks"] = new JArray()
+            }, "Level S needs at least one map");
+            InvalidSpecial("chancePercent", 101, "between 0 and 100");
+            InvalidSpecial("slot", 9, "exceeds the fleet count");
+            InvalidSpecial("fromSubset", "absent", "existing subset");
+            InvalidSpecial("beforeSeconds", 0, "must be positive");
+            InvalidSpecial("minScore", -1, "nonnegative");
+            InvalidSpecial("relativeLevel", 0, "positive level");
+            InvalidSpecial("typo", 1, "Unknown setting");
             Invalid(r => r["additionalFleetEveryLevels"] = 0, "must be positive");
             Invalid(r => r["additionalFleetEveryLevels"] = -1, "must be positive");
             Invalid(r => r["additionalFleetEveryLevels"] = 1.5, "must be an integer");
@@ -147,12 +255,21 @@ namespace CandyCruisers.Editor
             Check(saved.fleetLibrary.Count > 0, "The shipped map has a shared fleet library");
             foreach (var entry in ((JObject)root["levels"]).Properties())
             {
-                int number = entry.Name == "D" ? RunProgress.DevelopmentLevel : int.Parse(entry.Name);
+                if (entry.Name == "S")
+                {
+                    var maps = ((JArray)root["specialFleets"]).SelectMany(rule =>
+                        saved.fleetSubsets[rule["fromSubset"].Value<string>()]).Distinct().Select(id => saved.fleetLibrary[id]);
+                    var loop = saved.specialLoopLevel.ResolveFleets();
+                    Check(loop.Length == maps.Count() && new HashSet<FleetDefinition>(loop).SetEquals(maps),
+                        "The saved S loop contains every distinct special map once");
+                    continue;
+                }
+                int number = int.Parse(entry.Name);
                 var level = saved.ForLevel(number);
                 string subset = number > 10 ? "level-10" : "level-" + entry.Name.ToLowerInvariant();
                 var ids = saved.fleetSubsets[subset];
                 bool random = number >= 5;
-                Check(level.fleets.Length == (number == RunProgress.DevelopmentLevel ? ids.Length : 5 + (number - 1) / 2),
+                Check(level.fleets.Length == 5 + (number - 1) / 2,
                     "The saved level uses the requested paired fleet count for " + entry.Name);
                 var sequence = level.ResolveFleets();
                 if (random)
@@ -162,7 +279,7 @@ namespace CandyCruisers.Editor
                         (repeats || sequence.Distinct().Count() == sequence.Length) && repeats == (sequence.Length > ids.Length),
                         "Later levels use their existing pools, allowing repeats when the required count exceeds the pool");
                 }
-                else Check(sequence.SequenceEqual(ids.Select(id => saved.fleetLibrary[id])), "Exact authored order through level 4 and development");
+                else Check(sequence.SequenceEqual(ids.Select(id => saved.fleetLibrary[id])), "Exact authored order through level 4");
             }
         }
         private static JToken RandomEntry(JToken level) => level["fleets"][0]["random"];

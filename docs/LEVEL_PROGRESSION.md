@@ -11,21 +11,21 @@ an installed game to include file changes.
 
 ## Format
 
-The outer `levels` object starts with the special `"D"` development entry,
-followed by consecutive keys starting at `"1"`. D is selected manually before
-level 1 in both level selectors and never occurs during normal progression.
-Edit its fleet to set up a scenario quickly. Clearing it repeats its first fleet;
-its level and progress bar never advance, and its runs do not enter the leaderboard.
-It uses the same background, soundtrack, fleet and line-spawn settings as regular
-levels. Older maps without D remain valid. Each key
+Select **S** one step left of T1 to play every special fleet in a shuffled
+loop. Each map appears once per loop, even if several rules reference it.
+After the last map, the game shuffles the full pool again. The same map can
+end one loop and start the next. S ignores chance, time, score and relative
+level conditions. It stays on S and does not submit leaderboard scores.
+
+The optional `"S"` entry in `levels` sets the background and soundtrack.
+Its maps come from the subsets referenced by `specialFleets`, including
+rules with zero chance. Numbered keys start at `"1"` and are consecutive. Each key
 identifies a level, so there is no redundant `levelNumber` setting. Object key
 order does not matter. Levels beyond the last entry reuse the last entry's
-settings and fleet sequence; their spawn cursors still reset. The optional
-version 4 root setting `additionalFleetEveryLevels` adds one required fleet per
-that many numbered levels beyond the final authored entry, grouped from level 1.
-It is set to `2` in the active map, so levels 13–14 need eleven fleets,
-15–16 need twelve, and so on. The inherited sequence repeats as needed to fill
-those additional slots. Omitting the setting retains the authored count.
+settings and fleet sequence. Map IDs 1–4 are T1–T4. Map ID 5 is displayed
+as level 1, ID 6 as level 2, and so on. The map examples below use map IDs.
+Numbered levels use fleet clear targets. The parser still accepts the older
+`additionalFleetEveryLevels` setting for map compatibility.
 
 ```json
 {
@@ -134,17 +134,65 @@ The library remains unchanged. Selecting a configuration does not resolve its
 colors early: numbered groups, wildcards and incoming lines still follow the
 per-fleet rules below. Parsing and validation do not consume random draws.
 
-The active map preserves the development and levels 1–4 fleet sequences. Levels 5 onward use
+The active map preserves the fleet sequences for levels 1–4. Regular fleets from level 5 onward use
 full rows generated independently from row-shape pools: five rows on levels 5 and 7,
 six on levels 6, 8 and 9, and seven from level 10 onward. Levels 5–6 remain
-five columns wide; levels 7 onward remain six columns wide. Completion targets
-are 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, and so on: one additional fleet every
-two levels. Level 9 adds Orange; level 10 adds a seven-row fleet with the same
+five columns wide; levels 7 onward remain six columns wide. Tutorials require 5, 5, 6 and 6 fleets respectively. Level 9 adds Orange; level 10 adds a seven-row fleet with the same
 row-generation settings, which later levels reuse and continue advancing.
-Level soundtrack pools are assigned for levels 1–4, 5, 6–8, 9–12, and 13 onward.
+T1 through T4 use the slowest soundtrack pool, DiscoDescent and Contact.
+The first numbered level played uses the level 1 pool regardless of starting difficulty.
+The next pools cover relative levels 2 through 4, 5 through 8, and 9 onward.
+For example, starting at level 10 uses the level 1 pool, then levels 11 through 13
+use the level 2 pool. Level S keeps its own soundtrack setting.
 Levels 11–13 reuse level 10's fleet generator and background settings. The previous map, spawn library,
 parser sources and documentation are preserved separately in
 [the previous progression archive](../Archive/previous-level-progression/README.md).
+
+## Special fleets
+
+Add a map to `fleetLibrary` and list its name in a `fleetSubsets` group.
+Keep specials out of ordinary pools if they should appear only through these rules.
+Put `specialFleets` at the top of the version 4 map alongside `fleetLibrary`.
+The first eligible level is the higher of level 5 and the player's starting level.
+Levels 1 through 4 never roll specials.
+
+| Start | `relativeLevel` 1 | `relativeLevel` 2 | `relativeLevel` 3 |
+| --- | --- | --- | --- |
+| 1 through 5 | 5 | 6 | 7 |
+| 6 | 6 | 7 | 8 |
+| 9 | 9 | 10 | 11 |
+
+```json
+"specialFleets": [
+  {
+    "relativeLevel": 1,
+    "slot": 1,
+    "fromSubset": "speed-run",
+    "chancePercent": 25,
+    "beforeSeconds": 180
+  }
+]
+```
+
+This rule rolls on the first eligible level if the run clock is under three minutes.
+Starts at level 5 or higher qualify immediately. For earlier starts, time spent on
+levels 1 through 4 counts toward the deadline. At exactly 180 seconds the regular
+fleet stays in place. Eligible runs have a 12.5% chance of Diamond, a 12.5% chance
+of Crown and a 75% chance of the regular opening.
+
+- `relativeLevel` counts eligible levels from 1, including levels beyond the last authored entry.
+- `slot` counts from 1 after expanding random blocks. Each slot must exist on
+  every possible target level. The first eligible level supports slots 1–8
+  and later levels support slots 1–4. Each relative level can use a given slot once.
+- `fromSubset` names a pool. A successful roll picks one map uniformly. Use a
+  one-map subset for a specific fleet.
+- `chancePercent` accepts decimals from 0 through 100. Use 0 to disable a rule
+  and 100 to guarantee a replacement when all conditions pass.
+- `beforeSeconds` and `minScore` are optional. Both use values at level entry.
+  The minimum score uses the cumulative run score after the last clear bonus.
+
+Each rule rolls independently once per visit. A special appears only if the
+player reaches its slot before the level ends. Clearing a special counts as one fleet.
 
 ## Spawn characters and positions
 
@@ -230,27 +278,31 @@ captured allowed palette and cleared-color locks.
 
 ## Fleet completion and incoming lines
 
-Each level starts at fleet slot zero of its resolved sequence. Clear every enemy from that fleet,
-including incoming-line enemies and Purple summons, before the next entry can
-spawn. Partial clears and high scores never skip entries. Clearing the last
-fleet advances exactly one level and starts entry zero of the new level.
+T1–T4 count cleared fleets in the authored sequence. Chain and combo
+multipliers apply to enemy points. Every fleet clear earns a separate bonus
+using the NES Tetris four-line award for the displayed level, with tutorials
+using level zero.
 
-- Each full clear completes one resolved fleet slot. A random block contributes `count` slots.
-- The progress bar shows completed fleets divided by the number of resolved slots.
-- A successful descent consumes one entry in the active fleet's `lineSpawns`
-  when that list is nonempty.
-- The incoming-line cursor loops to zero at the end of its list. Activating a
-  fresh fleet starts that fleet's own incoming sequence at entry zero.
-- Entering a different level or starting/restarting a run resets both cursors
-  and completed-fleet progress.
-- Pause and failed descents do not consume line entries.
+| Displayed level | Base points per enemy | Fleet bonus | Fleet clears when starting here |
+|---|---|---|---|
+| T1–T4 | 10 | 1,200 | Scripted fleets |
+| 1 | 10 | 2,400 | 8 |
+| 2 | 20 | 3,600 | 12 |
+| 3 | 30 | 4,800 | 16 |
+| 10 | 100 | 13,200 | 44 |
 
-For a resolved sequence of three fleets, the bar moves to one third after the first full
-clear and two thirds after the second. The third full clear advances the level
-and resets the bar. Fleet slots do not loop within normal progression; the
-next level begins when the last entry is cleared. Levels beyond the map repeat
-the final level's sequence under each new level number, repeating it as needed
-when `additionalFleetEveryLevels` increases the completion target.
+The first numbered level requires `4 × (displayed level + 1)` fleet clears.
+After T4, level 1 gets its full 8-fleet target. Every subsequent level
+requires 4 clears. For example, starting on level 10 requires 44 clears,
+while reaching level 10 from level 9 requires 4. Both pay the same bonus per fleet.
+
+The bar advances once when the last enemy in a fleet is cleared. Incoming
+rows and Purple summons belong to that fleet. The final clear earns the
+outgoing level’s bonus and immediately advances the level. The bar resets
+and the score and combo continue.
+
+The fleet sequence repeats if needed. Each new fleet starts its own incoming
+line sequence from the beginning. Each new level starts at the first fleet.
 
 ## Configuration, plans and live state
 
@@ -309,8 +361,8 @@ The special `t` and `T2` levels and their menu shortcuts have been removed. Thei
 row generators now drive regular numbered progression, using each level's normal
 movement speed, ability timing, scoring and leaderboard behavior.
 
-Opening and replacement fleets have five full rows on levels 5 and 7, six on
-levels 6, 8 and 9, and seven from level 10 onward. Every fleet contains
+Regular opening and replacement fleets have five full rows on levels 5 and 7, six on
+levels 6, 8 and 9, and seven from level 10 onward. Every regular row-generated fleet contains
 Red, Blue, Green, Purple and Yellow. Orange first appears at level 9, exactly
 once in each opening and replacement fleet; later lines and summons retain
 the one-live-Orange limit. A row independently
@@ -326,7 +378,7 @@ Incoming lines use the same shape pool and the current fleet's opening palette,
 respecting cleared-color locks. Shapes requiring unavailable colors are filtered
 out before selection. When only one ordinary color can fill a row, that color
 fills every slot, even if no single-group shape was authored. Orange retains its
-singleton limit and cannot fill a whole row by itself. Clearing all fleets advances to the next numbered level.
+singleton limit and cannot fill a whole row by itself.
 
 `rowShapes` is an optional fleet field containing full-width numbered row
 patterns. The number and width of `initialFleet` rows still determine fleet

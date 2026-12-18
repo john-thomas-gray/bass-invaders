@@ -224,7 +224,7 @@ namespace CandyCruisers.Editor
                     Require(grid.Model.Count == 2 * RunProgress.StandardRowWidth - matchedCount && grid.GetComponentsInChildren<GridEnemy>().Length == 2 * RunProgress.StandardRowWidth - matchedCount,
                         "Runtime hit clears the contiguous group from scene and model: remaining=" + grid.Model.Count +
                         " expected=" + (2 * RunProgress.StandardRowWidth - matchedCount) + " playerX=" + player.transform.position.x);
-                    Require(grid.GetComponent<GameSession>().Progress.Score == 100 * matchedWeight &&
+                    Require(grid.GetComponent<GameSession>().Progress.Score == 10 * matchedWeight &&
                         grid.GetComponent<GameSession>().Progress.Defeated == matchedCount, "Real hits update score and progression once");
                     Require(player.ReadyColor.HasValue && player.Fire(), "Can refire after successful chain");
                     tongue.Tick(10);

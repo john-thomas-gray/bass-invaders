@@ -72,7 +72,8 @@ namespace CandyCruisers
         public int DisplayedBackgroundIndex => BackgroundIndexForLevel(DisplayedLevel);
         public int SpinDirection => spinDirection;
         public float BackgroundSpinAngle => spinAngle;
-        public float LevelTransitionRemaining => levelCrossFadeRemaining;
+        public float LevelTransitionRemaining => Mathf.Max(levelCrossFadeRemaining,
+            Mathf.Max(backgroundScrollRemaining, levelBackgroundFadeRemaining));
         public float WavePulseRemaining => wavePulseRemaining;
         public Color BackgroundTint => starBackground != null ? starBackground.color : Color.white;
 
@@ -192,8 +193,11 @@ namespace CandyCruisers
             if (session != null && session.LevelCatalog != null)
             {
                 displayedLevel = level;
-                levelBackgroundFadeRemaining = Mathf.Max(0, levelBackgroundFadeRemaining - seconds);
-                if (!session.IsPaused) backgroundScrollRemaining = Mathf.Max(0, backgroundScrollRemaining - seconds);
+                if (!session.IsPaused)
+                {
+                    levelBackgroundFadeRemaining = Mathf.Max(0, levelBackgroundFadeRemaining - seconds);
+                    backgroundScrollRemaining = Mathf.Max(0, backgroundScrollRemaining - seconds);
+                }
                 wavePulseRemaining = levelCrossFadeRemaining = 0;
                 Refresh();
                 return;
@@ -247,7 +251,7 @@ namespace CandyCruisers
                 return;
             }
 
-            int level = session.Progress.BackgroundLevel;
+            int level = session.BackgroundLevel;
             var image = session.LevelCatalog.ForLevel(level)?.backgroundImage;
             if (appliedLevelBackground != level)
             {
@@ -415,7 +419,7 @@ namespace CandyCruisers
         private int CurrentLevel()
         {
             if (session == null) BindSession(FindFirstObjectByType<GameSession>());
-            return session != null ? session.Progress.BackgroundLevel : 1;
+            return session != null ? session.BackgroundLevel : 1;
         }
 
         private void BindSession(GameSession gameSession)
@@ -425,10 +429,18 @@ namespace CandyCruisers
                 session = gameSession;
                 return;
             }
-            if (subscribedSession != null) subscribedSession.WaveSpawned -= TriggerWaveSpawnEffect;
+            if (subscribedSession != null)
+            {
+                subscribedSession.WaveSpawned -= TriggerWaveSpawnEffect;
+                if (subscribedSession.Framing == this) subscribedSession.Framing = null;
+            }
             subscribedSession = gameSession;
             session = gameSession;
-            if (subscribedSession != null) subscribedSession.WaveSpawned += TriggerWaveSpawnEffect;
+            if (subscribedSession != null)
+            {
+                subscribedSession.Framing = this;
+                subscribedSession.WaveSpawned += TriggerWaveSpawnEffect;
+            }
         }
 
         private void StartLevelCrossFade(int level)

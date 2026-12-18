@@ -14,9 +14,9 @@ namespace CandyCruisers
         public readonly Dictionary<string, FleetDefinition> fleetLibrary = new Dictionary<string, FleetDefinition>(StringComparer.Ordinal);
         public readonly Dictionary<string, string[]> fleetSubsets = new Dictionary<string, string[]>(StringComparer.Ordinal);
         public int additionalFleetEveryLevels;
-        public LevelDefinition developmentLevel;
+        public LevelDefinition specialLoopLevel;
         public LevelDefinition[] levels = Array.Empty<LevelDefinition>();
-        public LevelDefinition ForLevel(int number) => number == RunProgress.DevelopmentLevel ? developmentLevel : number < 1 || levels == null || levels.Length == 0 ? null :
+        public LevelDefinition ForLevel(int number) => number == RunProgress.SpecialLoopLevel ? specialLoopLevel : number < 1 || levels == null || levels.Length == 0 ? null :
             levels[Math.Min(number, levels.Length) - 1];
 
         public int FleetCountForLevel(int number)
@@ -31,8 +31,8 @@ namespace CandyCruisers
         {
             var errors = new List<string>();
             if (additionalFleetEveryLevels < 0) errors.Add("additionalFleetEveryLevels cannot be negative.");
-            if (developmentLevel != null)
-                foreach (string error in developmentLevel.ValidationErrors()) errors.Add("Level D: " + error);
+            if (specialLoopLevel != null)
+                foreach (string error in specialLoopLevel.ValidationErrors()) errors.Add("Level S: " + error);
             if (levels == null || levels.Length == 0) errors.Add("The level map needs level 1.");
             else for (int index = 0; index < levels.Length; index++)
             {
@@ -59,9 +59,9 @@ namespace CandyCruisers
                 int version = Integer(root, "schemaVersion");
                 if (version != 3 && version != 4) throw new FormatException("schemaVersion must be 3 or 4.");
                 if (version == 3) Fields(root, "schemaVersion", "levels");
-                else Fields(root, "schemaVersion", "fleetLibrary", "fleetSubsets", "levels", "additionalFleetEveryLevels");
+                else Fields(root, "schemaVersion", "fleetLibrary", "fleetSubsets", "levels", "additionalFleetEveryLevels", "specialFleets");
                 if (!(root["levels"] is JObject entries) || entries.Count == 0) throw new FormatException("levels must be an object containing level 1.");
-                var catalog = new LevelCatalog { levels = new LevelDefinition[entries.Count - (entries.Property("D") != null ? 1 : 0)] };
+                var catalog = new LevelCatalog { levels = new LevelDefinition[entries.Count - (entries.Property("S") != null ? 1 : 0)] };
                 if (version == 4)
                 {
                     catalog.ReadLibrary(root);
@@ -73,16 +73,17 @@ namespace CandyCruisers
                 }
                 foreach (var entry in entries.Properties())
                 {
-                    bool development = entry.Name == "D";
-                    int number = RunProgress.DevelopmentLevel;
-                    if (!development && (!int.TryParse(entry.Name, out number) || number < 1 || number > catalog.levels.Length || entry.Name != number.ToString()))
-                        throw new FormatException("Level keys must be D or consecutive numbers starting at 1.");
+                    bool specialLoop = entry.Name == "S";
+                    int number = RunProgress.SpecialLoopLevel;
+                    if (!specialLoop && (!int.TryParse(entry.Name, out number) || number < 1 || number > catalog.levels.Length || entry.Name != number.ToString()))
+                        throw new FormatException("Level keys must be S or consecutive numbers starting at 1.");
                     if (!(entry.Value is JObject data)) throw new FormatException("Level " + number + " must be an object.");
-                    Fields(data, "backgroundImage", "possibleSoundtrackTracks", "fleets");
+                    if (specialLoop) Fields(data, "backgroundImage", "possibleSoundtrackTracks");
+                    else Fields(data, "backgroundImage", "possibleSoundtrackTracks", "fleets");
                     var level = new LevelDefinition {
                         possibleSoundtrackTracks = Strings(data, "possibleSoundtrackTracks")
                     };
-                    catalog.ReadFleets(data, level, version);
+                    if (!specialLoop) catalog.ReadFleets(data, level, version);
                     if (data.Property("backgroundImage") == null) throw new FormatException(data.Path + ".backgroundImage is required.");
                     var background = data["backgroundImage"];
                     if (background != null && background.Type != JTokenType.String && background.Type != JTokenType.Null)
@@ -93,9 +94,11 @@ namespace CandyCruisers
                         level.backgroundImage = Resources.Load<Sprite>(image);
                         if (level.backgroundImage == null) throw new FormatException("Level " + number + ": background sprite '" + image + "' was not found under Resources.");
                     }
-                    if (development) catalog.developmentLevel = level;
+                    if (specialLoop) catalog.specialLoopLevel = level;
                     else catalog.levels[number - 1] = level;
                 }
+                if (root.Property("specialFleets") != null) catalog.ReadSpecialFleets(root);
+                if (catalog.specialLoopLevel != null) catalog.BuildSpecialLoop();
                 var errors = catalog.ValidationErrors();
                 if (errors.Count > 0) throw new FormatException(string.Join("\n", errors));
                 return catalog;
@@ -218,6 +221,96 @@ namespace CandyCruisers
             }
             level.fleets = fleets.ToArray();
         }
+        private static double Number(JObject data, string name)
+        {
+            var token = data[name];
+            if (token?.Type != JTokenType.Integer && token?.Type != JTokenType.Float)
+                throw new FormatException(data.Path + "." + name + " must be a number.");
+            double value = token.Value<double>();
+            if (double.IsNaN(value) || double.IsInfinity(value))
+                throw new FormatException(token.Path + " must be finite.");
+            return value;
+        }
+
+        private sealed class SpecialSelection
+        {
+            internal int RelativeLevel, Slot;
+            internal double ChancePercent, BeforeSeconds;
+            internal long MinScore;
+            internal FleetDefinition[] Candidates;
+        }
+
+        private readonly List<SpecialSelection> specialSelections = new List<SpecialSelection>();
+
+        // Index replacements by absolute fleet slot so extended levels repeat only their base sequence.
+        public void ResolveSpecialFleets(RunProgress run, Dictionary<int, FleetDefinition> replacements)
+        {
+            replacements.Clear();
+            int relativeLevel = run.RelativeSpecialLevel;
+            if (relativeLevel == 0) return;
+            foreach (var rule in specialSelections)
+            {
+                if (rule.RelativeLevel != relativeLevel || run.LevelEntrySeconds >= rule.BeforeSeconds ||
+                    run.LevelEntryScore < rule.MinScore || rule.ChancePercent <= 0) continue;
+                if (rule.ChancePercent < 100 && UnityEngine.Random.value >= rule.ChancePercent / 100) continue;
+                replacements.Add(rule.Slot, rule.Candidates[UnityEngine.Random.Range(0, rule.Candidates.Length)]);
+            }
+        }
+
+        private void ReadSpecialFleets(JObject data)
+        {
+            if (!(data["specialFleets"] is JArray rules))
+                throw new FormatException("specialFleets must be a list.");
+            var slots = new HashSet<(int, int)>();
+            foreach (var token in rules)
+            {
+                if (!(token is JObject rule)) throw new FormatException(token.Path + " must be an object.");
+                Fields(rule, "relativeLevel", "slot", "fromSubset", "chancePercent", "beforeSeconds", "minScore");
+                int relativeLevel = Integer(rule, "relativeLevel");
+                if (relativeLevel < 1 || relativeLevel > int.MaxValue - RunProgress.FirstSpecialLevel + 1)
+                    throw new FormatException(rule.Path + ".relativeLevel must be a reachable positive level.");
+                int slot = Integer(rule, "slot");
+                if (slot < 1 || !slots.Add((relativeLevel, slot)))
+                    throw new FormatException(rule.Path + ".slot must be positive and unique within its relative level.");
+                // A relative slot must exist even on the shortest eligible run.
+                int guaranteedSlots = RunProgress.FleetsPerLevel * (relativeLevel == 1 ? 2 : 1);
+                if (slot > guaranteedSlots)
+                    throw new FormatException(rule.Path + ".slot exceeds the fleet count on relative level " + relativeLevel + ".");
+                if (rule["fromSubset"]?.Type != JTokenType.String ||
+                    !fleetSubsets.TryGetValue(rule["fromSubset"].Value<string>(), out var ids))
+                    throw new FormatException(rule.Path + ".fromSubset must name an existing subset.");
+                var selection = new SpecialSelection {
+                    RelativeLevel = relativeLevel, Slot = slot, Candidates = Array.ConvertAll(ids, id => fleetLibrary[id]),
+                    ChancePercent = Number(rule, "chancePercent"),
+                    BeforeSeconds = rule["beforeSeconds"] == null ? double.PositiveInfinity : Number(rule, "beforeSeconds")
+                };
+                if (selection.ChancePercent < 0 || selection.ChancePercent > 100)
+                    throw new FormatException(rule.Path + ".chancePercent must be between 0 and 100.");
+                if (selection.BeforeSeconds <= 0) throw new FormatException(rule.Path + ".beforeSeconds must be positive.");
+                if (rule["minScore"] != null)
+                {
+                    if (rule["minScore"].Type != JTokenType.Integer || rule["minScore"].Value<long>() < 0)
+                        throw new FormatException(rule.Path + ".minScore must be a nonnegative integer.");
+                    selection.MinScore = rule["minScore"].Value<long>();
+                }
+                specialSelections.Add(selection);
+            }
+        }
+
+        private void BuildSpecialLoop()
+        {
+            // Include each library map once even when several rules reference it.
+            var seen = new HashSet<FleetDefinition>();
+            var maps = new List<FleetDefinition>();
+            foreach (var rule in specialSelections)
+                foreach (var fleet in rule.Candidates)
+                    if (seen.Add(fleet)) maps.Add(fleet);
+            if (maps.Count == 0) throw new FormatException("Level S needs at least one map in specialFleets.");
+            specialLoopLevel.fleets = maps.ToArray();
+            specialLoopLevel.RandomSelections.Add(new LevelDefinition.RandomSelection(
+                0, maps.Count, specialLoopLevel.fleets, false));
+        }
+
         private static EnemyColor[] Colors(JObject data, string name)
         {
             var names = Strings(data, name); var result = new EnemyColor[names.Length];
