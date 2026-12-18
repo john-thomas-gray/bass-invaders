@@ -102,9 +102,15 @@ namespace CandyCruisers.Editor
                     Check(shots == 4 && Mathf.Abs(player.transform.position.x - clickedEnemy.HitBounds.center.x) < .001f,
                         "Tapping an enemy aligns the player with that enemy and fires");
                     tongue.Cancel();
+                    player.transform.position = new Vector3(0, player.transform.position.y, 0);
                     Vector2 above = camera.WorldToScreenPoint(new Vector3(-1.25f, player.transform.position.y + 1.2f, 0));
                     player.BeginPointer(above, true);
                     player.EndPointer(above, false);
+                    var releasedX = player.transform.position.x;
+                    Check(shots == 4, "A distant touch shot waits for alignment");
+                    player.TickPointerMovement(.05f);
+                    Check(Mathf.Abs(PlayerMovement.Wrap(player.transform.position.x - releasedX)) <= player.MovementSpeedFor(false) * .05f + .001f && shots == 4,
+                        "Touch shot alignment obeys desktop movement speed");
                     player.TickPointerMovement(1);
                     Check(shots == 5 && Mathf.Abs(player.transform.position.x + 1.25f) < .001f,
                         "Tapping above the player aligns with the tap and fires");
@@ -113,7 +119,7 @@ namespace CandyCruisers.Editor
                     player.BeginPointer(far, true);
                     player.EndPointer(far, false);
                     player.TickPointerMovement(.02f);
-                    Check(Mathf.Abs(PlayerMovement.Wrap(player.transform.position.x + 1.25f)) > .01f && shots == 5,
+                    Check(Mathf.Abs(Mathf.Abs(PlayerMovement.Wrap(player.transform.position.x + 1.25f)) - player.MovementSpeedFor(false) * .02f) < .001f && shots == 5,
                         "Far tap moves after release without firing");
                     player.TickPointerMovement(1);
                     Check(Mathf.Abs(player.transform.position.x - 2) < .001f, "Tap movement reaches its destination");
@@ -161,7 +167,13 @@ namespace CandyCruisers.Editor
                     player.transform.position = new Vector3(0, -4.6f, 0);
                     Vector2 destination = ScreenPoint(1.5f, -4.6f);
                     player.BeginPointer(destination, true);
-                    for (int frame = 0; frame < frames / 5; frame++) player.TickPointerMovement(1f / frames);
+                    for (int frame = 0; frame < frames * 2 / 5; frame++)
+                    {
+                        float before = player.transform.position.x;
+                        player.TickPointerMovement(1f / frames);
+                        Check(Mathf.Abs(PlayerMovement.Wrap(player.transform.position.x - before)) <= player.MovementSpeedFor(false) / frames + .001f,
+                            "Touch movement is limited to keyboard speed at every frame rate");
+                    }
                     Check(Mathf.Abs(player.transform.position.x - 1.5f) < .001f, "Character reaches movement tap before release");
                     player.EndPointer(destination, false);
                     Check(shots == 0 && !tongue.Active,
@@ -186,6 +198,7 @@ namespace CandyCruisers.Editor
                 player.TickPointerMovement(.1f);
                 Check(player.transform.position.x > 0, "Character moves before the playfield tap ends");
                 player.EndPointer(above, false);
+                player.TickPointerMovement(1);
                 Check(shots == 2 && Mathf.Abs(player.transform.position.x - 1.5f) < .001f,
                     "Playfield taps still align and fire after movement");
                 tongue.Cancel();
@@ -193,6 +206,7 @@ namespace CandyCruisers.Editor
                 player.BeginPointer(onEnemy, true);
                 player.TickPointerMovement(.1f);
                 player.EndPointer(onEnemy, false);
+                player.TickPointerMovement(1);
                 Check(shots == 3, "Enemy taps still fire after movement");
                 tongue.Cancel();
 

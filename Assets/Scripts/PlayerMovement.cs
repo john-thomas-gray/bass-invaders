@@ -27,10 +27,10 @@ namespace CandyCruisers
         private float pointerTime;
         private float pointerTravel;
         private float targetX;
-        private bool movingToTarget;
+        private bool movingToTarget, fireOnArrival;
         private bool pointerActive, touchPointer, nearTouchStart, pointerDragging, pointerMovedCharacter;
         public int Lives { get; private set; } = MaxLives;
-        public float MovementSpeedFor(bool touch) => touch ? touchSpeed : speed;
+        public float MovementSpeedFor(bool touch) => touch ? Mathf.Min(touchSpeed, speed) : speed;
         public int ExtraLives => Mathf.Max(0, Lives - 1);
         public PlayerLifeIcons LifeIcons { get; } = new PlayerLifeIcons();
         public EnemyColor? ReadyColor { get; private set; }
@@ -226,8 +226,7 @@ namespace CandyCruisers
         private void OnDeflected()
         {
             Stunned = true;
-            movingToTarget = false;
-            finger = -1;
+            CancelPointer();
             RefreshPresentation(Time.time);
         }
         private void OnShieldShockArrived()
@@ -265,13 +264,12 @@ namespace CandyCruisers
             recoveryCue = null;
         }
         public bool ControlsLocked { get; set; }
-        public void CancelPointer() { finger = -1; movingToTarget = false; pointerActive = false; }
+        public void CancelPointer() { finger = -1; movingToTarget = false; fireOnArrival = false; pointerActive = false; }
         public void CancelShot() => tongue.Cancel();
         public void StopActions()
         {
             tongue.Cancel();
-            movingToTarget = false;
-            finger = -1;
+            CancelPointer();
         }
         public bool FatallyDefeated { get; private set; }
         private bool fatalAnimationStarted;
@@ -330,8 +328,7 @@ namespace CandyCruisers
             recoveryElapsed = 0;
             awaitingRespawn = false;
             Stunned = false;
-            movingToTarget = false;
-            finger = -1;
+            CancelPointer();
             ReadyColor = null;
             nextWaveColor = null;
             reservedCelebrationColor = false;
@@ -373,8 +370,7 @@ namespace CandyCruisers
             }
             finally { selectingHitColor = false; }
             PlayerHit?.Invoke();
-            movingToTarget = false;
-            finger = -1;
+            CancelPointer();
             if (Lives == 0)
             {
                 FatalHit?.Invoke();
@@ -785,6 +781,7 @@ namespace CandyCruisers
             nearTouchStart = IsTouchShootPosition(position, view.WorldToScreenPoint(transform.position),
                 CurrentTouchFireRangePixels(), TouchShootUpperScreenY());
             movingToTarget = false;
+            fireOnArrival = false;
             pointerStart = position;
             pointerTime = Time.unscaledTime;
             pointerTravel = 0;
@@ -832,20 +829,28 @@ namespace CandyCruisers
             UpdatePointer(position);
             pointerActive = false;
             bool tap = IsTap(Time.unscaledTime - pointerTime, pointerTravel, Mathf.Min(Screen.width, Screen.height));
-            if (tap && TryPointerFire(position))
-            {
-                movingToTarget = false;
-                return;
-            }
+            if (tap && TryPointerFire(position)) return;
             if (!touchPointer) movingToTarget = false;
         }
 
         private bool TryPointerFire(Vector2 screenPosition)
         {
             if (!PointerFireTarget(screenPosition, out float fireX)) return false;
-            MoveHorizontal(Wrap(fireX - transform.position.x));
+            if (touchPointer || Application.isMobilePlatform)
+            {
+                targetX = fireX;
+                if (Mathf.Abs(Wrap(targetX - transform.position.x)) >= .0001f)
+                {
+                    movingToTarget = true;
+                    fireOnArrival = true;
+                    return true;
+                }
+            }
+            else MoveHorizontal(Wrap(fireX - transform.position.x));
             if (ControlsLocked || Stunned || !Alive) return false;
-            return Fire();
+            if (!Fire()) return false;
+            movingToTarget = false;
+            return true;
         }
 
         private bool PointerFireTarget(Vector2 screenPosition, out float fireX)
@@ -883,9 +888,13 @@ namespace CandyCruisers
         {
             if (!movingToTarget || ControlsLocked || Stunned || !Alive ||
                 grid != null && grid.GetComponent<GameSession>()?.BlocksGameplayInput == true) return;
-            float distance = touchSpeed * Mathf.Max(0, seconds);
+            float distance = MovementSpeedFor(true) * Mathf.Max(0, seconds);
             MoveHorizontal(Mathf.Clamp(Wrap(targetX - transform.position.x), -distance, distance));
-            if (Mathf.Abs(Wrap(targetX - transform.position.x)) < .0001f) movingToTarget = false;
+            if (Mathf.Abs(Wrap(targetX - transform.position.x)) >= .0001f) return;
+            movingToTarget = false;
+            if (!fireOnArrival) return;
+            fireOnArrival = false;
+            Fire();
         }
 
         private void Update()
@@ -900,7 +909,7 @@ namespace CandyCruisers
             if (Stunned || AutonomousControl) return;
             float axis = (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D) ? 1 : 0)
                 - (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A) ? 1 : 0);
-            if (axis != 0) { movingToTarget = false; Move(axis, Time.deltaTime); }
+            if (axis != 0) { CancelPointer(); Move(axis, Time.deltaTime); }
 
             if (Input.touchCount > 0)
             {
@@ -921,7 +930,7 @@ namespace CandyCruisers
                 else if (Input.GetMouseButton(0)) UpdatePointer(Input.mousePosition);
                 if (Input.GetMouseButtonUp(0)) EndPointer(Input.mousePosition, false);
             }
-            TickPointerMovement(Time.deltaTime);
+            if (axis == 0) TickPointerMovement(Time.deltaTime);
             if (Input.GetKeyDown(KeyCode.Space)) Fire();
         }
         private void OnApplicationFocus(bool focused)
