@@ -57,6 +57,9 @@ namespace CandyCruisers
         public bool Active => colors.Count > 0;
         public bool Waiting => Active && age < holdSeconds;
         public bool Finished => Active && age >= PlaybackDuration;
+        public float EndingColorProgress => Active ? Mathf.SmoothStep(0, 1,
+            Mathf.InverseLerp(Mathf.Max(0, PlaybackDuration - ColorTransitionSeconds), PlaybackDuration, age)) : 0;
+        public EnemyColor? EndingColor { get; set; }
         private int Step
         {
             get
@@ -68,7 +71,9 @@ namespace CandyCruisers
         }
         public EnemyColor? NextBarColor => Active && !simultaneousPowerDown ?
             colors[Waiting ? 0 : Mathf.Min(Step + 1, colors.Count - 1)] : (EnemyColor?)null;
-        public Color Color
+        public Color Color => EndingColor.HasValue && NextBarColor.HasValue ?
+            UnityEngine.Color.Lerp(BarColor, EnemyPalette.Get(EndingColor.Value), EndingColorProgress) : BarColor;
+        private Color BarColor
         {
             get
             {
@@ -118,7 +123,7 @@ namespace CandyCruisers
             float[] beatDurations = null, float holdDuration = 0, bool simultaneousPowerDown = false,
             BarOrder order = BarOrder.Wave, float[] buildupDurations = null)
         {
-            colors.Clear(); colors.AddRange(earned); age = 0; startedBars = 0;
+            colors.Clear(); colors.AddRange(earned); age = 0; startedBars = 0; EndingColor = null;
             holdSeconds = Mathf.Max(0, holdDuration);
             this.simultaneousPowerDown = simultaneousPowerDown;
             randomOrder = !simultaneousPowerDown && colors.Count > 1 &&
@@ -171,7 +176,7 @@ namespace CandyCruisers
                     if (System.Array.IndexOf(plan, colors[i]) >= 0)
                     { var swap = colors[colors.Count - 1]; colors[colors.Count - 1] = colors[i]; colors[i] = swap; break; }
         }
-        public void Reset() { colors.Clear(); stepEnds.Clear(); buildupSeconds.Clear(); age = 0; holdSeconds = 0; startedBars = 0; simultaneousPowerDown = randomOrder = false; }
+        public void Reset() { EndingColor = null; colors.Clear(); stepEnds.Clear(); buildupSeconds.Clear(); age = 0; holdSeconds = 0; startedBars = 0; simultaneousPowerDown = randomOrder = false; }
         public void Tick(float seconds)
         {
             float previous = age;

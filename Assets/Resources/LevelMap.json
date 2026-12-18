@@ -189,7 +189,7 @@
         "Red"
       ],
       "initialFleet": [
-        "ryyyyb",
+        "byyyyb",
         "rbbbbr",
         "yyrryy"
       ],
@@ -266,8 +266,7 @@
       "possibleColors": [
         "Red",
         "Blue",
-        "Green",
-        "Yellow"
+        "Green"
       ],
       "initialFleet": [
         "*g***",

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -83,6 +84,12 @@ namespace CandyCruisers
         private SoundEffects soundEffects;
         private GameplayMusicPlayer musicPlayer;
         private float refillRemaining;
+        private readonly HashSet<EnemyColor> encounteredColors = new HashSet<EnemyColor>();
+        private EnemyColor? refillTintTarget;
+        private Color refillTintFrom;
+        private float refillTintElapsed;
+        private bool refillTintTransition;
+
         private AudioClip refillMusicClip;
         private float refillMusicSeconds;
         private float refillSpawnSeconds;
@@ -509,6 +516,7 @@ namespace CandyCruisers
             GetComponent<PlaytestHarness>()?.PrepareRun();
             Progress.Reset(StartLevel);
             Fleet.ResetCycle();
+            encounteredColors.Clear();
             LostBarAnimation.Reset();
             spawner.ResetSequences();
             clearBarAnimation.Reset();
@@ -1060,7 +1068,11 @@ namespace CandyCruisers
             {
                 bool wasFinished = ClearCelebration.Finished;
                 ClearCelebration.Tick(celebrationSeconds);
-                player.SetCelebrationColor(ClearCelebration.NextBarColor.HasValue ? (Color?)ClearCelebration.Color : null);
+                if (ClearCelebration.NextBarColor.HasValue)
+                    player.SetCelebrationColor(ClearCelebration.Color);
+                else if (refillTintTransition)
+                    player.SetCelebrationColor(Color.Lerp(refillTintFrom, EnemyPalette.Get(refillTintTarget.Value),
+                        ClearCelebration.EndingColorProgress));
                 if (!ClearCelebration.Finished) return;
                 if (!wasFinished)
                 {
@@ -1070,6 +1082,13 @@ namespace CandyCruisers
                             musicPlayer.PlaybackSeconds : refillPostBarBeats * CurrentBeatDuration;
                     if (refillPostBarBeats > 0 && !musicTimed) return;
                 }
+            }
+            if (!ClearCelebration.Active && refillTintTransition)
+            {
+                refillTintElapsed += celebrationSeconds;
+                float blend = Mathf.SmoothStep(0, 1, refillTintElapsed / FullSetCelebration.ColorTransitionSeconds);
+                player.SetCelebrationColor(Color.Lerp(refillTintFrom, EnemyPalette.Get(refillTintTarget.Value), blend));
+                if (blend < 1) return;
             }
             if (musicTimed)
             {
@@ -1082,6 +1101,7 @@ namespace CandyCruisers
             }
             if (ClearCelebration.Active) player.FinishWaveReturn();
             else if (player.ShotActive || grid.HasDeathEffects) return;
+            player.CommitNextWaveColor();
             movement.ResetSweep();
             if (!spawner.SpawnBatch(Fleet.PendingPlan))
             {
@@ -1089,6 +1109,7 @@ namespace CandyCruisers
                 EndGame();
                 return;
             }
+            encounteredColors.UnionWith(Fleet.Colors);
             State = RunState.Playing;
             LostBarAnimation.Reset();
             clearBarAnimation.Reset();
@@ -1234,8 +1255,33 @@ namespace CandyCruisers
                 refillArrivalSeconds = musicPlayer.SecondsAtBeat(downbeat);
             }
             Fleet.Reserve(reservation);
-            player.PrepareNextWave(reservation, ClearCelebration.NextBarColor.HasValue ? ClearCelebration.LastColor : null);
-            player.SetCelebrationColor(ClearCelebration.NextBarColor.HasValue ? (Color?)ClearCelebration.Color : null);
+            encounteredColors.UnionWith(Fleet.Colors);
+            EnemyColor? preferred = null;
+            bool outgoing = Fleet.Colors.Count > 0;
+            bool removed = outgoing && reservation != null && Fleet.Colors.Any(color => !reservation.Contains(color));
+            if (outgoing && reservation != null)
+            {
+                // Introductions take priority, including Orange's first actual spawn.
+                foreach (var color in reservation.Colors)
+                    if (!encounteredColors.Contains(color)) { preferred = color; break; }
+                if (!preferred.HasValue && removed)
+                    foreach (var color in reservation.Colors)
+                        if (!Fleet.Colors.Contains(color)) { preferred = color; break; }
+                if (!preferred.HasValue && ClearCelebration.NextBarColor.HasValue &&
+                    reservation.Contains(ClearCelebration.LastColor.Value)) preferred = ClearCelebration.LastColor;
+            }
+            refillTintFrom = player.AccentColor;
+            player.PrepareNextWave(reservation, preferred);
+            refillTintTarget = player.PlannedWaveColor;
+            refillTintElapsed = 0;
+            refillTintTransition = outgoing && refillTintTarget.HasValue && (removed || preferred.HasValue &&
+                !encounteredColors.Contains(preferred.Value));
+            if (ClearCelebration.NextBarColor.HasValue)
+            {
+                ClearCelebration.EndingColor = refillTintTarget;
+                player.SetCelebrationColor(ClearCelebration.Color);
+            }
+            else player.SetCelebrationColor(refillTintTransition ? (Color?)refillTintFrom : null);
             Suspend(true);
         }
 

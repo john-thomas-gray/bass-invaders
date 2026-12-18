@@ -148,18 +148,21 @@ namespace CandyCruisers.Editor
                 SpawnOverride.Types = 1 << (int)EnemyColor.Red;
                 tongue.Tick(10, grid);
                 player.RefreshColor(true);
-                Check(player.ReadyColor == EnemyColor.Red && player.DisplayColor == EnemyPalette.Get(EnemyColor.Red) &&
+                Check(player.ReadyColor == EnemyColor.Blue && player.DisplayColor == EnemyPalette.Get(EnemyColor.Red) &&
                     player.CelebrationColor == session.ClearCelebration.Color && !player.Fire(),
-                    "The player retains the final celebration color as its loaded firing color");
-                session.Tick(session.ClearCelebration.PlaybackDuration - firstWhitePhase - .001f);
-                Check(grid.Model.Count == 0 && player.DisplayColor == EnemyPalette.Get(EnemyColor.Red), "The final bar color stays until the next fleet spawns");
+                    "The player reserves the next fleet color while the celebration displays the outgoing color");
+                session.Tick(session.ClearCelebration.PlaybackDuration - firstWhitePhase - FullSetCelebration.ColorTransitionSeconds / 2);
+                Check(grid.Model.Count == 0 && TintMatches(player.DisplayColor,
+                    Color.Lerp(EnemyPalette.Get(EnemyColor.Red), EnemyPalette.Get(EnemyColor.Blue), .5f)),
+                    "The removed color eases into the incoming color before the next fleet spawns");
+                session.Tick(FullSetCelebration.ColorTransitionSeconds / 2 - .001f);
                 session.Tick(.002f);
                 Check(grid.Model.Count == 0 && session.ClearCelebration.Finished,
                     "Last bar disappears before the following-beat spawn");
                 session.Tick(music.BeatDuration + .001f);
-                Check(grid.Model.ColorCount(EnemyColor.Blue) == session.Progress.BatchEnemies && player.ReadyColor == EnemyColor.Red,
-                    "The reserved fleet keeps its planned colors while the player retains the final celebration color");
-                Check(player.DisplayColor == EnemyPalette.Get(EnemyColor.Red) && !player.CelebrationColor.HasValue,
+                Check(grid.Model.ColorCount(EnemyColor.Blue) == session.Progress.BatchEnemies && player.ReadyColor == EnemyColor.Blue,
+                    "The reserved fleet and player use the same planned color");
+                Check(player.DisplayColor == EnemyPalette.Get(EnemyColor.Blue) && !player.CelebrationColor.HasValue,
                     "Removing the celebration tint cannot recolor the player on the spawn frame");
 
                 tongue.TryFire(EnemyColor.Blue, 10, true);
@@ -173,9 +176,9 @@ namespace CandyCruisers.Editor
                 session.Tick(session.ClearCelebration.PlaybackDuration);
                 Check(grid.Model.Count == 0, "Magic refill also keeps the last bar-removal frame empty");
                 session.Tick(music.BeatDuration + .001f);
-                Check(player.ReadyColor == EnemyColor.Blue && player.DisplayColor == EnemyPalette.Get(EnemyColor.Blue) &&
+                Check(player.ReadyColor == EnemyColor.Red && player.DisplayColor == EnemyPalette.Get(EnemyColor.Red) &&
                     grid.Model.ColorCount(EnemyColor.Red) > 0,
-                    "The next celebration also retains its final color while new overrides control the fleet");
+                    "The next celebration ends on a color in the new reserved fleet");
             }
             finally
             {

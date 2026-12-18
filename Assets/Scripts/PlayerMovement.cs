@@ -72,9 +72,19 @@ namespace CandyCruisers
             if (plan == null) return;
             var weights = plan.PlayerColorWeights();
             if (weights.Count > 1 && ReadyColor.HasValue) weights.Remove(ReadyColor.Value);
-            nextWaveColor = reservedColor ?? ChooseColor(weights);
-            reservedCelebrationColor = reservedColor.HasValue;
+            nextWaveColor = reservedColor.HasValue && plan.Contains(reservedColor.Value) ? reservedColor : ChooseColor(weights);
+            reservedCelebrationColor = reservedColor.HasValue && nextWaveColor == reservedColor;
             RefreshColor(reservedColor.HasValue);
+        }
+
+        public EnemyColor? PlannedWaveColor => nextWaveColor;
+
+        public void CommitNextWaveColor()
+        {
+            if (!nextWaveColor.HasValue) return;
+            FinishWaveReturn();
+            ReadyColor = nextWaveColor;
+            RefreshPresentation(Time.time);
         }
 
         private static EnemyColor? ChooseColor(Dictionary<EnemyColor, int> weights)

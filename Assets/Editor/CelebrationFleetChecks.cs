@@ -46,18 +46,77 @@ namespace CandyCruisers.Editor
                     Check(started.Count == 3 && Math.Abs(started[1] - started[0] - interval * music.BeatDuration) <= 2f / rate &&
                         Math.Abs(started[2] - started[1] - interval * music.BeatDuration) <= 2f / rate,
                         "Live bar starts use the correct spacing at desktop and phone frame rates");
-                    Check(session.State == GameSession.RunState.Playing && player.ReadyColor == EnemyColor.Red &&
-                        player.DisplayColor == EnemyPalette.Get(EnemyColor.Red) && grid.Fleet.ColorCount(next) > 0,
-                        "The original celebration keeps its final color even when the next fleet differs");
+                    Check(session.State == GameSession.RunState.Playing && player.ReadyColor == next &&
+                        player.DisplayColor == EnemyPalette.Get(next) && grid.Fleet.ColorCount(next) > 0,
+                        "The celebration ends on a color in the next fleet");
                     player.RefreshColor(); player.RefreshColor();
-                    Check(player.ReadyColor == EnemyColor.Red && player.Fire() && tongue.ShotColor == EnemyColor.Red,
+                    Check(player.ReadyColor == next && player.Fire() && tongue.ShotColor == next,
                         "The final color remains stable until the player shoots");
                     tongue.Cancel();
                 });
 
             }
             finally { SpawnOverride.Enabled = enabled; SpawnOverride.Types = types; UnityEngine.Random.state = random; }
-            Debug.Log("Celebration fleet checks passed: restored clear order, retained colors, fixed two-beat spacing, run totals and frame rates.");
+            CheckAuthoredFleetTransitions();
+            Debug.Log("Celebration fleet checks passed: restored clear order, matching next-fleet colors, fixed two-beat spacing, run totals and frame rates.");
+        }
+        private static void CheckAuthoredFleetTransitions()
+        {
+            bool previousOverride = SpawnOverride.Enabled;
+            try
+            {
+                SpawnOverride.Enabled = false;
+                foreach (bool celebration in new[] { true, false })
+                SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+                {
+                    var session = grid.gameObject.AddComponent<GameSession>(); session.Configure(player);
+                    session.LevelCatalog = LevelCatalog.Load(Resources.Load<TextAsset>("LevelMap"));
+                    session.PresentationPreview = true;
+                    var lifecycle = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                    if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable", lifecycle).Invoke(session, null);
+                    typeof(GameSession).GetMethod("Start", lifecycle).Invoke(session, null);
+                    var music = session.GetComponent<GameplayMusicPlayer>();
+                    session.StartLevel = 1; session.StartRun();
+                    music.StopPlayback();
+                    session.Tick(100);
+                    if (!celebration)
+                        grid.MatchCleared += (_, empty, _) => { if (empty) grid.ResetColorClearStreak(); };
+                    var seen = new HashSet<EnemyColor>(grid.Fleet.Colors);
+                    while (session.Progress.Level < 9)
+                    {
+                        var outgoing = grid.Fleet.CopyColors();
+                        foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
+                            if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                        var incoming = session.Fleet.PendingPlan;
+                        Check(incoming != null && session.State == GameSession.RunState.Refilling,
+                            "Every authored clear reserves the next exact fleet");
+                        var introduced = incoming.Colors.Where(color => !seen.Contains(color)).ToArray();
+                        var replacements = incoming.Colors.Where(color => !outgoing.Contains(color)).ToArray();
+                        bool removed = outgoing.Any(color => !incoming.Contains(color));
+                        if (introduced.Length > 0)
+                            Check(player.PlannedWaveColor == introduced[0], "First appearances select the newly introduced color");
+                        else if (removed && replacements.Length > 0)
+                            Check(player.PlannedWaveColor == replacements[0], "Removed colors use their incoming replacement");
+                        Check(celebration == session.ClearCelebration.Active, "Exercise both earned celebrations and uncelebrated clears");
+                        if (!celebration && (removed || introduced.Length > 0))
+                        {
+                            var before = player.DisplayColor;
+                            var target = EnemyPalette.Get(player.PlannedWaveColor.Value);
+                            session.Tick(FullSetCelebration.ColorTransitionSeconds / 2);
+                            Check(grid.Fleet.Count == 0 && Vector4.Distance(player.DisplayColor, Color.Lerp(before, target, .5f)) < .001f &&
+                                player.AccentColor == player.DisplayColor, "An uncelebrated palette change eases the player and shared accents before spawning");
+                        }
+                        session.Tick(100); session.Tick(100);
+                        Check(session.State == GameSession.RunState.Playing && player.ReadyColor.HasValue &&
+                            incoming.Contains(player.ReadyColor.Value) && player.DisplayColor == EnemyPalette.Get(player.ReadyColor.Value),
+                            "Every authored refill starts with a matching loaded and displayed player color");
+                        seen.UnionWith(incoming.Colors);
+                    }
+                    Check(seen.Contains(EnemyColor.Purple) && seen.Contains(EnemyColor.Yellow) && seen.Contains(EnemyColor.Green) &&
+                        seen.Contains(EnemyColor.Orange), "The authored transitions include Purple, Yellow, Green and Orange introductions");
+                });
+            }
+            finally { SpawnOverride.Enabled = previousOverride; }
         }
         private static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     }
