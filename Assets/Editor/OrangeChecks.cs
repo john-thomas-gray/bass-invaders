@@ -29,7 +29,7 @@ namespace CandyCruisers.Editor
         }
         public static void Run()
         {
-            CheckSpecialAppearance();
+            CheckOrangeAppearance();
             Check(!RunProgress.IsUnlocked(EnemyColor.Orange, 8) && RunProgress.IsUnlocked(EnemyColor.Orange, 9), "Orange unlocks at nine");
             var model = new GridModel();
             Check(model.TryAdd(1, EnemyColor.Orange, 0, 0), "Add first Orange");
@@ -58,8 +58,8 @@ namespace CandyCruisers.Editor
                 Check(grid.Model.ColorGroup(neighbor.Id).Count == 2 && !orange.IsSpecial, "Swap joins the matching group without upgrading Orange");
                 Check(target.transform.localPosition == grid.CellPosition(0, 1) && orange.transform.localPosition == grid.CellPosition(4, 0), "Views follow swapped cells");
                 Check(target.GetComponent<EnemyPresentation>().IsPhasing && orange.GetComponent<EnemyPresentation>().IsPhasing, "Both swap endpoints animate");
-                Check(orange.Visuals.Body.sprite == grid.GetComponent<EnemyRowSpawner>().SpecialSprite,
-                    "Orange keeps its special sprite through its swap animation");
+                Check(orange.Visuals.Body.sprite == grid.GetComponent<EnemyRowSpawner>().AppearanceSprite(EnemyColor.Orange),
+                    "Orange keeps its dedicated sprite through its swap animation");
             });
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
@@ -171,9 +171,9 @@ namespace CandyCruisers.Editor
             }
             finally { SpawnOverride.Enabled = enabled; SpawnOverride.Types = types; }
             CheckRareSpawns();
-            Debug.Log("Orange checks passed: always-special appearance, stable hitboxes, unlock, isolation, matching-singleton swaps, pause, Yellow rules, retreat bonus and spawn paths.");
+            Debug.Log("Orange checks passed: dedicated appearance, stable hitboxes, unlock, isolation, matching-singleton swaps, pause, Yellow rules, retreat bonus and spawn paths.");
         }
-        private static void CheckSpecialAppearance()
+        private static void CheckOrangeAppearance()
         {
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
@@ -181,17 +181,17 @@ namespace CandyCruisers.Editor
                 foreach (EnemyColor color in Enum.GetValues(typeof(EnemyColor)))
                 {
                     var ordinary = spawner.Prefab(color).GetComponentInChildren<SpriteRenderer>().sprite;
-                    Check(spawner.AppearanceSprite(color) == (color == EnemyColor.Orange ? spawner.SpecialSprite : ordinary) &&
-                        spawner.AppearanceSprite(color, true) == spawner.SpecialSprite,
-                        "Gameplay and menu previews share Orange's always-special sprite without changing other colors");
+                    Check(spawner.AppearanceSprite(color) == ordinary &&
+                        spawner.AppearanceSprite(color, true) == (color == EnemyColor.Orange ? ordinary : spawner.SpecialSprite),
+                        "Gameplay and menu previews share Orange's dedicated sprite without changing other colors");
                 }
                 var orange = Add(grid, EnemyColor.Orange, 2, 1);
                 var bounds = orange.HitBounds;
                 var body = orange.Visuals.Body;
                 var ordinaryOrange = spawner.Prefab(EnemyColor.Orange).GetComponentInChildren<SpriteRenderer>().sprite;
-                Check(body.sprite == spawner.SpecialSprite && !orange.IsSpecial && orange.Tier == 1 &&
+                Check(body.sprite == ordinaryOrange && !orange.IsSpecial && orange.Tier == 1 &&
                     Mathf.Abs(body.bounds.size.x - ordinaryOrange.bounds.size.x * orange.transform.lossyScale.x) < .0001f,
-                    "Orange starts with special artwork at its normal width without changing its gameplay tier");
+                    "Orange starts with dedicated artwork at its normal width without changing its gameplay tier");
                 var ability = orange.GetComponent<EnemyAbilities>();
                 foreach (bool warp in new[] { false, true })
                 {
@@ -199,26 +199,26 @@ namespace CandyCruisers.Editor
                     foreach (float age in new[] { 0f, .4f, .4f })
                     {
                         ability.Tick(age);
-                        Check(body.sprite == spawner.SpecialSprite && orange.HitBounds == bounds,
-                            "Orange keeps special artwork and its authored hitbox throughout growth and warp arrivals");
+                        Check(body.sprite == ordinaryOrange && orange.HitBounds == bounds,
+                            "Orange keeps dedicated artwork and its authored hitbox throughout growth and warp arrivals");
                     }
                 }
                 Check(grid.SetColor(orange.Id, EnemyColor.Red) && body.sprite == spawner.AppearanceSprite(EnemyColor.Red),
                     "Changing away from Orange restores the destination color's regular sprite");
-                Check(grid.SetColor(orange.Id, EnemyColor.Orange) && body.sprite == spawner.SpecialSprite,
-                    "Changing to Orange immediately applies the special sprite");
+                Check(grid.SetColor(orange.Id, EnemyColor.Orange) && body.sprite == ordinaryOrange,
+                    "Changing to Orange immediately applies the dedicated sprite");
                 grid.RefreshSpecials();
-                Check(!orange.IsSpecial && body.sprite == spawner.SpecialSprite && orange.HitBounds == bounds,
+                Check(!orange.IsSpecial && body.sprite == ordinaryOrange && orange.HitBounds == bounds,
                     "Promotion refresh preserves Orange's appearance without promoting it");
                 var replacement = player.GetComponentInChildren<SpriteRenderer>().sprite;
                 spawner.ConfigureSpecialSprite(replacement);
                 spawner.ApplyAppearance(orange);
-                Check(body.sprite == replacement && orange.HitBounds == bounds,
-                    "Orange follows the configured special artwork without changing collision bounds");
+                Check(body.sprite == ordinaryOrange && orange.HitBounds == bounds,
+                    "Changing the special artwork leaves Orange and its collision bounds intact");
                 spawner.ConfigureSpecialSprite(null);
                 spawner.ApplyAppearance(orange);
-                Check(body.sprite == EnemyPlaceholderArt.Triangle && orange.HitBounds == bounds,
-                    "Orange uses the same special-art fallback when no custom sprite is configured");
+                Check(body.sprite == ordinaryOrange && orange.HitBounds == bounds,
+                    "Orange keeps its own artwork when no special sprite is configured");
             });
         }
         private static void CheckRareSpawns()
@@ -240,7 +240,7 @@ namespace CandyCruisers.Editor
                         if (spawned == null) continue;
                         oranges++;
                         Check(spawned.Color == EnemyColor.Orange, "Orange-only override never substitutes other types");
-                        Check(spawned.Visuals.Body.sprite == spawner.SpecialSprite, "Rare summoned Orange arrives with special artwork");
+                        Check(spawned.Visuals.Body.sprite == spawner.AppearanceSprite(EnemyColor.Orange), "Rare summoned Orange arrives with dedicated artwork");
                         Check(spawner.TrySummon(purple) == null, "An existing Orange prevents a second summon");
                         grid.Unregister(spawned); UnityEngine.Object.DestroyImmediate(spawned.gameObject);
                     }
@@ -265,8 +265,8 @@ namespace CandyCruisers.Editor
                 if (enemy.Color == EnemyColor.Orange)
                 {
                     Check(!grid.Model.HasOrangeNeighbor(enemy.Column, enemy.Row), "No adjacent Oranges after spawning");
-                    Check(enemy.Visuals.Body.sprite == grid.GetComponent<EnemyRowSpawner>().SpecialSprite,
-                        "Every Orange uses special artwork across batch, row and summon spawn paths");
+                    Check(enemy.Visuals.Body.sprite == grid.GetComponent<EnemyRowSpawner>().AppearanceSprite(EnemyColor.Orange),
+                        "Every Orange uses dedicated artwork across batch, row and summon spawn paths");
                 }
         }
         private static GridEnemy Add(EnemyGrid grid, EnemyColor color, int x, int y) => ProgressionChecks.Add(grid, color, x, y);

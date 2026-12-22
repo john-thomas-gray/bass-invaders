@@ -43,7 +43,7 @@ namespace CandyCruisers
             color == EnemyColor.Red ? redPrefab : color == EnemyColor.Green ? greenPrefab :
             color == EnemyColor.Purple ? purplePrefab : color == EnemyColor.Orange ? orangePrefab : yellowPrefab;
         public Sprite AppearanceSprite(EnemyColor color, bool special = false) =>
-            special || color == EnemyColor.Orange ? SpecialSprite : Prefab(color)?.GetComponentInChildren<SpriteRenderer>()?.sprite;
+            special && color != EnemyColor.Orange ? SpecialSprite : Prefab(color)?.GetComponentInChildren<SpriteRenderer>()?.sprite;
         public int Level => GetComponent<GameSession>()?.Progress.Level ?? 1;
         public int CurrentRowWidth => Fleet.RemainingCount > 0 && Fleet.ActivePlan != null ?
             Fleet.ActivePlan.Columns : RunProgress.RowWidthForLevel(Level);

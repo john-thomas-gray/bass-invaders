@@ -16,6 +16,8 @@ namespace CandyCruisers.Editor
         {
             var regularA = Sprite("Regular A");
             var regularB = Sprite("Regular B");
+            var orangeA = Sprite("Retained A");
+            var orangeB = Sprite("Retained B");
             var specialA = Sprite("Special A");
             var specialB = Sprite("Special B");
             var importer = (TextureImporter)AssetImporter.GetAtPath(EnemyBeatArtUpgrade.FramesPath);
@@ -33,7 +35,7 @@ namespace CandyCruisers.Editor
             {
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/" + color + " Enemy.prefab");
                 Check(prefab.GetComponent<CharacterVisuals>().Body.sprite ==
-                    (color == EnemyColor.Orange ? specialA : regularA), "Saved appearance: " + color);
+                    (color == EnemyColor.Orange ? orangeA : regularA), "Saved appearance: " + color);
             }
             foreach (int rate in new[] { 30, 60, 120 })
             foreach (float tempo in new[] { 80f, 120f, 173f })
@@ -49,7 +51,9 @@ namespace CandyCruisers.Editor
                 EnemyBeatSprites.FrameAt(regularA, 1) == regularB &&
                 EnemyBeatSprites.FrameAt(regularB, 2) == regularA &&
                 EnemyBeatSprites.FrameAt(specialA, 3.25f) == specialB &&
-                EnemyBeatSprites.FrameAt(specialB, 8) == specialA,
+                EnemyBeatSprites.FrameAt(specialB, 8) == specialA &&
+                EnemyBeatSprites.FrameAt(orangeA, 1) == orangeB &&
+                EnemyBeatSprites.FrameAt(orangeB, 2) == orangeA,
                 "Frames change at each whole beat and recover after skipped beats or seeks");
             Check(EnemyBeatSprites.FrameAt(EnemyPlaceholderArt.Triangle, 1) == EnemyPlaceholderArt.Triangle,
                 "Unrelated and replacement artwork stays intact");

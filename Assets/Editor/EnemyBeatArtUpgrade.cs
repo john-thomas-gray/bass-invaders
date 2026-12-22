@@ -55,6 +55,7 @@ namespace CandyCruisers.Editor
             importer.SaveAndReimport();
             var sprites = AssetDatabase.LoadAllAssetsAtPath(FramesPath).OfType<Sprite>().ToArray();
             var regular = sprites.Single(sprite => sprite.name == "Regular A");
+            var orange = sprites.Single(sprite => sprite.name == "Retained A");
             var special = sprites.Single(sprite => sprite.name == "Special A");
             foreach (var color in EnemyPalette.Colors)
             {
@@ -63,7 +64,7 @@ namespace CandyCruisers.Editor
                 try
                 {
                     var body = prefab.GetComponent<CharacterVisuals>().Body;
-                    body.sprite = color == EnemyColor.Orange ? special : regular;
+                    body.sprite = color == EnemyColor.Orange ? orange : regular;
                     body.transform.localScale = Vector3.one * (widths[color] / body.sprite.bounds.size.x);
                     PrefabUtility.SaveAsPrefabAsset(prefab, path);
                 }

@@ -5,7 +5,7 @@ namespace CandyCruisers
     public static class EnemyBeatSprites
     {
         public const string ResourceName = "EnemyBeatFrames";
-        private static Sprite regularA, regularB, specialA, specialB;
+        private static Sprite regularA, regularB, specialA, specialB, orangeA, orangeB;
         private static bool loaded;
 
         public static Sprite FrameAt(Sprite appearance, float beatPosition)
@@ -18,6 +18,8 @@ namespace CandyCruisers
                 return alternate ? regularB : regularA;
             if (appearance == specialA || appearance == specialB)
                 return alternate ? specialB : specialA;
+            if (appearance == orangeA || appearance == orangeB)
+                return alternate ? orangeB : orangeA;
             return appearance;
         }
 
@@ -30,6 +32,8 @@ namespace CandyCruisers
                 {
                     case "Regular A": regularA = sprite; break;
                     case "Regular B": regularB = sprite; break;
+                    case "Retained A": orangeA = sprite; break;
+                    case "Retained B": orangeB = sprite; break;
                     case "Special A": specialA = sprite; break;
                     case "Special B": specialB = sprite; break;
                 }
