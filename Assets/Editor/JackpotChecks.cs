@@ -82,11 +82,17 @@ namespace CandyCruisers.Editor
                 if (!fullLives) { player.Hit(); player.TickSurvival(4); }
                 var red = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
                 var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
+                long fleetBonus = session.Progress.FleetBonus;
+                long enemyPoints = session.Progress.EnemyPoints;
                 if (magic) grid.ClearMagicChain(red.Id, 0); else grid.ClearMatchingChain(red.Id, EnemyColor.Red);
                 Check(jackpots == 0, "Partial bar set is not a jackpot");
+                Check(session.Progress.Score == enemyPoints, "Clearing a single color awards only its enemy points");
                 if (magic) grid.ClearMagicChain(blue.Id, 0); else grid.ClearMatchingChain(blue.Id, EnemyColor.Blue);
                 Check(jackpots == 1 && grid.AllColorClearBarsFilled && player.Lives == (fullLives ? PlayerMovement.MaxLives : PlayerMovement.MaxLives - 1),
                     "Completing the bars sounds once, including at maximum lives");
+                Check(session.Progress.Score == 2 * enemyPoints + 2 * fleetBonus &&
+                    session.ScoreFeedback.StartsWith(GameSession.ScoreCalculation(enemyPoints, 1, 2 * fleetBonus)),
+                    "A full-bar fleet clear doubles its fleet bonus immediately, regardless of spare lives");
                 Check(session.ClearCelebration.Active && player.CelebrationColor == session.ClearCelebration.Color &&
                     player.ReadyColor == session.ClearCelebration.LastColor &&
                     player.DisplayColor == session.ClearCelebration.Color,
@@ -102,7 +108,28 @@ namespace CandyCruisers.Editor
             Debug.Log("Jackpot checks passed: full sets, partial sets, ordinary/magic kills, full lives, exactly-once sound and bell samples.");
             CheckRemovalTones(true);
             CheckRemovalTones(false);
+            CheckBurstBonus();
         }
+
+        private static void CheckBurstBonus()
+        {
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var session = grid.gameObject.AddComponent<GameSession>();
+                session.Configure(player);
+                if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(session, null);
+                var red = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
+                var orange = ProgressionChecks.Add(grid, EnemyColor.Orange, 2, 0);
+                long fleetBonus = session.Progress.FleetBonus;
+                long enemyPoints = session.Progress.EnemyPoints;
+                grid.ClearMatchingChain(red.Id, EnemyColor.Red);
+                grid.ClearMatchingChain(orange.Id, EnemyColor.Orange, orangeBurst: true);
+                Check(grid.AllColorClearBarsFilled && session.Progress.Score == 6 * enemyPoints + 2 * fleetBonus,
+                    "An Orange burst finishing a full bar set also doubles the fleet bonus");
+            });
+        }
+
         private static void CheckRemovalTones(bool partial)
         {
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
@@ -140,6 +167,9 @@ namespace CandyCruisers.Editor
                 var earned = partial ? new[] { EnemyColor.Blue, EnemyColor.Green } : new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green };
                 var powerDownVoice = partial ? grid.GetComponentsInChildren<AudioSource>()
                     .LastOrDefault(source => source.clip == sounds.GetClip(SoundEffect.BarPowerDown)) : null;
+                Check(session.Progress.Score == 30 + (partial ? 1200 : 2400),
+                    "Partial sets award the ordinary fleet bonus, while full sets double it");
+                long scoreAfterClear = session.Progress.Score;
                 int hidden = 0;
                 int spikes = 0;
                 session.ClearCelebration.BarSpiked += (color, duration) =>
@@ -165,6 +195,7 @@ namespace CandyCruisers.Editor
                     Check(pitches[i] > pitches[i - 1], "Complete sets ascend");
                 session.ClearCelebration.Tick(10);
                 Check(pitches.Count == (partial ? 1 : earned.Length), "No repeated removal tones after completion");
+                Check(session.Progress.Score == scoreAfterClear, "Celebration playback cannot change awarded fleet points");
                 Check(sounds.GetClip(expectedEffect).length > .2f, "Replaceable removal cue has an audio clip");
             });
         }

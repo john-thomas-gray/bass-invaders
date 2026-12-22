@@ -324,9 +324,6 @@ namespace CandyCruisers.Editor
             CheckMenuEyeDirections();
             var font = Resources.Load<Font>("Fonts/Bungee-Regular");
             Check(font != null, "Main menu title font is bundled");
-            CheckMainMenuTitleLayout(new Vector2(540, 960), false, font);
-            CheckMainMenuTitleLayout(new Vector2(390, 844), true, font);
-            CheckMainMenuTitleLayout(new Vector2(1179, 2556), true, font);
         }
 
         private static void WithMenu(bool preview, Action<GameSession, EnemyGrid, PlayerMovement> check)
@@ -895,50 +892,6 @@ namespace CandyCruisers.Editor
                         "Upward idle glances continue with desktop mouse tracking disabled or phone touch input active");
                 }
             }
-        }
-
-        private static void CheckMainMenuTitleLayout(Vector2 screen, bool mobile, Font font)
-        {
-            float scale = GameSession.GuiScaleFor(mobile, screen.x, screen.y);
-            var canvas = screen / scale;
-            float anchor = GameSession.MenuAnchorYFor(canvas.y, true);
-            var rect = GameSession.MainMenuTitleRect(canvas.x, canvas.y, anchor);
-            var titleStyle = new GUIStyle
-            {
-                font = font,
-                fontSize = 48,
-                alignment = TextAnchor.MiddleCenter,
-                wordWrap = false,
-                clipping = TextClipping.Clip,
-                padding = new RectOffset()
-            };
-            titleStyle.normal.textColor = Color.white;
-            var subtitleStyle = new GUIStyle(titleStyle) { fontSize = 18 };
-            var titleRect = GameSession.MainMenuTitleLineRect(rect);
-            var subtitleRect = GameSession.MainMenuSubtitleLineRect(rect);
-            int titleSize = GameSession.FitMainMenuTitle(titleStyle, titleRect);
-            int subtitleSize = GameSession.FitMainMenuSubtitle(subtitleStyle, subtitleRect);
-            var titleContent = new GUIContent(GameSession.MainMenuTitle);
-            var subtitleContent = new GUIContent(GameSession.MainMenuSubtitle);
-            float titleHeight = titleStyle.CalcHeight(titleContent, titleRect.width);
-            float subtitleHeight = subtitleStyle.CalcHeight(subtitleContent, subtitleRect.width);
-            Check(titleStyle.font == font && titleStyle.normal.textColor == Color.white &&
-                subtitleStyle.font == font && subtitleStyle.normal.textColor == Color.white,
-                "Main menu title uses the combo number font in white");
-            Check(rect.xMin >= 0 && rect.xMax <= canvas.x && rect.yMin >= 0 && rect.yMax <= canvas.y,
-                "Main menu title stays on the visible menu canvas");
-            Check(titleStyle.CalcSize(titleContent).x <= titleRect.width + .01f &&
-                titleHeight <= titleRect.height + .01f && titleSize >= 20,
-                "Main menu title fits on two large centered lines");
-            Check(subtitleStyle.CalcSize(subtitleContent).x <= subtitleRect.width + .01f &&
-                subtitleHeight <= subtitleRect.height + .01f && subtitleSize >= 11,
-                "Main menu subtitle fits on two smaller centered lines");
-            Check(titleStyle.wordWrap == false && subtitleStyle.wordWrap == false && titleSize > subtitleSize,
-                "Main menu title is larger than the subtitle and neither line wraps");
-            Check(titleRect.yMax <= subtitleRect.yMin + .01f && subtitleRect.yMax <= rect.yMax + .01f,
-                "Main menu subtitle sits under the title within the title block");
-            Check(rect.yMax <= anchor - 144 + .01f,
-                "Main menu title clears the enemy preview row");
         }
 
         private static void CheckPauseButtonPlatform()

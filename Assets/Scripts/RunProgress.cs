@@ -39,6 +39,7 @@ namespace CandyCruisers
         private long NumberedLevel => Math.Max(0, Level - TutorialCount);
         public long EnemyPoints => 10 * Math.Max(1, NumberedLevel);
         public long FleetBonus => IsSpecialLoopLevel ? 0 : 1200 * (NumberedLevel + 1);
+        public long FleetClearBonus(bool allBarsFilled) => FleetBonus * (allBarsFilled ? 2 : 1);
         public int EnemiesCleared { get; private set; }
         public int TotalFleetsCleared { get; private set; }
         public int ComboStreak { get; private set; }
@@ -112,11 +113,11 @@ namespace CandyCruisers
             ResetCombo();
         }
 
-        public long RegisterClear(int count, bool fleetCleared, int? scoreWeight = null, bool applyCombo = true, double roundSeconds = 0)
+        public long RegisterClear(int count, bool fleetCleared, int? scoreWeight = null, bool applyCombo = true, double roundSeconds = 0, bool allBarsFilled = false)
         {
             if (count <= 0) return 0;
             long earned = EnemyPoints * (scoreWeight ?? count) * (applyCombo ? ScoringComboMultiplier : 1);
-            if (fleetCleared) earned += FleetBonus;
+            if (fleetCleared) earned += FleetClearBonus(allBarsFilled);
             Score += earned;
             EnemiesCleared = (int)Math.Min(int.MaxValue, (long)EnemiesCleared + count);
             Defeated = (int)Math.Min(int.MaxValue, (long)Defeated + count);

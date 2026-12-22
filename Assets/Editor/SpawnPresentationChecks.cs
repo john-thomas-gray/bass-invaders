@@ -89,6 +89,7 @@ namespace CandyCruisers.Editor
             CheckBeatDrivenSideEntranceAndShields();
             CheckDescentEffects();
             CheckDescentShieldMotion();
+            CheckOpposingActiveShields();
             CheckMusicWarpCountdowns();
             CheckReservedRowSurvivesClear();
             Debug.Log("Spawn presentation checks passed: every color, deferred materialization, row reservations, shared warps, shields, and beat-timed formation motion.");
@@ -290,6 +291,8 @@ namespace CandyCruisers.Editor
                 var pending = ProgressionChecks.Add(grid, EnemyColor.Green, 3, 2);
                 ProgressionChecks.Add(grid, EnemyColor.Green, 4, 2);
                 var red = ProgressionChecks.Add(grid, EnemyColor.Red, 5, 0);
+                ProgressionChecks.Add(grid, EnemyColor.Red, 5, 1);
+                ProgressionChecks.Add(grid, EnemyColor.Red, 5, 2);
                 grid.RefreshSpecials();
                 SpecialGreenTempoChecks.Activate(active);
                 var survivors = grid.GetComponentsInChildren<GridEnemy>();
@@ -417,8 +420,8 @@ namespace CandyCruisers.Editor
                     grid.TickFormationMotion(EnemyGrid.DescentBeats * AbilityBeatClock.DefaultBeatSeconds / 2);
                     float half = grid.Spacing / 2;
                     Check(Mathf.Abs(band.bounds.center.y - initialBandY + half) < .001f &&
-                        Mathf.Abs(trace.transform.TransformPoint(trace.GetPosition(0)).y - initialTraceY + half) < .001f,
-                        "Both shield perimeters translate in lockstep with descending enemies");
+                        Mathf.Abs(trace.transform.TransformPoint(trace.GetPosition(0)).y - initialTraceY - half) < .001f,
+                        "Shield perimeters follow the descending and retreating groups");
                     Check(grid.GroupShield.FindHit(shotOrigin, 0, 4, .03f, out _, out float movingHit, EnemyColor.Red) &&
                         Mathf.Abs(movingHit - initialHit + half) < .001f, "Shield collision follows the descending perimeter");
                     Check(rebuilds == grid.GroupShield.RebuildCount, "Translation does not rebuild the shield mesh");
@@ -428,6 +431,50 @@ namespace CandyCruisers.Editor
                 });
             }
             finally { SpawnOverride.Enabled = previousOverride; SpawnOverride.Types = previousTypes; }
+        }
+
+        private static void CheckOpposingActiveShields()
+        {
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                for (int column = 0; column < 3; column++)
+                    ProgressionChecks.Add(grid, EnemyColor.Blue, column, 0);
+                for (int column = 3; column < 6; column++)
+                    ProgressionChecks.Add(grid, EnemyColor.Blue, column, 4);
+                grid.RefreshSpecials();
+                foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
+                    enemy.GetComponent<EnemyAbilities>().Tick(EnemyAbilities.DefaultShieldTraceSeconds);
+                grid.RefreshSpecials();
+                var first = grid.View(grid.Model.At(0, 0).Id);
+                var detached = grid.View(grid.Model.At(5, 4).Id);
+                Check(grid.GroupShield.Protects(first.Id) && grid.GroupShield.Protects(detached.Id), "Both groups have active shields");
+                var mesh = grid.transform.Find("Rigid Blue perimeter").GetComponent<MeshFilter>();
+                float BottomAtSide(bool left)
+                {
+                    float bottom = float.PositiveInfinity;
+                    foreach (Vector3 vertex in mesh.sharedMesh.vertices)
+                    {
+                        Vector3 point = mesh.transform.TransformPoint(vertex);
+                        if (left ? point.x < first.transform.position.x + grid.Spacing / 2 :
+                            point.x > detached.transform.position.x - grid.Spacing / 2)
+                            bottom = Mathf.Min(bottom, point.y);
+                    }
+                    return bottom;
+                }
+                float leftStart = BottomAtSide(true), rightStart = BottomAtSide(false);
+                var detachedOrigin = detached.transform.position + Vector3.down * 3;
+                Check(grid.GroupShield.FindHit(detachedOrigin, 0, 4, .03f, out _, out float before, EnemyColor.Red),
+                    "Detached shield has collision");
+                Check(grid.TryDescend(true), "Opposing active shield groups start motion");
+                grid.TickFormationMotion(EnemyGrid.DescentBeats * AbilityBeatClock.DefaultBeatSeconds / 2);
+                float half = grid.Spacing / 2;
+                Check(Mathf.Abs(BottomAtSide(true) - leftStart + half) < .001f &&
+                    Mathf.Abs(BottomAtSide(false) - rightStart - half) < .001f,
+                    "Active shield mesh translates each contour with its own group");
+                Check(grid.GroupShield.FindHit(detachedOrigin, 0, 4, .03f, out _, out float during, EnemyColor.Red) &&
+                    Mathf.Abs(during - before - half) < .001f, "Retreating shield collision follows the retreating enemies");
+                grid.FinishFormationMotion();
+            });
         }
 
         private static void CheckBeatLengthArrivals()

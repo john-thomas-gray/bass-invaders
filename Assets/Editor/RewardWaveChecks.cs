@@ -149,6 +149,7 @@ namespace CandyCruisers.Editor
                     grid.GetComponent<SoundEffects>().CuePlayed += (cue, pitch) =>
                     { if (cue == SoundEffect.BarPowerDown) powerDowns++; };
                     var order = new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green };
+                    long fullBarScore = order.Length * session.Progress.EnemyPoints + 2 * session.Progress.FleetBonus;
                     for (int i = 0; i < order.Length; i++) ProgressionChecks.Add(grid, order[i], i * 2, 0);
                     foreach (var color in order)
                     {
@@ -156,6 +157,7 @@ namespace CandyCruisers.Editor
                         foreach (var view in enemy)
                             if (view.Color == color) { grid.ClearMatchingChain(view.Id, color); break; }
                     }
+                    Check(session.Progress.Score == fullBarScore, "The doubled fleet award arrives before the mini-game");
                     session.ClearCelebration.BarStarted += color =>
                         PositionOnBar(session, player, missIndex >= 0 && color == order[missIndex] ? order[(missIndex + 1) % order.Length] : color);
                     session.ClearCelebration.BarSpiked += (color, _) =>
@@ -176,6 +178,7 @@ namespace CandyCruisers.Editor
                     {
                         Check(spikes == order.Length && powerDowns == 0 && player.Lives == lives + 1 &&
                             session.State == GameSession.RunState.Playing, "Bouncing on every bar earns exactly one extra life");
+                        Check(session.Progress.Score == fullBarScore, "Winning the mini-game cannot award the fleet bonus again");
                         return;
                     }
                     Check(spikes == missIndex + 1 && powerDowns == 1 && session.ClearCelebration.SimultaneousPowerDown,
@@ -193,6 +196,7 @@ namespace CandyCruisers.Editor
                         session.Tick(dt);
                     Check(session.State == GameSession.RunState.Playing && spikes == missIndex + 1 && powerDowns == 1,
                         "The next fleet spawns without another jump or power-down sound");
+                    Check(session.Progress.Score == fullBarScore, "Missing a bounce cannot reduce the earned fleet bonus");
                 });
                 foreach (bool mobile in new[] { false, true })
                 foreach (int rate in new[] { 30, 60, 120 })

@@ -365,7 +365,7 @@ namespace CandyCruisers.Editor
                 var combo = GameSession.ComboMultiplierRestRect(10, width, 20, height);
                 var lastLife = PlayerLifeIcons.IconRect(lives, PlayerMovement.MaxExtraLives - 1, PlayerLifeIcons.BeatScale(0));
                 Check(lastLife.center.x + lastLife.width * 1.35f / 2 < combo.xMin,
-                    "All five life icons fit to the left of the combo multiplier");
+                    "All four life icons fit to the left of the combo multiplier");
                 Check(Mathf.Abs(score.xMin - PlayerLifeIcons.IconRect(lives, 0).xMin) < .001f && score.yMax < lives.yMin,
                     "Score and first extra life share a left edge in separate rows");
                 Check(Mathf.Abs(combo.xMax - level.xMax) < .001f && Mathf.Abs(level.xMax - (10 + width)) < .001f,

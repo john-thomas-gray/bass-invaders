@@ -10,9 +10,11 @@ namespace CandyCruisers.Editor
             Fixture((grid, player, session) =>
             {
                 Add(grid, 0);
+                for (int row = 0; row < GridModel.Rows - 1; row++)
+                    ProgressionChecks.Add(grid, EnemyColor.Red, 0, row);
                 player.transform.position = new Vector3(2.8f, -4.6f, 0);
                 Check(!grid.GetComponent<EnemyRowSpawner>().TryAdvance() && session.State == GameSession.RunState.Playing,
-                    "Occupied last row blocks descent without ending game");
+                    "Connected last row blocks descent without ending game");
                 var movement = grid.GetComponent<EnemyGridMovement>();
                 movement.UseLegacyMovement = true;
                 movement.AdvanceDistance(.1);

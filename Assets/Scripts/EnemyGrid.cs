@@ -317,8 +317,10 @@ namespace CandyCruisers
         public bool FormationMoving => formationMotion?.Active == true;
         public bool SpecialFleetEntering => sideEntrance && FormationMoving;
         internal FormationMotion ActiveDescent => FormationMoving && descending ? formationMotion : null;
-        internal Vector3 DescentOffset => ActiveDescent != null ? Vector3.up * spacing * (1 - formationMotion.Progress) : Vector3.zero;
-        internal bool IsDescendingEnemy(int id) => ActiveDescent != null && formationOffsets.ContainsKey(id);
+        internal int DescentDirection(int id) => ActiveDescent != null && formationOffsets.TryGetValue(id, out var offset)
+            ? (int)Mathf.Sign(offset.y) : 0;
+        internal Vector3 DescentOffset(int id) => ActiveDescent != null && formationOffsets.TryGetValue(id, out var offset)
+            ? offset * (1 - formationMotion.Progress) : Vector3.zero;
         public const int DescentBeats = SummonPortal.WarpBeats;
         public const int FleetEntranceBeats = SummonPortal.WarpBeats;
 
@@ -454,14 +456,15 @@ namespace CandyCruisers
             foreach (var enemy in views.Values)
             {
                 var cell = Model.Find(enemy.Id);
+                var target = CellPosition(cell.Column, cell.Row);
+                Vector3 offset = enemy.transform.localPosition - target;
                 enemy.SetCell(cell.Column, cell.Row);
-                var target = CellPosition(enemy.Column, enemy.Row);
-                if (animate)
+                if (animate && Mathf.Abs(offset.y) > .001f)
                 {
-                    formationOffsets[enemy.Id] = Vector3.up * spacing;
-                    enemy.transform.localPosition = target + Vector3.up * spacing;
+                    formationOffsets[enemy.Id] = offset;
+                    enemy.transform.localPosition = target + offset;
                     var ability = enemy.GetComponent<EnemyAbilities>();
-                    if ((ability?.AbilityColor ?? enemy.Color) == EnemyColor.Green)
+                    if (offset.y > 0 && (ability?.AbilityColor ?? enemy.Color) == EnemyColor.Green)
                         enemy.GetComponent<EnemyPresentation>()?.BeginDescentPulse(formationMotion);
                 }
                 else enemy.transform.localPosition = target;
@@ -560,13 +563,15 @@ namespace CandyCruisers
             int addedDepth = 0;
             if (depths.Count >= 3)
                 foreach (int depth in depths.Values) addedDepth = Mathf.Max(addedDepth, depth);
-            ClearMatchingChain(id, color, multiplierBefore, magicMimic: magicMimic);
+            ClearMatchingChain(depths, multiplierBefore);
             return addedDepth;
         }
 
-        public int ClearMatchingChain(int id, EnemyColor color, int? magicOffset = null, bool orangeBurst = false, bool magicMimic = false)
+        public int ClearMatchingChain(int id, EnemyColor color, int? magicOffset = null, bool orangeBurst = false, bool magicMimic = false) =>
+            ClearMatchingChain(Model.MatchingDepths(id, color, magicMimic), magicOffset, orangeBurst);
+
+        private int ClearMatchingChain(Dictionary<int, int> depths, int? magicOffset, bool orangeBurst = false)
         {
-            var depths = Model.MatchingDepths(id, color, magicMimic);
             var reverting = new List<GridEnemy>();
             var revealing = new HashSet<int>();
             var pendingReveals = new Queue<int>();
@@ -600,7 +605,7 @@ namespace CandyCruisers
                     foreach (var member in hostGroup)
                         if (!depths.ContainsKey(member.Id)) affectedHosts.Add(member.Id);
             }
-            var cleared = Model.ClearMatchingChain(id, color, magicMimic);
+            var cleared = Model.ClearMatchingChain(depths);
             bool earnsMultipliers = cleared.Count >= 3;
             var multipliers = new Dictionary<int, int>(depths);
             if (orangeBurst)

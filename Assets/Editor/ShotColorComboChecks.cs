@@ -184,12 +184,12 @@ namespace CandyCruisers.Editor
                 Check(!tongue.Active && grid.Model.Count == (fullClear ? 0 : 1), "All crossed contacts resolve exactly once");
                 Check(multipliers.SequenceEqual(new[] { 1, 2, 3 }) && streaks.SequenceEqual(new[] { 1, 2, 2 }),
                     "Each distinct color advances immediately, but a later Red contact cannot award Red again");
-                long total = 100 + (fullClear ? 1200 : 0);
+                long total = 100 + (fullClear ? 2400 : 0);
                 Check(scores.SequenceEqual(new long[] { 50, 70, total }) && session.Progress.Score == total,
                     "Existing chain digits combine with the combo active at each contact");
                 Check(session.Progress.ComboStreak == 2 && session.Progress.ComboMultiplier == 3,
                     "Return and fleet refill cannot add an extra streak point");
-                Check(session.ScoreFeedback.StartsWith(GameSession.ScoreCalculation(10, 3, fullClear ? 1200 : 0, 70)),
+                Check(session.ScoreFeedback.StartsWith(GameSession.ScoreCalculation(10, 3, fullClear ? 2400 : 0, 70)),
                     "Score feedback preserves previously awarded points instead of multiplying them again");
                 Check(tongue.MagicMultiplier == 2, "Streak advancement does not alter the separate magic-chain peak");
             });

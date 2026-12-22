@@ -173,12 +173,6 @@ namespace CandyCruisers
             }
         }
         [SerializeField, Range(RunProgress.SpecialLoopLevel, RunProgress.MaxMenuStartLevel)] private int startLevel = RunProgress.MinLevel;
-        private static readonly EnemyColor[] PreviewRegularColors = {
-            EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green, EnemyColor.Purple, EnemyColor.Yellow, EnemyColor.Orange
-        };
-        private static readonly EnemyColor[] PreviewSpecialColors = {
-            EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green, EnemyColor.Purple, EnemyColor.Yellow
-        };
         public RunState State { get; private set; }
         public RunProgress Progress { get; } = new RunProgress();
         public bool IsAutomatedPlaytest { get; internal set; }
@@ -457,9 +451,10 @@ namespace CandyCruisers
             int before = Progress.Level;
             int combo = applyCombo ? Progress.ScoringComboMultiplier : 1;
             long basePoints = Progress.EnemyPoints * scoreWeight;
-            long fleetBonus = fleetCleared ? Progress.FleetBonus : 0;
+            bool allBarsFilled = fleetCleared && grid != null && grid.AllColorClearBarsFilled;
+            long fleetBonus = fleetCleared ? Progress.FleetClearBonus(allBarsFilled) : 0;
             int previousBackground = Progress.BackgroundLevel;
-            long earned = Progress.RegisterClear(count, fleetCleared, scoreWeight, applyCombo, ElapsedRoundSeconds);
+            long earned = Progress.RegisterClear(count, fleetCleared, scoreWeight, applyCombo, ElapsedRoundSeconds, allBarsFilled);
             if (Progress.Level > before)
             {
                 heldBackgroundLevel = previousBackground;
@@ -960,19 +955,36 @@ namespace CandyCruisers
                 ReturnToMenu();
                 return true;
             }
+            if (!IsPaused) return false;
+
             float width = MenuWidth;
-            float x = (GuiWidth - width) / 2, y = MenuAnchorY(State == RunState.MainMenu);
+            float x = (GuiWidth - width) / 2;
+            float y = GuiHeight / 2f;
+
             if (MenuPrimaryButtonRect(x, y, width).Contains(point))
-            { if (State == RunState.MainMenu) StartRun(); else if (IsPaused) Resume(); else Restart(); return true; }
-            if (State == RunState.MainMenu && MenuLevelDownRect(x, y, width).Contains(point))
-            { menuLevelDigits = ""; StartLevel--; return true; }
-            if (State == RunState.MainMenu && MenuLevelUpRect(x, y, width).Contains(point))
-            { menuLevelDigits = ""; StartLevel++; return true; }
-            if (DeveloperOptions.Available && DevInvincibleButtonRect(x, y, width, State == RunState.MainMenu, IsPaused).Contains(point))
-            { TogglePlayerInvincible(); return true; }
-            if (IsPaused && new Rect(x, y + 42, width, 48).Contains(point)) { Restart(); return true; }
-            if (State != RunState.MainMenu && new Rect(x, y + (IsPaused ? 102 : 42), width, 48).Contains(point))
-            { ReturnToMenu(); return true; }
+            {
+                Resume();
+                return true;
+            }
+
+            if (DeveloperOptions.Available &&
+                DevInvincibleButtonRect(x, y, width).Contains(point))
+            {
+                TogglePlayerInvincible();
+                return true;
+            }
+
+            if (new Rect(x, y + 42, width, 48).Contains(point))
+            {
+                Restart();
+                return true;
+            }
+
+            if (new Rect(x, y + 102, width, 48).Contains(point))
+            {
+                ReturnToMenu();
+                return true;
+            }
             return false;
         }
 
@@ -1710,39 +1722,49 @@ namespace CandyCruisers
             { SongSelection.Draw(musicPlayer, SongMenuLayout, new Vector2(GuiWidth, GuiHeight), ComboFont); return; }
             if (MetronomeMenuOpen && IsPaused) { DrawMetronomeMenu(); return; }
             if (State == RunState.MainMenu) { DrawMinimalMainMenu(); return; }
-            if (State != RunState.MainMenu) DrawProgress(GameOverScoreOpacity);
             if (State == RunState.GameOver) { DrawGameOver(); return; }
+            DrawProgress(GameOverScoreOpacity);
             if (PauseButtonVisible) DrawPauseButton(1);
-            if (!IsPaused && State != RunState.MainMenu && State != RunState.GameOver) return;
+            if (!IsPaused) return;
             var previous = GUI.color;
-            GUI.color = new Color(0.015f, 0.025f, 0.04f, State == RunState.MainMenu ? .65f : .88f);
+            GUI.color = new Color(0.015f, 0.025f, 0.04f, .88f);
             GUI.DrawTexture(new Rect(0, 0, GuiWidth, GuiHeight), Texture2D.whiteTexture);
             GUI.color = Color.white;
+
             float width = MenuWidth;
             float x = (GuiWidth - width) / 2;
-            bool menu = State == RunState.MainMenu;
-            float y = MenuAnchorY(menu);
-            var heading = new GUIStyle(GUI.skin.label) { fontSize = 32, alignment = TextAnchor.MiddleCenter };
+            float y = GuiHeight / 2f;
+
+            var heading = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 32,
+                alignment = TextAnchor.MiddleCenter
+            };
             heading.normal.textColor = Color.white;
-            if (menu) DrawMainMenuTitle(y);
-            else GUI.Label(new Rect(x, y - 120, width, 48), IsPaused ? "Paused" : "Game Over", heading);
-            if (menu) DrawEnemyPreview(new Rect(x, y - 136, width, 82));
+            GUI.Label(new Rect(x, y - 120, width, 48), "Paused", heading);
+
             var scoreLabel = new GUIStyle(heading) { fontSize = 18 };
-            if (!menu) GUI.Label(new Rect(x, y - 70, width, 26), "Score " + Progress.Score.ToString("N0"), scoreLabel);
-            if (!menu && State == RunState.GameOver && LastLeaderboardRank > 0)
-                GUI.Label(new Rect(x, y - 46, width, 22), "Leaderboard #" + LastLeaderboardRank, scoreLabel);
-            DrawLeaderboard(new Rect(x, y + LeaderboardOffset(menu, IsPaused), width, 150), menu || State == RunState.GameOver);
+            GUI.Label(new Rect(x, y - 70, width, 26),
+                "Score " + Progress.Score.ToString("N0"), scoreLabel);
+
             var button = new GUIStyle(GUI.skin.button) { fontSize = 20 };
-            if (GUI.Button(MenuPrimaryButtonRect(x, y, width), menu ? "Play (Enter)" : IsPaused ? "Resume (P / Enter)" : "Restart (R / Enter)", button))
-            { if (menu) StartRun(); else if (IsPaused) Resume(); else Restart(); }
-            if (menu) DrawStartLevelSelector(x, y, width, button);
-            if (IsPaused && GUI.Button(new Rect(x, y + 42, width, 48), "Restart (R)", button)) Restart();
-            if (!menu && GUI.Button(new Rect(x, y + (IsPaused ? 102 : 42), width, 48), "Main Menu (M)", button)) ReturnToMenu();
+
+            if (GUI.Button(MenuPrimaryButtonRect(x, y, width), "Resume (P / Enter)", button))
+                Resume();
+
+            if (GUI.Button(new Rect(x, y + 42, width, 48), "Restart (R)", button))
+                Restart();
+
+            if (GUI.Button(new Rect(x, y + 102, width, 48), "Main Menu (M)", button))
+                ReturnToMenu();
+
             if (DeveloperOptions.Available)
             {
                 string label = "Invincible: " + (DeveloperOptions.PlayerInvincible ? "ON" : "OFF") + " (I)";
-                if (GUI.Button(DevInvincibleButtonRect(x, y, width, menu, IsPaused), label, button)) TogglePlayerInvincible();
+                if (GUI.Button(DevInvincibleButtonRect(x, y, width), label, button))
+                    TogglePlayerInvincible();
             }
+
             GUI.color = previous;
         }
 
@@ -1884,7 +1906,6 @@ namespace CandyCruisers
         private void DrawGameOver()
         {
             float opacity = GameOverTitleOpacity;
-            if (opacity <= 0) return;
             var previousColor = GUI.color;
             GUI.color = new Color(1, 1, 1, opacity);
             var title = CreateTitleStyle();
@@ -1911,26 +1932,10 @@ namespace CandyCruisers
             GUI.color = previousColor;
         }
 
-        private static float MenuAnchorY(bool menu)
-        {
-            return MenuAnchorYFor(GuiHeight, menu);
-        }
-
-        public static float MenuAnchorYFor(float guiHeight, bool menu)
-        {
-            float center = guiHeight / 2f;
-            return menu ? Mathf.Min(center, Mathf.Max(190, guiHeight - 278)) : center;
-        }
-
         private static float MenuWidth => Mathf.Min(300, GuiWidth - 32);
         private static Rect MenuPrimaryButtonRect(float x, float y, float width) => new Rect(x, y - 24, width, 54);
-        private static Rect MenuLevelDownRect(float x, float y, float width) => new Rect(x, y + 42, 82, 42);
-        private static Rect MenuLevelValueRect(float x, float y, float width) => new Rect(x + 86, y + 42, width - 172, 42);
-        private static Rect MenuLevelUpRect(float x, float y, float width) => new Rect(x + width - 82, y + 42, 82, 42);
-        private static float LeaderboardOffset(bool menu, bool paused) =>
-            DeveloperOptions.Available ? (menu ? 138 : paused ? 208 : 104) : (menu ? 112 : paused ? 164 : 104);
-        private static Rect DevInvincibleButtonRect(float x, float y, float width, bool menu, bool paused) =>
-            new Rect(x, y + (menu ? 90 : paused ? 154 : 96), width, 40);
+        private static Rect DevInvincibleButtonRect(float x, float y, float width) =>
+            new Rect(x, y + 154, width, 40);
         public const int MainMenuTitleFontSize = 144;
         public const int MainMenuSubtitleFontSize = 64;
         public const float MainMenuTitleCharacterSpacing = 2.5f;
@@ -1967,28 +1972,6 @@ namespace CandyCruisers
         private static Vector2 FlipGuiY(Vector2 point) => new Vector2(point.x, GuiHeight - point.y);
         public static Vector2 MenuPointFromScreen(Vector2 point, Vector2 screen, bool mobile) =>
             new Vector2(point.x, screen.y - point.y) / GuiScaleFor(mobile, screen.x, screen.y);
-        public static Rect MainMenuTitleRect(float screenWidth, float screenHeight, float menuAnchorY)
-        {
-            float width = Mathf.Min(560, Mathf.Max(120, screenWidth - 32));
-            float previewTop = menuAnchorY - 136;
-            float bottom = Mathf.Max(28, previewTop - 8);
-            float desiredHeight = screenHeight < 420 ? 124 : screenHeight < 700 ? 148 : 168;
-            float y = Mathf.Max(12, bottom - desiredHeight);
-            return new Rect((screenWidth - width) / 2, y, width, bottom - y);
-        }
-
-        public static Rect MainMenuTitleLineRect(Rect titleBlock)
-        {
-            float height = titleBlock.height * .64f;
-            return new Rect(titleBlock.x, titleBlock.y, titleBlock.width, height);
-        }
-
-        public static Rect MainMenuSubtitleLineRect(Rect titleBlock)
-        {
-            var titleLine = MainMenuTitleLineRect(titleBlock);
-            return new Rect(titleBlock.x, titleLine.yMax, titleBlock.width, titleBlock.yMax - titleLine.yMax);
-        }
-
         public static int FitMainMenuTitle(GUIStyle style, Rect rect)
         {
             var content = new GUIContent(MainMenuTitle);
@@ -2137,16 +2120,6 @@ namespace CandyCruisers
                 resting.width * scale, resting.height * scale);
         }
 
-        private void DrawStartLevelSelector(float x, float y, float width, GUIStyle button)
-        {
-            var value = new GUIStyle(GUI.skin.label) { fontSize = 18, alignment = TextAnchor.MiddleCenter };
-            value.normal.textColor = Color.white;
-            var stepButton = new GUIStyle(button) { fontSize = 14 };
-            if (GUI.Button(MenuLevelDownRect(x, y, width), "- (Left)", stepButton)) { menuLevelDigits = ""; StartLevel--; }
-            GUI.Label(MenuLevelValueRect(x, y, width), "Level " + RunProgress.LevelLabel(StartLevel), value);
-            if (GUI.Button(MenuLevelUpRect(x, y, width), "+ (Right)", stepButton)) { menuLevelDigits = ""; StartLevel++; }
-        }
-
         private GUIStyle CreateTitleStyle()
         {
             var title = new GUIStyle(GUI.skin.label)
@@ -2160,23 +2133,6 @@ namespace CandyCruisers
             };
             title.normal.textColor = Color.white;
             return title;
-        }
-
-        private void DrawMainMenuTitle(float menuAnchorY)
-        {
-            var title = CreateTitleStyle();
-            var subtitle = new GUIStyle(title)
-            {
-                fontSize = 18
-            };
-
-            var block = MainMenuTitleRect(GuiWidth, GuiHeight, menuAnchorY);
-            var titleRect = MainMenuTitleLineRect(block);
-            var subtitleRect = MainMenuSubtitleLineRect(block);
-            FitMainMenuTitle(title, titleRect);
-            FitMainMenuSubtitle(subtitle, subtitleRect);
-            GUI.Label(titleRect, MainMenuTitle, title);
-            GUI.Label(subtitleRect, MainMenuSubtitle, subtitle);
         }
 
         public static Rect MinimalTitleRect(float width, float height, float pulse)
@@ -2668,27 +2624,6 @@ namespace CandyCruisers
             }
         }
 
-        private void DrawEnemyPreview(Rect area)
-        {
-            if (spawner == null) return;
-            float regularSize = Mathf.Min(34, (area.width - 5 * 10) / 6f);
-            float specialSize = Mathf.Min(30, (area.width - 4 * 12) / 5f);
-            DrawPreviewRow(PreviewRegularColors, area.x + (area.width - (regularSize * PreviewRegularColors.Length + 10 * (PreviewRegularColors.Length - 1))) / 2,
-                area.y, regularSize, 10, false);
-            DrawPreviewRow(PreviewSpecialColors, area.x + (area.width - (specialSize * PreviewSpecialColors.Length + 12 * (PreviewSpecialColors.Length - 1))) / 2,
-                area.y + 44, specialSize, 12, true);
-        }
-
-        private void DrawPreviewRow(EnemyColor[] colors, float x, float y, float size, float gap, bool special)
-        {
-            for (int i = 0; i < colors.Length; i++)
-            {
-                var color = colors[i];
-                var sprite = spawner.AppearanceSprite(color, special);
-                DrawPreviewSprite(new Rect(x + i * (size + gap), y, size, size), sprite, EnemyPalette.Get(color));
-            }
-        }
-
         private void ObserveComboStreak()
         {
             int streak = Progress.ComboStreak;
@@ -2761,19 +2696,6 @@ namespace CandyCruisers
 
         public const float LevelProgressBaseHeight = 9f * 1.5f;
         public const float LevelProgressPulseExpansion = 1.5f;
-
-        private static void DrawPreviewSprite(Rect rect, Sprite sprite, Color tint)
-        {
-            if (sprite == null || sprite.texture == null) return;
-            var previous = GUI.color;
-            GUI.color = tint;
-            var texture = sprite.texture;
-            var spriteRect = sprite.rect;
-            var texCoords = new Rect(spriteRect.x / texture.width, spriteRect.y / texture.height,
-                spriteRect.width / texture.width, spriteRect.height / texture.height);
-            GUI.DrawTextureWithTexCoords(rect, texture, texCoords, true);
-            GUI.color = previous;
-        }
 
         private void DrawProgress(float opacity = 1)
         {
@@ -3045,28 +2967,5 @@ namespace CandyCruisers
             DrawGameplayText(rect, text, style, color, opacity, beat);
         }
 
-        private void DrawLeaderboard(Rect area, bool visible)
-        {
-            if (!visible || area.height < 44) return;
-            var entries = LocalLeaderboard.Entries();
-            var label = new GUIStyle(GUI.skin.label) { fontSize = 14, alignment = TextAnchor.UpperCenter };
-            label.normal.textColor = Color.white;
-            GUI.Label(new Rect(area.x, area.y, area.width, 22), "Top Scores", label);
-            label.fontSize = 13;
-            label.alignment = TextAnchor.UpperLeft;
-            if (entries.Count == 0)
-            {
-                label.alignment = TextAnchor.UpperCenter;
-                GUI.Label(new Rect(area.x, area.y + 24, area.width, 22), "No scores yet", label);
-                return;
-            }
-            for (int i = 0; i < entries.Count && 24 + (i + 1) * 20 <= area.height; i++)
-            {
-                string row = (i + 1) + ". " + entries[i].Score.ToString("N0") + "  Level " + RunProgress.LevelLabel(entries[i].Level);
-                label.fontSize = 13;
-                while (label.fontSize > 8 && label.CalcSize(new GUIContent(row)).x > area.width - 48) label.fontSize--;
-                GUI.Label(new Rect(area.x + 24, area.y + 24 + i * 20, area.width - 48, 20), row, label);
-            }
-        }
     }
 }

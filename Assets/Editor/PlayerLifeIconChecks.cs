@@ -19,7 +19,7 @@ namespace CandyCruisers.Editor
                 player.RefreshColor();
                 Check(player.Lives == PlayerMovement.StartingLives, "A regular player starts with two extra lives");
                 SpecialEnemyChecks.FillExtraLives(player);
-                Check(player.Lives == PlayerMovement.MaxLives && !player.GrantLife(), "Five extra lives are the cap");
+                Check(player.Lives == PlayerMovement.MaxLives && !player.GrantLife(), "Four extra lives are the cap, for five total lives");
                 for (int hit = 1; hit <= PlayerMovement.MaxExtraLives; hit++)
                 {
                     Check(player.Hit() && player.LifeIcons.Active && !player.FatallyDefeated,

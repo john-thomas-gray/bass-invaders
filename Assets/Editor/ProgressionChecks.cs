@@ -72,6 +72,15 @@ namespace CandyCruisers.Editor
             weighted.RegisterClear(13, false);
             Check(weighted.RegisterClear(2, true, 3) == 1230 && weighted.Level == 2 && weighted.Defeated == 20,
                 "Weighted clear uses pre-clear level and leaves fleet bonus unmultiplied");
+            var fullBars = new RunProgress();
+            fullBars.Reset(RunProgress.FirstRegularLevel);
+            fullBars.BeginShot();
+            fullBars.RegisterShotColor(EnemyColor.Red);
+            Check(fullBars.RegisterClear(1, false, 3, allBarsFilled: true) == 60,
+                "Only completing a fleet can earn its doubled bonus");
+            Check(fullBars.RegisterClear(2, true, 3, allBarsFilled: true) == 4860 &&
+                fullBars.Score == 4920 && fullBars.EnemiesCleared == 3 && fullBars.TotalFleetsCleared == 1,
+                "Full bars double the outgoing fleet bonus while preserving weighted enemy and combo points");
             var progressBar = new Rect(10, 20, 100, 9);
             Check(Mathf.Abs(GameSession.LevelProgressBaseHeight - 9f * 1.5f) < .001f,
                 "Level progress bar is 50 percent taller than the old nine-pixel bar");

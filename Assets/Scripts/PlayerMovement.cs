@@ -5,7 +5,7 @@ namespace CandyCruisers
 {
     public sealed class PlayerMovement : MonoBehaviour
     {
-        public const int MaxExtraLives = 5;
+        public const int MaxExtraLives = 4;
         public const int StartingExtraLives = 2;
         public const int StartingLives = StartingExtraLives + 1;
         public const int MaxLives = MaxExtraLives + 1;

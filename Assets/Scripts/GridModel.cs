@@ -291,33 +291,44 @@ namespace CandyCruisers
                 }
         }
 
-        public bool CanDescend
+        private List<Occupant> ConnectedGroup(Occupant first, HashSet<int> visited)
         {
-            get
+            var group = new List<Occupant> { first };
+            visited.Add(first.Id);
+            for (int i = 0; i < group.Count; i++)
+                foreach (var neighbor in Neighbors(group[i].Column, group[i].Row))
+                    if (visited.Add(neighbor.Id)) group.Add(neighbor);
+            return group;
+        }
+
+        private HashSet<int> AnchoredEnemies()
+        {
+            var anchored = new HashSet<int>();
+            for (int column = 0; column < Columns; column++)
             {
-                if (Fleet.PendingSpawnCount > 0) return false;
-                for (int column = 0; column < Columns; column++)
-                    if (cells[column, Rows - 1] != null) return false;
-                return true;
+                var enemy = cells[column, 0];
+                if (enemy != null && !anchored.Contains(enemy.Id)) ConnectedGroup(enemy, anchored);
             }
+            return anchored;
+        }
+
+        public bool CanDescend => CanDescendWith(AnchoredEnemies());
+
+        private bool CanDescendWith(HashSet<int> anchored)
+        {
+            if (Fleet.PendingSpawnCount > 0) return false;
+            for (int column = 0; column < Columns; column++)
+            {
+                var enemy = cells[column, Rows - 1];
+                if (enemy != null && anchored.Contains(enemy.Id)) return false;
+            }
+            return true;
         }
 
         public List<Occupant> RetreatStep()
         {
             if (Fleet.PendingSpawnCount > 0) return new List<Occupant>();
-            var anchored = new HashSet<int>();
-            var pending = new Queue<Occupant>();
-            for (int column = 0; column < Columns; column++)
-            {
-                var enemy = cells[column, 0];
-                if (enemy != null) { anchored.Add(enemy.Id); pending.Enqueue(enemy); }
-            }
-            while (pending.Count > 0)
-            {
-                var enemy = pending.Dequeue();
-                foreach (var neighbor in Neighbors(enemy.Column, enemy.Row))
-                    if (anchored.Add(neighbor.Id)) pending.Enqueue(neighbor);
-            }
+            var anchored = AnchoredEnemies();
 
             // Use one connectivity snapshot so disconnected groups keep their shape.
             // Top-to-bottom movement vacates each destination before the next member moves.
@@ -338,14 +349,38 @@ namespace CandyCruisers
 
         public bool TryDescend()
         {
-            if (!CanDescend) return false;
-            for (int row = Rows - 2; row >= 0; row--)
-            for (int column = 0; column < Columns; column++)
+            var anchored = AnchoredEnemies();
+            if (!CanDescendWith(anchored)) return false;
+
+            // Plan both directions from the same connectivity snapshot before moving anything.
+            var visited = new HashSet<int>(anchored);
+            var retreating = new HashSet<int>();
+            foreach (var enemy in enemies.Values)
             {
-                var enemy = cells[column, row];
-                cells[column, row + 1] = enemy;
-                cells[column, row] = null;
-                if (enemy != null) enemy.Row = row + 1;
+                if (visited.Contains(enemy.Id)) continue;
+                var group = ConnectedGroup(enemy, visited);
+                bool canRetreat = true;
+                foreach (var member in group)
+                {
+                    // The new row occupies row zero. A descending enemy two rows above
+                    // would meet the retreating enemy in the same destination cell.
+                    var above = At(member.Column, member.Row - 2);
+                    if (member.Row == 1 || above != null && anchored.Contains(above.Id))
+                    {
+                        canRetreat = false;
+                        break;
+                    }
+                }
+                if (canRetreat)
+                    foreach (var member in group) retreating.Add(member.Id);
+            }
+
+            Array.Clear(cells, 0, cells.Length);
+            foreach (var enemy in enemies.Values)
+            {
+                if (anchored.Contains(enemy.Id)) enemy.Row++;
+                else if (retreating.Contains(enemy.Id)) enemy.Row--;
+                cells[enemy.Column, enemy.Row] = enemy;
             }
             if (enemies.Count > 0) Changed();
             return true;
@@ -475,9 +510,12 @@ namespace CandyCruisers
             return depths;
         }
 
-        public List<int> ClearMatchingChain(int id, EnemyColor shotColor, bool magicMimic = false)
+        public List<int> ClearMatchingChain(int id, EnemyColor shotColor, bool magicMimic = false) =>
+            ClearMatchingChain(MatchingDepths(id, shotColor, magicMimic));
+
+        internal List<int> ClearMatchingChain(IReadOnlyDictionary<int, int> depths)
         {
-            var cleared = new List<int>(MatchingDepths(id, shotColor, magicMimic).Keys);
+            var cleared = new List<int>(depths.Keys);
             // Discover the whole group before removal changes its connectivity.
             foreach (int clearedId in cleared) Remove(clearedId);
             return cleared;

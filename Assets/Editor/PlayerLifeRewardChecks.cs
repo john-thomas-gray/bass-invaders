@@ -142,7 +142,7 @@ namespace CandyCruisers.Editor
                     "The earned life carries into the next tutorial fleet");
                 SpecialEnemyChecks.FillExtraLives(player);
                 Check(player.ExtraLives == PlayerMovement.MaxExtraLives && !player.GrantLife(),
-                    "Tutorials and numbered levels share the same five-spare cap");
+                    "Tutorials and numbered levels share the same four-spare cap");
                 session.StartLevel = originalStart;
             });
             for (int spares = 0; spares <= PlayerMovement.MaxExtraLives; spares++)
