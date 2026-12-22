@@ -42,7 +42,6 @@ namespace CandyCruisers
         private int startedBars;
         private bool simultaneousPowerDown;
         private bool randomOrder;
-        public bool FinalBarOverlaps => Active && !simultaneousPowerDown && !randomOrder && colors.Count > 1;
         private readonly List<float> stepEnds = new List<float>();
         private readonly List<float> buildupSeconds = new List<float>();
         public float PlaybackDuration => Active ? stepEnds[stepEnds.Count - 1] : 0;
@@ -177,6 +176,12 @@ namespace CandyCruisers
                     if (System.Array.IndexOf(plan, colors[i]) >= 0)
                     { var swap = colors[colors.Count - 1]; colors[colors.Count - 1] = colors[i]; colors[i] = swap; break; }
         }
+        public void PowerDownRemaining(EnemyColor missedColor, float duration)
+        {
+            int index = colors.IndexOf(missedColor);
+            if (index < 0 || simultaneousPowerDown) return;
+            Begin(colors.GetRange(index, colors.Count - index), duration: duration, simultaneousPowerDown: true);
+        }
         public void Reset() { EndingColor = null; colors.Clear(); stepEnds.Clear(); buildupSeconds.Clear(); age = 0; holdSeconds = 0; startedBars = 0; simultaneousPowerDown = randomOrder = false; }
         public void Tick(float seconds)
         {
@@ -194,7 +199,11 @@ namespace CandyCruisers
                 }
                 float spikeTime = start + (removalTime - start) * SpikePhase;
                 if (!simultaneousPowerDown && previous < spikeTime && age >= spikeTime)
+                {
                     BarSpiked?.Invoke(colors[index], removalTime - start);
+                    // A missed bounce can replace the sequence during the spike callback.
+                    if (simultaneousPowerDown) return;
+                }
                 if (previous < removalTime && age >= removalTime) ColorRemoved?.Invoke(colors[index]);
             }
         }

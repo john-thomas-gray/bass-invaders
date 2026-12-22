@@ -65,6 +65,27 @@ namespace CandyCruisers.Editor
             {
                 var orange = Add(grid, EnemyColor.Orange, 0, 1);
                 Add(grid, EnemyColor.Red, 1, 1);
+                var ability = orange.GetComponent<EnemyAbilities>();
+                ability.Tick(ability.CooldownRemaining);
+                Check(!ability.IsCasting && !ability.Warning, "Orange stays idle without a valid swap target");
+                var target = Add(grid, EnemyColor.Red, 4, 0);
+                ability.Tick(ability.CooldownRemaining);
+                Check(ability.IsCasting && ability.Warning, "Orange warns once a valid target appears");
+                grid.SetColor(target.Id, EnemyColor.Blue);
+                ability.Tick(0);
+                Check(!ability.IsCasting && !ability.Warning && orange.Column == 0,
+                    "Orange cancels its warning when the last eligible target disappears");
+                grid.SetColor(target.Id, EnemyColor.Red);
+                ability.Tick(ability.CooldownRemaining);
+                Check(ability.IsCasting && ability.Warning, "Orange retries when a new swap is possible");
+                ability.Tick(AbilityBeatClock.DefaultBeatSeconds);
+                Check(orange.Column == 4 && target.Column == 0 && !ability.Warning,
+                    "A successful retry swaps both enemies and clears the warning");
+            });
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var orange = Add(grid, EnemyColor.Orange, 0, 1);
+                Add(grid, EnemyColor.Red, 1, 1);
                 var target = Add(grid, EnemyColor.Red, 4, 0);
                 Add(grid, EnemyColor.Orange, 5, 0);
                 Check(!grid.TryOrangeSwap(orange.Id), "Swap cannot land next to another Orange");
@@ -137,10 +158,10 @@ namespace CandyCruisers.Editor
                 {
                     SpawnOverride.Types = mask;
                     var spawner = grid.GetComponent<EnemyRowSpawner>();
-                    Check(spawner.SpawnBatch(5), "Orange batch spawns");
+                    Check(spawner.SpawnBatchAndLand(5), "Orange batch spawns");
                     Check(grid.Model.ColorCount(EnemyColor.Orange) == 1, "Every eligible new wave includes exactly one Orange");
                     VerifyIsolation(grid);
-                    Check(spawner.TryAdvance(), "Orange descending row spawns");
+                    Check(spawner.TryAdvanceAndLand(), "Orange descending row spawns");
                     VerifyIsolation(grid);
                     var source = grid.GetComponentsInChildren<GridEnemy>().First();
                     for (int i = 0; i < 10; i++) { spawner.TrySummon(source); VerifyIsolation(grid); }

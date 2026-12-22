@@ -17,7 +17,9 @@ namespace CandyCruisers.Editor
             {
                 ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
                 player.RefreshColor();
-                Check(player.Lives == PlayerMovement.MaxLives && !player.GrantLife(), "Life cap is unchanged");
+                Check(player.Lives == PlayerMovement.StartingLives, "A regular player starts with two extra lives");
+                SpecialEnemyChecks.FillExtraLives(player);
+                Check(player.Lives == PlayerMovement.MaxLives && !player.GrantLife(), "Five extra lives are the cap");
                 for (int hit = 1; hit <= PlayerMovement.MaxExtraLives; hit++)
                 {
                     Check(player.Hit() && player.LifeIcons.Active && !player.FatallyDefeated,
@@ -38,7 +40,7 @@ namespace CandyCruisers.Editor
                 Check(player.Hit() && player.FatallyDefeated && !player.LifeIcons.Active && !player.GrantLife(),
                     "Fatal death creates no phantom spare or late resurrection");
                 player.ResetForRun();
-                Check(player.Lives == PlayerMovement.MaxLives && !player.LifeIcons.Animating,
+                Check(player.Lives == PlayerMovement.StartingLives && !player.LifeIcons.Animating,
                     "Restart clears all life animations and restores the cap");
             });
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
@@ -57,8 +59,8 @@ namespace CandyCruisers.Editor
                 player.Music.StopPlayback();
                 Check(player.GrantLife(), "A reward during recovery remains allowed");
                 player.TickSurvival(4); player.TickSurvival(4);
-                Check(!player.LifeIcons.Animating && player.Lives == PlayerMovement.MaxLives,
-                    "Queued reward survives recovery without duplicating icons");
+                Check(!player.LifeIcons.Animating && player.Lives == PlayerMovement.StartingLives,
+                    "A granted spare survives recovery without duplicating icons");
             });
             PlayerLifeRewardChecks.Run();
             Debug.Log("Player life icon checks passed: independent choreography, four-beat boundaries, cap flips, drop-in recovery, layout, pause, rewards and restart.");

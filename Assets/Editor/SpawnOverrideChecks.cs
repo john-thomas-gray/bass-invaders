@@ -24,8 +24,8 @@ namespace CandyCruisers.Editor
                 {
                     if (color == EnemyColor.Orange) continue; // Sparse Orange-only rows are covered by OrangeChecks.
                     SpawnOverride.Types = 1 << (int)color;
-                    Check(spawner.SpawnBatch(1) && grid.Model.ColorCount(color) == RunProgress.StandardRowWidth, "Single-type batch bypasses level gate");
-                    Check(spawner.TryAdvance() && grid.Model.ColorCount(color) == 2 * RunProgress.StandardRowWidth, "Row uses override");
+                    Check(spawner.SpawnBatchAndLand(1) && grid.Model.ColorCount(color) == RunProgress.StandardRowWidth, "Single-type batch bypasses level gate");
+                    Check(spawner.TryAdvanceAndLand() && grid.Model.ColorCount(color) == 2 * RunProgress.StandardRowWidth, "Row uses override");
                     var removed = grid.View(grid.Model.At(2, 0).Id);
                     grid.Unregister(removed); UnityEngine.Object.DestroyImmediate(removed.gameObject);
                     var summoned = spawner.TrySummon(grid.View(grid.Model.At(0, 0).Id));
@@ -33,13 +33,13 @@ namespace CandyCruisers.Editor
                     Empty(grid);
                 }
                 SpawnOverride.Types = (1 << (int)EnemyColor.Red) | (1 << (int)EnemyColor.Yellow);
-                Check(spawner.SpawnBatch(GridModel.Rows), "Mixed batch");
+                Check(spawner.SpawnBatchAndLand(GridModel.Rows), "Mixed batch");
                 Check(grid.Model.ColorCount(EnemyColor.Red) > 0 && grid.Model.ColorCount(EnemyColor.Yellow) > 0 &&
                     grid.Model.ColorCount(EnemyColor.Red) + grid.Model.ColorCount(EnemyColor.Yellow) == RunProgress.StandardRowWidth * GridModel.Rows, "Only selected types spawn");
                 SpawnOverride.Enabled = false;
                 Check(grid.Model.ColorCount(EnemyColor.Yellow) > 0, "Changing override does not recolor existing enemies");
                 Empty(grid);
-                Check(spawner.SpawnBatch(3) && grid.Model.ColorCount(EnemyColor.Red) + grid.Model.ColorCount(EnemyColor.Blue) == 3 * RunProgress.StandardRowWidth,
+                Check(spawner.SpawnBatchAndLand(3) && grid.Model.ColorCount(EnemyColor.Red) + grid.Model.ColorCount(EnemyColor.Blue) == 3 * RunProgress.StandardRowWidth,
                     "Disabled override restores normal level-one eligibility");
                 bool rejected = false;
                 try { SpawnOverride.Types = 0; } catch (ArgumentOutOfRangeException) { rejected = true; }
@@ -48,7 +48,7 @@ namespace CandyCruisers.Editor
                 SpawnOverride.Enabled = true;
                 SpawnOverride.Types = 1 << (int)EnemyColor.Yellow;
                 spawner.ConfigureNewTypes(null, null, null);
-                Check(!spawner.SpawnBatch(3) && grid.Model.Count == 0, "Unavailable selection cannot spawn unintended colors");
+                Check(!spawner.SpawnBatchAndLand(3) && grid.Model.Count == 0, "Unavailable selection cannot spawn unintended colors");
             }
             finally
             {

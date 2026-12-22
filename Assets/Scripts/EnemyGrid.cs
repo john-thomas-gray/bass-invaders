@@ -68,7 +68,12 @@ namespace CandyCruisers
             Fleet.ResetClearStreak();
             ColorClearStreakReset?.Invoke(lostColors);
         }
-        public void BeginColorCycle() => Fleet.ResetCycle();
+        public void BeginColorCycle()
+        {
+            GetComponent<EnemyRowSpawner>()?.CancelScheduledWarps();
+            FinishFormationMotion();
+            Fleet.ResetCycle();
+        }
         public event System.Action FleetCleared;
         public event System.Action<EnemyColor> ColorCleared;
         public event System.Action<List<EnemyColor>> ColorClearStreakReset;
@@ -304,36 +309,42 @@ namespace CandyCruisers
             }
         }
         private FormationMotion formationMotion;
-        private bool fleetEntrance, sideEntrance;
+        private bool sideEntrance, descending;
         private GameplayMusicPlayer entranceMusic;
         private AudioClip entranceClip;
         private bool entranceUsesMusic, entrancePreview;
         private float entrancePlaybackSeconds;
         public bool FormationMoving => formationMotion?.Active == true;
-        internal FormationMotion ActiveDescent => FormationMoving && !fleetEntrance ? formationMotion : null;
+        public bool SpecialFleetEntering => sideEntrance && FormationMoving;
+        internal FormationMotion ActiveDescent => FormationMoving && descending ? formationMotion : null;
         internal Vector3 DescentOffset => ActiveDescent != null ? Vector3.up * spacing * (1 - formationMotion.Progress) : Vector3.zero;
         internal bool IsDescendingEnemy(int id) => ActiveDescent != null && formationOffsets.ContainsKey(id);
-        public const float DescentSeconds = EnemyPresentation.SpawnSeconds;
-        public const int FleetEntranceBeats = 4;
+        public const int DescentBeats = SummonPortal.WarpBeats;
+        public const int FleetEntranceBeats = SummonPortal.WarpBeats;
 
         private void BeginFleetMotion(bool fromSides)
         {
             FinishFormationMotion();
-            fleetEntrance = true;
             sideEntrance = fromSides;
-            formationMotion = new FormationMotion(FleetEntranceBeats);
+            descending = false;
+            BeginBeatMotion(FleetEntranceBeats);
+        }
+
+        private void BeginBeatMotion(int beats)
+        {
+            formationMotion = new FormationMotion(beats);
             entranceMusic = GetComponent<GameplayMusicPlayer>();
             entranceUsesMusic = false;
             EntranceBeatDelta(0);
         }
 
-        public void BeginWarpEntrance()
+        public void BeginWarpEntrance() => BeginFleetMotion(false);
+
+        internal void BeginRowWarp()
         {
-            BeginFleetMotion(false);
-            float duration = entranceMusic != null ? entranceMusic.SecondsForBeats(FleetEntranceBeats) :
-                FleetEntranceBeats * AbilityBeatClock.DefaultBeatSeconds;
-            foreach (var enemy in views.Values)
-                enemy.GetComponent<EnemyPresentation>()?.SynchronizeFormationArrival(formationMotion, duration);
+            if (FormationMoving) return;
+            sideEntrance = descending = false;
+            BeginBeatMotion(DescentBeats);
         }
 
         public void BeginSideEntrance()
@@ -396,7 +407,7 @@ namespace CandyCruisers
         public void TickFormationMotion(float seconds)
         {
             if (!FormationMoving) return;
-            formationMotion.Advance(fleetEntrance ? EntranceBeatDelta(seconds) : seconds);
+            formationMotion.Advance(EntranceBeatDelta(seconds));
             ApplyFormationMotion();
         }
 
@@ -411,16 +422,17 @@ namespace CandyCruisers
                 if (enemy != null)
                     enemy.transform.localPosition = CellPosition(enemy.Column, enemy.Row) + pair.Value * remaining;
             }
-            if (fleetEntrance && !sideEntrance)
-                foreach (var enemy in views.Values)
-                    enemy.GetComponent<EnemyPresentation>()?.RefreshFormationArrival();
-            else if (!fleetEntrance) groupShield?.UpdateDescentPose();
+            if (!sideEntrance) GetComponent<EnemyRowSpawner>()?.AdvanceScheduledWarps(progress);
+            if (descending) groupShield?.UpdateDescentPose();
             if (progress >= 1)
             {
                 formationOffsets.Clear();
                 foreach (var enemy in views.Values)
                     enemy.GetComponent<EnemyAbilities>()?.OnFormationLanded();
-                groupShield?.Refresh(this);
+                RefreshSpecials();
+                var session = GetComponent<GameSession>();
+                session?.Player?.RefreshColor();
+                session?.CheckPlayerContact();
             }
         }
 
@@ -435,8 +447,10 @@ namespace CandyCruisers
         {
             FinishFormationMotion();
             if (!Model.TryDescend()) return false;
-            fleetEntrance = sideEntrance = false;
-            formationMotion = animate ? new FormationMotion(DescentSeconds) : null;
+            sideEntrance = false;
+            descending = animate;
+            if (animate) BeginBeatMotion(DescentBeats);
+            else formationMotion = null;
             foreach (var enemy in views.Values)
             {
                 var cell = Model.Find(enemy.Id);
@@ -530,7 +544,7 @@ namespace CandyCruisers
 
         private void AwardYellowConversionClear()
         {
-            if (Fleet.ColorCount(EnemyColor.Yellow) != 0 || Fleet.IsCleared(EnemyColor.Yellow)) return;
+            if (Fleet.RemainingColorCount(EnemyColor.Yellow) != 0 || Fleet.IsCleared(EnemyColor.Yellow)) return;
             Fleet.MarkCleared(EnemyColor.Yellow);
             ColorCleared?.Invoke(EnemyColor.Yellow);
         }
@@ -608,7 +622,7 @@ namespace CandyCruisers
                     enemy.GetComponent<EnemyPresentation>()?.TempoDown();
                 int animationDepth = depths[clearedId];
                 var match = enemy.Visuals.Match(enemy.Color, animationDepth, multipliers[clearedId]);
-                var defeat = enemy.Visuals.Defeat(enemy.Color, animationDepth, multipliers[clearedId], Fleet.ColorCount(enemy.Color) == 0);
+                var defeat = enemy.Visuals.Defeat(enemy.Color, animationDepth, multipliers[clearedId], Fleet.RemainingColorCount(enemy.Color) == 0);
                 if (match != null) deaths.Add(match);
                 if (defeat != null) deaths.Add(defeat);
                 views.Remove(clearedId);
@@ -627,21 +641,21 @@ namespace CandyCruisers
             {
                 if (groupShield != null) groupShield.Refresh(this);
                 foreach (EnemyColor removedColor in System.Enum.GetValues(typeof(EnemyColor)))
-                    if (removedColors.Contains(removedColor) && Fleet.ColorCount(removedColor) == 0)
+                    if (removedColors.Contains(removedColor) && Fleet.RemainingColorCount(removedColor) == 0)
                     {
                         Fleet.MarkCleared(removedColor);
                         ColorCleared?.Invoke(removedColor);
                     }
                 int scoreWeight = 0;
                 foreach (int clearedId in cleared) scoreWeight += multipliers[clearedId];
-                if (orangeBurst) OrangeBurstCleared?.Invoke(cleared.Count, Fleet.Count == 0, scoreWeight);
+                if (orangeBurst) OrangeBurstCleared?.Invoke(cleared.Count, Fleet.RemainingCount == 0, scoreWeight);
                 else
                 {
-                    MatchCleared?.Invoke(cleared.Count, Fleet.Count == 0, scoreWeight);
+                    MatchCleared?.Invoke(cleared.Count, Fleet.RemainingCount == 0, scoreWeight);
                     // Score this contact first, then advance the combo before the next contact.
                     foreach (var removedColor in removedColors) MatchColorScored?.Invoke(removedColor);
                 }
-                if (Fleet.Count == 0) FleetCleared?.Invoke();
+                if (Fleet.RemainingCount == 0) FleetCleared?.Invoke();
             }
             return cleared.Count;
         }

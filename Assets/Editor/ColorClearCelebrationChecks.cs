@@ -433,6 +433,7 @@ namespace CandyCruisers.Editor
                 // restores the grid's origin captured by Awake in Play mode.
                 player.transform.position = Vector3.down * 8;
                 var session = grid.gameObject.AddComponent<GameSession>(); session.Configure(player);
+                RewardWaveChecks.FollowCelebrationBars(session, player);
                 if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable",
                     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(session, null);
                 var music = grid.GetComponent<GameplayMusicPlayer>(); music.StopPlayback();
@@ -456,6 +457,7 @@ namespace CandyCruisers.Editor
                 Check(session.DisplayedColorClearBarSlotRect(row, 0) == original, "Pause preserves the current fleet slots");
                 session.Resume(); music.StopPlayback();
                 session.Tick(.002f); session.Tick(10); session.Tick(10);
+                grid.FinishFormationMotion();
                 var target = grid.Fleet.PresentColors();
                 Check(arrivals == 1 && session.State == GameSession.RunState.Playing &&
                     session.DisplayedColorClearBarColors.SequenceEqual(target),

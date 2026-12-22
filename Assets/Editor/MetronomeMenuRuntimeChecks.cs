@@ -76,7 +76,7 @@ namespace CandyCruisers.Editor
                     session.StartRun();
                     Next(2);
                 }
-                else if (stage == 2 && session.State == GameSession.RunState.Playing)
+                else if (stage == 2 && session.State == GameSession.RunState.Playing && !session.GetComponent<EnemyGrid>().FormationMoving)
                 {
                     foreach (var presentation in session.GetComponentsInChildren<EnemyPresentation>())
                         if (presentation.IsPhasing) return;

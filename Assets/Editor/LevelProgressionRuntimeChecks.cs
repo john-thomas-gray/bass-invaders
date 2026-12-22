@@ -83,7 +83,7 @@ namespace CandyCruisers.Editor
                         session.DisplayedColorClearBarColors.Count == 3, "Opening bars show the reserved three colors before any enemy arrives");
                     stage = 1;
                 }
-                else if (stage == 1 && session.State == GameSession.RunState.Playing)
+                else if (stage == 1 && session.State == GameSession.RunState.Playing && !grid.FormationMoving)
                 {
                     if (spawned == 0) spawned = EditorApplication.timeSinceStartup;
                     if (EditorApplication.timeSinceStartup - spawned < .9f) return;
@@ -105,7 +105,7 @@ namespace CandyCruisers.Editor
                 }
                 else if (stage == 2)
                 {
-                    Check(grid.GetComponent<EnemyRowSpawner>().TryAdvance(), "Live configured fleet adds a new top row");
+                    Check(grid.GetComponent<EnemyRowSpawner>().TryAdvanceAndLand(), "Live configured fleet adds a new top row");
                     var round = session.Fleet.ActivePlan;
                     var line = SpawnScript.Decode(round.LineSpawns[0], round.Bindings);
                     for (int column = 0; column < line.Length; column++)
@@ -129,7 +129,7 @@ namespace CandyCruisers.Editor
                         session.DisplayedColorClearBarColors.SequenceEqual(outgoingColors),
                         "A same-level refill keeps its outgoing bars until the next scripted fleet arrives");
                 }
-                else if (stage == 3 && session.State == GameSession.RunState.Playing)
+                else if (stage == 3 && session.State == GameSession.RunState.Playing && !grid.FormationMoving)
                 {
                     if (spawned == 0) spawned = EditorApplication.timeSinceStartup;
                     if (EditorApplication.timeSinceStartup - spawned < .9f) return;
@@ -167,7 +167,7 @@ namespace CandyCruisers.Editor
                         sawBackground = true;
                     }
                 }
-                else if (stage == 5 && session.State == GameSession.RunState.Playing)
+                else if (stage == 5 && session.State == GameSession.RunState.Playing && !grid.FormationMoving)
                 {
                     Check(grid.Model.Count == 15 && grid.Model.ColorCount(EnemyColor.Blue) == 15,
                         "Live refill resolves opening stars within the next level's Blue-only palette");
@@ -177,7 +177,7 @@ namespace CandyCruisers.Editor
                     Check(session.DisplayedColorClearBarColors.SequenceEqual(new[] { EnemyColor.Blue }) &&
                         session.Fleet.ClearedColorCount == 0 && session.Fleet.ActivePlan.Columns == grid.GetComponent<EnemyRowSpawner>().CurrentRowWidth,
                         "Arrival changes slots, color counts, dimensions and reward flags together");
-                    Check(grid.GetComponent<EnemyRowSpawner>().TryAdvance() && grid.Model.Count == 21,
+                    Check(grid.GetComponent<EnemyRowSpawner>().TryAdvanceAndLand() && grid.Model.Count == 21,
                         "A live incoming wildcard line adds six cells to the existing fleet");
                     for (int column = 0; column < 6; column++)
                         Check(grid.Model.At(column, 0)?.Color == EnemyColor.Blue, "Live incoming stars use only the captured opening palette");
@@ -201,7 +201,7 @@ namespace CandyCruisers.Editor
                     session.StartRun();
                     stage = 8;
                 }
-                else if ((stage == 8 || stage == 9) && session.State == GameSession.RunState.Playing)
+                else if ((stage == 8 || stage == 9) && session.State == GameSession.RunState.Playing && !grid.FormationMoving)
                 {
                     Check(session.Progress.IsSpecialLoopLevel && session.Progress.ClearedFleets == 0 &&
                         session.Progress.ActiveLevelProgressFraction == 0 &&
@@ -226,7 +226,7 @@ namespace CandyCruisers.Editor
                     session.StartRun();
                     stage = 10;
                 }
-                else if (stage >= 10 && stage <= 16 && session.State == GameSession.RunState.Playing)
+                else if (stage >= 10 && stage <= 16 && session.State == GameSession.RunState.Playing && !grid.FormationMoving)
                 {
                     int rowLevel = stage < 12 ? 5 : stage == 12 ? 7 : stage == 13 ? 8 : stage == 14 ? 9 : stage == 15 ? 10 : 6;
                     int width = rowLevel <= 6 ? 5 : 6;
@@ -254,7 +254,7 @@ namespace CandyCruisers.Editor
                         {
                             int target = session.Progress.FleetsToClear;
                             for (int i = 1; i < target; i++) session.Progress.RegisterClear(1, true);
-                            Check(grid.GetComponent<EnemyRowSpawner>().TryAdvance() &&
+                            Check(grid.GetComponent<EnemyRowSpawner>().TryAdvanceAndLand() &&
                                 session.Progress.ClearedFleets == target - 1 && session.Progress.Level == rowLevel,
                                 "An incoming edge row leaves fleet progress unchanged");
                         }

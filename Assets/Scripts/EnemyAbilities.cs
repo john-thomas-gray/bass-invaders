@@ -16,14 +16,14 @@ namespace CandyCruisers
         private bool tutorialSpecial;
 
         private GameplayMusicPlayer music;
-        private bool AbilityClockHeld => grid?.FormationMoving == true || presentation?.IsFleetWarping == true;
+        private bool AbilityClockHeld => grid?.FormationMoving == true;
         private float cooldown => beatClock.SecondsUntil(cooldownBeat, music != null && (Application.isPlaying || music.PreviewTime.HasValue) ? music : null, AbilityClockHeld);
         private EnemyGrid grid;
         private EnemyPresentation presentation;
         private float castRemaining;
+        private long orangeCastRevision;
         private SummonPortal summonPortal;
         private const int WarningBeats = 1;
-        private const int SummonBeats = 3;
         public const int ImitationBeats = 2;
         public const float DefaultImitationSeconds = ImitationBeats * AbilityBeatClock.DefaultBeatSeconds;
         private float imitationEndBeat;
@@ -118,12 +118,13 @@ namespace CandyCruisers
         private float TriggerBeat => IsCasting ? castBeat : cooldownBeat + (UsesCast ? WarningBeats : 0);
         public bool Warning => (AbilityColor == EnemyColor.Purple && IsCasting) || enemy != null && !IsTransforming &&
             (AbilityColor != EnemyColor.Green || CanCastGreen) &&
+            (AbilityColor != EnemyColor.Orange || IsCasting) &&
             (AbilityColor != EnemyColor.Blue || !ShieldActive && !shieldSpent && !awaitingSpawnShield && !IsTracingShield) &&
             beatClock.Reached(TriggerBeat - WarningBeats) && !beatClock.Reached(TriggerBeat);
         public Bounds ShieldBounds => new Bounds(enemy.HitBounds.center, enemy.HitBounds.size * 1.25f);
-        public void BeginSpawnEffect(EnemyColor? effectColor = null, bool warp = false, bool useSummonPortal = false)
+        public void BeginSpawnEffect(EnemyColor? effectColor = null, bool warp = false)
         {
-            if (warp) presentation.PhaseIn(AbilityColor, effectColor, useSummonPortal);
+            if (warp) presentation.PhaseIn(AbilityColor, effectColor);
             else presentation.GrowIn(AbilityColor);
             if (AbilityColor == EnemyColor.Blue)
             {
@@ -279,6 +280,15 @@ namespace CandyCruisers
                 castRemaining = 0;
                 ScheduleCooldown(true);
             }
+            if (IsCasting && AbilityColor == EnemyColor.Orange && orangeCastRevision != grid.Model.Revision)
+            {
+                orangeCastRevision = grid.Model.Revision;
+                if (grid.Model.OrangeSwapTargets(enemy.Id).Count == 0)
+                {
+                    castRemaining = 0;
+                    ScheduleCooldown(true);
+                }
+            }
             bool castSucceeded = false;
             if (IsCasting)
             {
@@ -286,7 +296,7 @@ namespace CandyCruisers
                 {
                     castRemaining = 0;
                     castSucceeded = CompleteCast();
-                    ScheduleCooldown(AbilityColor == EnemyColor.Purple && !castSucceeded);
+                    ScheduleCooldown((AbilityColor == EnemyColor.Purple || AbilityColor == EnemyColor.Orange) && !castSucceeded);
                 }
             }
             var player = AbilityColor == EnemyColor.Red ? FindFirstObjectByType<PlayerMovement>() : null;
@@ -327,13 +337,23 @@ namespace CandyCruisers
                 {
                     if (!BeginSummoning()) ScheduleCooldown(true);
                 }
+                else if (AbilityColor == EnemyColor.Orange)
+                {
+                    if (grid.Model.OrangeSwapTargets(enemy.Id).Count == 0) ScheduleCooldown(true);
+                    else
+                    {
+                        orangeCastRevision = grid.Model.Revision;
+                        castRemaining = 1;
+                        castBeat = beatClock.AfterBeats(1);
+                    }
+                }
                 else { castRemaining = 1; castBeat = beatClock.AfterBeats(1); }
             }
             RefreshVisuals();
             if (GreenTempoActive) presentation.TempoUp();
             if (summonPortal != null && IsCasting)
             {
-                float progress = Mathf.Clamp01(1 - (castBeat - beatClock.Position) / SummonBeats);
+                float progress = Mathf.Clamp01(1 - (castBeat - beatClock.Position) / SummonPortal.WarpBeats);
                 summonPortal.SetProgress(progress);
                 presentation.SetSummonChannel(true, progress);
             }
@@ -392,8 +412,8 @@ namespace CandyCruisers
             AdvanceBeatClock(0);
             summonPortal = grid.GetComponent<EnemyRowSpawner>()?.BeginSummon(enemy);
             if (summonPortal == null) return false;
-            castRemaining = SummonBeats;
-            castBeat = beatClock.AfterBeats(SummonBeats);
+            castRemaining = SummonPortal.WarpBeats;
+            castBeat = beatClock.AfterBeats(SummonPortal.WarpBeats);
             presentation.SetSummonChannel(true, 0);
             return true;
         }
@@ -419,7 +439,7 @@ namespace CandyCruisers
                 CancelSummon();
                 return spawned;
             }
-            else if (AbilityColor == EnemyColor.Orange) grid.TryOrangeSwap(enemy.Id);
+            else if (AbilityColor == EnemyColor.Orange) return grid.TryOrangeSwap(enemy.Id);
             return false;
         }
 

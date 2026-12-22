@@ -111,10 +111,9 @@ namespace CandyCruisers.Editor
                 {
                     Check(spawner.SpawnBatch(plan), "Tutorial fixture spawns a fresh fleet");
                     grid.RefreshSpecials();
-                    var enemies = grid.GetComponentsInChildren<GridEnemy>();
                     music.PreviewTime = music.PlaybackSeconds + EnemyGrid.FleetEntranceBeats * music.BeatDuration;
-                    foreach (var enemy in enemies) enemy.GetComponent<EnemyAbilities>().Tick(0);
                     grid.TickFormationMotion(0);
+                    var enemies = grid.GetComponentsInChildren<GridEnemy>();
                     int basic = 0, special = 0;
                     foreach (var enemy in enemies)
                     {
@@ -187,6 +186,7 @@ namespace CandyCruisers.Editor
                     grid.RefreshSpecials();
                 }
                 else ProgressionChecks.Add(grid, EnemyColor.Red, 3, 0);
+                if (color == EnemyColor.Orange) ProgressionChecks.Add(grid, EnemyColor.Red, 5, 0);
                 var ability = actor.GetComponent<EnemyAbilities>();
                 ability.Tick(0);
                 float beatSeconds = 60 / tempo;

@@ -23,10 +23,12 @@ namespace CandyCruisers.Editor
                 {
                     SpawnOverride.Types = 1 << (int)next;
                     var session = grid.gameObject.AddComponent<GameSession>(); session.Configure(player);
+                    RewardWaveChecks.FollowCelebrationBars(session, player);
                     if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable",
                         System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(session, null);
                     session.LevelCatalog = null; session.Progress.Reset(level);
                     var music = session.GetComponent<GameplayMusicPlayer>(); music.StopPlayback(); music.Source.clip = null;
+                    player.Hit(); player.TickSurvival(4);
                     var firstColor = orangeIntroduced ? EnemyColor.Orange : EnemyColor.Green;
                     var clearOrder = new[] { firstColor, EnemyColor.Blue, EnemyColor.Red };
                     var enemies = clearOrder.Select((color, index) => ProgressionChecks.Add(grid, color, index * 2, 0)).ToArray();
@@ -48,6 +50,7 @@ namespace CandyCruisers.Editor
                     Check(started.Count == 3 && Math.Abs(started[1] - started[0] - interval * music.BeatDuration) <= 2f / rate &&
                         Math.Abs(started[2] - started[1] - interval * music.BeatDuration) <= 2f / rate,
                         "Live bar starts use the correct spacing at desktop and phone frame rates");
+                    grid.FinishFormationMotion();
                     Check(session.State == GameSession.RunState.Playing && player.ReadyColor == next &&
                         player.DisplayColor == EnemyPalette.Get(next) && grid.Fleet.ColorCount(next) > 0,
                         "The celebration ends on a color in the next fleet");
@@ -55,6 +58,7 @@ namespace CandyCruisers.Editor
                     Check(player.ReadyColor == next && player.Fire() && tongue.ShotColor == next,
                         "The final color remains stable until the player shoots");
                     tongue.Cancel();
+                    player.Hit(); player.TickSurvival(4);
                     // The next fleet contains no Orange; the faster cadence persists within the run.
                     foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
                         if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
@@ -78,6 +82,7 @@ namespace CandyCruisers.Editor
                 SpecialEnemyChecks.Fixture((grid, player, tongue) =>
                 {
                     var session = grid.gameObject.AddComponent<GameSession>(); session.Configure(player);
+                    RewardWaveChecks.FollowCelebrationBars(session, player);
                     session.LevelCatalog = LevelCatalog.Load(Resources.Load<TextAsset>("LevelMap"));
                     session.PresentationPreview = true;
                     var lifecycle = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
@@ -87,6 +92,7 @@ namespace CandyCruisers.Editor
                     session.StartLevel = 1; session.StartRun();
                     music.StopPlayback();
                     session.Tick(100);
+                    grid.FinishFormationMotion();
                     if (!celebration)
                         grid.MatchCleared += (_, empty, _) => { if (empty) grid.ResetColorClearStreak(); };
                     var seen = new HashSet<EnemyColor>(grid.Fleet.Colors);
@@ -114,7 +120,8 @@ namespace CandyCruisers.Editor
                             Check(grid.Fleet.Count == 0 && Vector4.Distance(player.DisplayColor, Color.Lerp(before, target, .5f)) < .001f &&
                                 player.AccentColor == player.DisplayColor, "An uncelebrated palette change eases the player and shared accents before spawning");
                         }
-                        session.Tick(100); session.Tick(100);
+                        for (int frame = 0; frame < 6 && session.State == GameSession.RunState.Refilling; frame++) session.Tick(100);
+                        grid.FinishFormationMotion();
                         Check(session.State == GameSession.RunState.Playing && player.ReadyColor.HasValue &&
                             incoming.Contains(player.ReadyColor.Value) && player.DisplayColor == EnemyPalette.Get(player.ReadyColor.Value),
                             "Every authored refill starts with a matching loaded and displayed player color");

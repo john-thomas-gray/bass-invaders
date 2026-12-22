@@ -78,13 +78,14 @@ namespace CandyCruisers.Editor
                 Check(clip.length > 1.5f && clip.length < 2 && samples.All(s => Mathf.Abs(s) < 1) &&
                     samples.Take(samples.Length / 2).Any(s => Mathf.Abs(s) > .1f) &&
                     samples.Skip(samples.Length / 2).Any(s => Mathf.Abs(s) > .05f), "Jackpot has an unclipped bell run and sustained finale");
+                SpecialEnemyChecks.FillExtraLives(player);
                 if (!fullLives) { player.Hit(); player.TickSurvival(4); }
                 var red = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
                 var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
                 if (magic) grid.ClearMagicChain(red.Id, 0); else grid.ClearMatchingChain(red.Id, EnemyColor.Red);
                 Check(jackpots == 0, "Partial bar set is not a jackpot");
                 if (magic) grid.ClearMagicChain(blue.Id, 0); else grid.ClearMatchingChain(blue.Id, EnemyColor.Blue);
-                Check(jackpots == 1 && grid.AllColorClearBarsFilled && player.Lives == PlayerMovement.MaxLives,
+                Check(jackpots == 1 && grid.AllColorClearBarsFilled && player.Lives == (fullLives ? PlayerMovement.MaxLives : PlayerMovement.MaxLives - 1),
                     "Completing the bars sounds once, including at maximum lives");
                 Check(session.ClearCelebration.Active && player.CelebrationColor == session.ClearCelebration.Color &&
                     player.ReadyColor == session.ClearCelebration.LastColor &&
@@ -107,8 +108,10 @@ namespace CandyCruisers.Editor
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 var session = grid.gameObject.AddComponent<GameSession>(); session.Configure(player);
+                RewardWaveChecks.FollowCelebrationBars(session, player);
                 if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable",
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(session, null);
+                player.Hit(); player.TickSurvival(4);
                 var sounds = grid.GetComponent<SoundEffects>();
                 var pitches = new System.Collections.Generic.List<float>();
                 var expectedEffect = partial ? SoundEffect.BarPowerDown : SoundEffect.BarPowerUp;

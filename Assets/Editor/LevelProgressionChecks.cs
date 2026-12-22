@@ -317,7 +317,7 @@ namespace CandyCruisers.Editor
                 session.Progress.Reset(level);
                 player.transform.position = Vector3.down * 12;
                 var spawner = grid.GetComponent<EnemyRowSpawner>();
-                Check(spawner.SpawnBatch(spawner.PlanNextFleet()), "Start a real shaped fleet for incoming-row coverage");
+                Check(spawner.SpawnBatchAndLand(spawner.PlanNextFleet()), "Start a real shaped fleet for incoming-row coverage");
                 foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
                     if (grid.View(enemy.Id) != null && enemy.Color != EnemyColor.Green && (single || enemy.Color != EnemyColor.Purple))
                         grid.ClearMatchingChain(enemy.Id, enemy.Color);
@@ -326,7 +326,7 @@ namespace CandyCruisers.Editor
                 int width = RunProgress.RowWidthForLevel(level);
                 for (int sweep = 0; sweep < 3; sweep++)
                 {
-                    Check(spawner.TryAdvance(), "The edge-descent spawn path remains available after color clears");
+                    Check(spawner.TryAdvanceAndLand(), "The edge-descent spawn path remains available after color clears");
                     var incoming = Enumerable.Range(0, width).Select(column => grid.Model.At(column, 0)).ToArray();
                     Check(incoming.All(enemy => enemy != null && (enemy.Color == EnemyColor.Green || !single && enemy.Color == EnemyColor.Purple)),
                         "Every incoming slot is filled using only colors that remain spawnable");
@@ -718,14 +718,14 @@ namespace CandyCruisers.Editor
                 session.LevelCatalog = new LevelCatalog { levels = new[] { new LevelDefinition { fleets = new[] { fleet } } } };
                 var spawner = grid.GetComponent<EnemyRowSpawner>();
                 var plan = spawner.PlanNextFleet();
-                Check(spawner.SpawnBatch(plan), "Wildcard-line fixture activates its opening palette");
+                Check(spawner.SpawnBatchAndLand(plan), "Wildcard-line fixture activates its opening palette");
                 foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().Where(e => e.Color == EnemyColor.Red).ToArray())
                     grid.ClearMatchingChain(enemy.Id, enemy.Color);
-                Check(grid.IsColorCleared(EnemyColor.Red) && grid.Fleet.ColorCount(EnemyColor.Orange) == 1 && spawner.TryAdvance(),
+                Check(grid.IsColorCleared(EnemyColor.Red) && grid.Fleet.ColorCount(EnemyColor.Orange) == 1 && spawner.TryAdvanceAndLand(),
                     "The wildcard line uses the live cleared-color locks and Orange count");
                 for (int column = 0; column < 6; column++)
                     Check(grid.Model.At(column, 0)?.Color == EnemyColor.Blue, "Every wildcard chooses the remaining eligible Blue instead of leaving random holes");
-                Check(spawner.TryAdvance(), "A mixed wildcard and numbered incoming line spawns");
+                Check(spawner.TryAdvanceAndLand(), "A mixed wildcard and numbered incoming line spawns");
                 for (int column = 0; column < 6; column++)
                 {
                     EnemyColor? expected = (column == 1 || column == 5) && plan.Bindings['6'] == EnemyColor.Red ? (EnemyColor?)null : EnemyColor.Blue;
@@ -752,18 +752,18 @@ namespace CandyCruisers.Editor
                 session.LevelCatalog = new LevelCatalog { levels = new[] { first, second } };
                 var spawner = grid.GetComponent<EnemyRowSpawner>();
                 var opening = spawner.PlanNextFleet();
-                Check(opening.Rows == 2 && opening.CellCount == 5 && spawner.SpawnBatch(opening), "First fleet uses entry zero with exact gaps");
+                Check(opening.Rows == 2 && opening.CellCount == 5 && spawner.SpawnBatchAndLand(opening), "First fleet uses entry zero with exact gaps");
                 for (int i = 0; i < 3; i++)
                 {
-                    Check(spawner.TryAdvance(), "Scripted top row advances");
+                    Check(spawner.TryAdvanceAndLand(), "Scripted top row advances");
                     VerifyRow(grid, first.fleets[0].lineSpawns[i % 2], opening);
                 }
                 Empty(grid);
                 var next = spawner.PlanNextFleet();
-                Check(next.Rows == 1 && next.Columns == 3 && next.CellCount == 3 && spawner.SpawnBatch(next) &&
+                Check(next.Rows == 1 && next.Columns == 3 && next.CellCount == 3 && spawner.SpawnBatchAndLand(next) &&
                     next.Colors.All(c => c == EnemyColor.Purple || c == EnemyColor.Yellow),
                     "The next fleet owns independent width, palette, row count and incoming scripts");
-                Check(spawner.TryAdvance(), "Next fleet has an incoming line");
+                Check(spawner.TryAdvanceAndLand(), "Next fleet has an incoming line");
                 VerifyRow(grid, first.fleets[1].lineSpawns[0], next);
                 Check(grid.Model.At(3, 0) == null, "The narrower fleet does not inherit the previous width");
                 Empty(grid);
@@ -775,11 +775,11 @@ namespace CandyCruisers.Editor
                     "Pending line scripts and mappings survive edits");
                 session.Progress.Reset(2);
                 var levelTwo = spawner.PlanNextFleet();
-                Check(spawner.SpawnBatch(levelTwo) && spawner.TryAdvance(), "Entering a level resets both cursors");
+                Check(spawner.SpawnBatchAndLand(levelTwo) && spawner.TryAdvanceAndLand(), "Entering a level resets both cursors");
                 VerifyRow(grid, "b0000r", levelTwo);
                 foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().Where(e => e.Color == EnemyColor.Red).ToArray())
                     if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
-                Check(grid.IsColorCleared(EnemyColor.Red) && spawner.TryAdvance() && grid.Fleet.ColorCount(EnemyColor.Red) == 0 &&
+                Check(grid.IsColorCleared(EnemyColor.Red) && spawner.TryAdvanceAndLand() && grid.Fleet.ColorCount(EnemyColor.Red) == 0 &&
                     grid.Model.At(5, 0) == null, "Cleared colors leave holes instead of changing their assignments or respawning");
                 Empty(grid); session.Progress.Reset(1); spawner.ResetSequences();
                 Check(spawner.PlanNextFleet().Rows == 2, "A run reset restarts the fleet sequence");
@@ -796,7 +796,7 @@ namespace CandyCruisers.Editor
                         initialFleet = new[] { "rrpprr" }, lineSpawns = new[] { "667766" } }
                 } } } };
                 var spawner = grid.GetComponent<EnemyRowSpawner>();
-                Check(spawner.SpawnBatch(spawner.PlanNextFleet()), "Literal opening fixture spawns");
+                Check(spawner.SpawnBatchAndLand(spawner.PlanNextFleet()), "Literal opening fixture spawns");
                 Check(grid.TryDescend(), "Expose legal summon gaps above the full opening row");
                 var source = grid.GetComponentsInChildren<GridEnemy>().First(e => e.Color == EnemyColor.Purple);
                 for (int i = 0; i < 40; i++)
@@ -806,7 +806,7 @@ namespace CandyCruisers.Editor
                         "Purple summons only colors captured in the opening despite a broader candidate pool");
                     grid.Unregister(summoned); UnityEngine.Object.DestroyImmediate(summoned.gameObject);
                 }
-                Check(spawner.TryAdvance() && !grid.Fleet.Colors.Contains(EnemyColor.Blue),
+                Check(spawner.TryAdvanceAndLand() && !grid.Fleet.Colors.Contains(EnemyColor.Blue),
                     "Incoming numbered lines cannot expand the opening palette either");
             });
         }
@@ -835,11 +835,11 @@ namespace CandyCruisers.Editor
                 typeof(GameSession).GetMethod("Start", lifecycle).Invoke(session, null);
                 var music = grid.GetComponent<GameplayMusicPlayer>(); music.StopPlayback();
                 session.StartLevel = 1;
-                session.StartRun(); session.Tick(20);
+                session.StartRun(); session.Tick(20); grid.FinishFormationMotion();
                 var spawner = grid.GetComponent<EnemyRowSpawner>();
                 Check(grid.Model.Count == 2 && session.Progress.ClearedFleets == 0, "Starting the first scripted fleet does not complete it");
                 grid.ClearMatchingChain(grid.Model.At(0, 0).Id, EnemyColor.Red);
-                Check(session.Progress.Level == 1 && session.Progress.ClearedFleets == 0 && spawner.TryAdvance(),
+                Check(session.Progress.Level == 1 && session.Progress.ClearedFleets == 0 && spawner.TryAdvanceAndLand(),
                     "A partial clear keeps the same fleet and can still add incoming enemies");
                 grid.ClearMatchingChain(grid.Model.At(2, 1).Id, EnemyColor.Blue);
                 Check(grid.Model.Count == 1 && session.Progress.ClearedFleets == 0 && session.State == GameSession.RunState.Playing,
@@ -848,10 +848,10 @@ namespace CandyCruisers.Editor
                 Check(session.Progress.Level == 1 && session.Progress.ClearedFleets == 1 && session.Progress.ActiveLevelProgressFraction == .5f &&
                     session.State == GameSession.RunState.Refilling && session.Fleet.PendingPlan.Rows == 2,
                     "The first full clear reserves the second scripted fleet and shows half level progress");
-                session.Tick(100); session.Tick(100);
+                session.Tick(100); session.Tick(100); grid.FinishFormationMotion();
                 Check(session.State == GameSession.RunState.Playing && grid.Model.Count == 5 && grid.Model.At(2, 1)?.Color == EnemyColor.Blue,
                     "The next spawn uses the next fleet entry instead of wrapping or changing levels early");
-                Check(spawner.TryAdvance() && grid.Model.At(1, 0)?.Color == EnemyColor.Blue && grid.Model.At(5, 0) == null,
+                Check(spawner.TryAdvanceAndLand() && grid.Model.At(1, 0)?.Color == EnemyColor.Blue && grid.Model.At(5, 0) == null,
                     "Each incoming-line cursor starts at zero for its own fleet");
                 foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
                     if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
@@ -862,7 +862,7 @@ namespace CandyCruisers.Editor
                     player.CelebrationColor.HasValue, "A refill reserves the newly introduced color while displaying the upcoming celebration bar color");
                 session.Tick(session.ClearCelebration.PlaybackDuration * .25f);
                 Check(player.DisplayColor == session.ClearCelebration.Color, "Celebration colors follow the upcoming bar during the refill");
-                session.Tick(100); session.Tick(100);
+                session.Tick(100); session.Tick(100); grid.FinishFormationMotion();
                 Check(grid.Model.Count == 2 && grid.Model.ColorCount(EnemyColor.Green) == 2 &&
                     !player.CelebrationColor.HasValue && player.ReadyColor == EnemyColor.Green,
                     "The next level starts with its first fleet and matching loaded color");

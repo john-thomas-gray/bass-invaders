@@ -97,7 +97,7 @@ namespace CandyCruisers.Editor
                     Check(UnityEngine.Object.FindObjectsByType<MissileClearBurst>(FindObjectsSortMode.None).Length == beforeBursts.Length + 1,
                         "Repeated clearing cannot duplicate the explosion");
                     missile.Tick(1);
-                    Check(missile.transform.position == position && player.Alive && player.Lives == PlayerMovement.MaxLives,
+                    Check(missile.transform.position == position && player.Alive && player.Lives == PlayerMovement.StartingLives,
                         "Cleared missiles cannot move or hurt the player during refill");
                     var spark = burst.GetComponentInChildren<SpriteRenderer>();
                     var initial = spark.transform.localPosition;

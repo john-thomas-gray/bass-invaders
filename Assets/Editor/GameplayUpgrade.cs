@@ -85,7 +85,7 @@ namespace CandyCruisers.Editor
             });
             border.startWidth = border.endWidth = 0.03f;
             border.startColor = border.endColor = new Color(0.65f, 0.78f, 0.84f, 0.45f);
-            border.sortingOrder = -50;
+            border.sortingOrder = PlayfieldFrame.ForegroundOrder;
             border.numCornerVertices = 2;
             var frame = border.GetComponent<PlayfieldFrame>();
             if (frame == null) frame = border.gameObject.AddComponent<PlayfieldFrame>();

@@ -117,7 +117,7 @@ namespace CandyCruisers.Editor
                 var pitches = new List<float>();
                 sounds.CuePlayed += (effect, pitch) => { played.Add(effect); pitches.Add(pitch); };
                 var plan = new[] { EnemyColor.Red, EnemyColor.Red, EnemyColor.Red, EnemyColor.Blue, EnemyColor.Blue };
-                Check(grid.GetComponent<EnemyRowSpawner>().SpawnBatch(plan) && !played.Contains(SoundEffect.WaveSpawn),
+                Check(grid.GetComponent<EnemyRowSpawner>().SpawnBatchAndLand(plan) && !played.Contains(SoundEffect.WaveSpawn),
                     "A new batch spawns without a wave-arrival sound cue");
                 session.Progress.RegisterClear(session.Progress.NextThreshold - 1, false);
                 grid.ClearMatchingChain(grid.Model.At(0, 0).Id, EnemyColor.Red);

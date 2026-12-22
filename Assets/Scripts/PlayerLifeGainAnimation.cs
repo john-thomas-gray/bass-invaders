@@ -5,98 +5,65 @@ namespace CandyCruisers
     public sealed class PlayerLifeGainAnimation
     {
         public int Slot { get; private set; } = -1;
-        public int BarIndex { get; private set; }
-        public int BarCount { get; private set; } = 1;
+        public int Count { get; private set; }
+        public float EntranceDelay { get; private set; }
         public float Age { get; private set; }
-        public float LaunchAt { get; private set; }
-        public float FinishAt { get; private set; }
-        public float EnterAt { get; private set; }
-        private AudioClip musicClip;
-        private float musicSeconds;
-        private bool overlappingWave;
-        private float entranceScreenSpeed;
-        public bool Active => Slot >= 0 && Age < FinishAt;
-        public bool Visible => Active && Age >= EnterAt;
-        public float EntranceProgress => Mathf.Clamp01((Age - EnterAt) / Mathf.Max(.0001f, LaunchAt - EnterAt));
-        public float TravelProgress => Mathf.Clamp01((Age - LaunchAt) / Mathf.Max(.0001f, FinishAt - LaunchAt));
-        public float Rotation => 0;
-        public static Rect StageClip(Rect bars, float screenHeight) => new Rect(bars.x - 8, 0, bars.width + 16, screenHeight);
+        public float FlightDuration { get; private set; }
+        public float EntranceDuration { get; private set; }
+        public Bounds TakeoffBounds { get; private set; }
+        public Color TakeoffColor { get; private set; }
+        public float Duration => FlightDuration + EntranceDelay + EntranceDuration;
+        public bool Active => Age < Duration;
+        public bool Outgoing => Active && Count > 0 && Age < FlightDuration;
+        public bool Entering => Active && Age >= FlightDuration + EntranceDelay;
+        public bool PendingSlot(int slot) => Outgoing && slot >= Slot && slot < Slot + Count;
+        public float TravelProgress => Mathf.Clamp01(Age / Mathf.Max(.0001f, FlightDuration));
+        public float EntranceProgress => Mathf.Clamp01((Age - FlightDuration - EntranceDelay) / Mathf.Max(.0001f, EntranceDuration));
 
-        public void Begin(int slot, GameplayMusicPlayer music = null, float launchDelay = -1,
-            int barIndex = 0, int barCount = 1, bool overlappingWave = false, float entranceDuration = -1, float screenWidthsPerSecond = 0)
+        public void Begin(int slot, Bounds takeoff, Color color, float flightDuration, float entranceDuration, int count = 1)
         {
             Reset();
-            if (slot < 0 || slot >= PlayerMovement.MaxExtraLives) return;
-            Slot = slot; BarCount = Mathf.Max(1, barCount); BarIndex = Mathf.Clamp(barIndex, 0, BarCount - 1);
-            this.overlappingWave = overlappingWave;
-            entranceScreenSpeed = Mathf.Max(0, screenWidthsPerSecond);
-            float beat = music != null ? music.BeatDuration : FullSetCelebration.StepDuration;
-            LaunchAt = launchDelay >= 0 ? launchDelay : beat;
-            EnterAt = Mathf.Max(0, LaunchAt - (entranceDuration >= 0 ? entranceDuration : LaunchAt));
-            FinishAt = LaunchAt + 2 * beat;
-            if (music == null || !music.BeatClockRunning || music.Source.clip == null) return;
-            musicClip = music.Source.clip;
-            musicSeconds = music.PlaybackSeconds;
-            float launchSeconds = musicSeconds + LaunchAt;
-            float launchBeat = music.BeatPositionAtTime(launchSeconds);
-            FinishAt = music.SecondsAtBeat(launchBeat + 2) - musicSeconds;
+            if (slot < 0 || count <= 0 || slot + count > PlayerMovement.MaxExtraLives) return;
+            Slot = slot;
+            Count = count;
+            TakeoffBounds = takeoff;
+            TakeoffColor = color;
+            FlightDuration = Mathf.Max(.0001f, flightDuration);
+            EntranceDuration = Mathf.Max(.0001f, entranceDuration);
         }
 
-        public void Reset() { Slot = -1; Age = 0; musicClip = null; overlappingWave = false; }
-        public void Tick(float seconds, GameplayMusicPlayer music = null)
+        public void BeginReplacement(float entranceDuration, float delay)
         {
-            if (!Active) return;
-            seconds = Mathf.Max(0, seconds);
-            if (musicClip != null)
-            {
-                if (music != null && music.TryAdvancePlayback(musicClip, ref musicSeconds, out float elapsed))
-                {
-                    seconds = elapsed;
-                }
-                else musicClip = null;
-            }
-            Age = Mathf.Min(FinishAt, Age + seconds);
+            Reset();
+            EntranceDelay = Mathf.Max(0, delay);
+            EntranceDuration = Mathf.Max(.0001f, entranceDuration);
         }
 
-        public static float EntranceDurationFor(Rect bars, Vector2 size, float screenWidth,
-            float pixelsPerSecond, int barIndex, int barCount)
+        public void Reset() { Slot = -1; Count = 0; Age = FlightDuration = EntranceDuration = EntranceDelay = 0; }
+        public void Tick(float seconds)
         {
-            var tile = GameSession.ColorClearBarSlotRect(bars.x, bars.y, bars.width, barCount, barIndex);
-            return Mathf.Max(.0001f, (screenWidth + size.x / 2 + 1 - tile.center.x) / Mathf.Max(.0001f, pixelsPerSecond));
+            if (Active) Age = Mathf.Min(Duration, Age + Mathf.Max(0, seconds));
         }
 
-        public Rect DisplayRect(Rect resting, Rect bars, Vector2 incomingSize, float screenWidth,
-            Rect? fieldBounds = null, float growth = 1, float peakScale = FullSetCelebration.DefaultPeakScale)
+        public Rect FlightRect(Rect takeoff, Rect tally, Rect field, float growth = 1)
         {
-            var tile = GameSession.ColorClearBarSlotRect(bars.x, bars.y, bars.width, BarCount, BarIndex);
-            float tileTop = tile.yMax - tile.height * FullSetCelebration.WaveScale(FullSetCelebration.SpikePhase, overlappingWave, peakScale);
-            var takeoff = new Vector2(tile.center.x, tileTop - incomingSize.y * growth / 2);
-            if (Age < LaunchAt)
-            {
-                // Constant horizontal speed, with no easing or spin on the approach.
-                var start = new Vector2(screenWidth + incomingSize.x / 2 + 1, tile.yMin - incomingSize.y * growth / 2);
-                var center = Vector2.Lerp(start, takeoff, EntranceProgress);
-                if (entranceScreenSpeed > 0)
-                    center.x = takeoff.x + (LaunchAt - Age) * screenWidth * entranceScreenSpeed;
-                return new Rect(center - incomingSize / 2, incomingSize);
-            }
-
-            var landing = fieldBounds.HasValue
-                ? PlayerLifeIcons.ConstrainLossRect(resting, fieldBounds.Value, growth: growth) : resting;
             float t = TravelProgress;
-            // One ballistic arc: pass above the tally, then fall into the reserved blank slot.
-            float apex = landing.yMin - landing.height * Mathf.Max(1.25f, growth);
-            if (fieldBounds.HasValue)
-                apex = Mathf.Max(apex, fieldBounds.Value.yMin + landing.height * Mathf.Max(1.25f, growth) / 2);
-            float up = Mathf.Sqrt(Mathf.Max(.0001f, takeoff.y - apex));
-            float down = Mathf.Sqrt(Mathf.Max(.0001f, landing.center.y - apex));
+            if (t <= 0) return takeoff;
+            if (t >= 1) return PlayerLifeIcons.ConstrainLossRect(tally, field, growth: growth);
+            // The final bounce arcs past the tally before settling into its slot.
+            float apex = Mathf.Max(field.yMin + tally.height * growth / 2, tally.center.y - tally.height * 1.25f);
+            float up = Mathf.Sqrt(Mathf.Max(.0001f, takeoff.center.y - apex));
+            float down = Mathf.Sqrt(Mathf.Max(.0001f, tally.center.y - apex));
             float vertical = (up + down) * t - up;
-            var position = new Vector2(Mathf.Lerp(takeoff.x, landing.center.x, t), apex + vertical * vertical);
-            // Reach tally size before the apex so the whole character can clear the tally ledge.
-            var size = Vector2.Lerp(incomingSize, landing.size, Mathf.SmoothStep(0, 1, Mathf.Clamp01(t / .7f)));
-            var rect = new Rect(position - size / 2, size);
-            return fieldBounds.HasValue
-                ? PlayerLifeIcons.ConstrainLossRect(rect, fieldBounds.Value, growth: growth) : rect;
+            var center = new Vector2(Mathf.Lerp(takeoff.center.x, tally.center.x, t), apex + vertical * vertical);
+            var size = Vector2.Lerp(takeoff.size, tally.size, Mathf.SmoothStep(0, 1, Mathf.Clamp01(t / .7f)));
+            return PlayerLifeIcons.ConstrainLossRect(new Rect(center - size / 2, size), field, growth: growth);
         }
+
+        public MenuIntroAnimation.Pose ReplacementPose(Rect landing, float rightEdge) =>
+            EntranceProgress >= 1 ? new MenuIntroAnimation.Pose(landing) :
+            MenuIntroAnimation.CharacterPose(landing, rightEdge,
+                MenuIntroAnimation.CharacterStart + EntranceProgress * MenuIntroAnimation.CharacterSeconds,
+                MenuIntroAnimation.Entrance.FlipRight);
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
@@ -26,69 +27,47 @@ namespace CandyCruisers.Editor
                     if (color == EnemyColor.Orange) continue; // Orange isolation needs a sparse fixture; summon tint tests still cover it.
                     SpawnOverride.Types = 1 << (int)color;
                     Check(spawner.SpawnBatch(1), "Batch created");
-                    var openingEnemies = grid.GetComponentsInChildren<GridEnemy>();
-                    var cooldowns = new float[openingEnemies.Length];
-                    float duration = EnemyGrid.FleetEntranceBeats * AbilityBeatClock.DefaultBeatSeconds;
-                    for (int i = 0; i < openingEnemies.Length; i++)
+                    float duration = SummonPortal.WarpBeats * AbilityBeatClock.DefaultBeatSeconds;
+                    var portals = grid.GetComponentsInChildren<SummonPortal>();
+                    Check(portals.Length == RunProgress.StandardRowWidth && grid.Model.Count == 0 &&
+                        grid.GetComponentsInChildren<GridEnemy>().Length == 0, "Opening creates portals without enemies");
+                    foreach (var portal in portals)
                     {
-                        VerifyArrival(openingEnemies[i], EnemyColor.Purple, true);
-                        cooldowns[i] = openingEnemies[i].GetComponent<EnemyAbilities>().CooldownRemaining;
+                        Check(portal.IsScheduled && portal.SpawnColor == color && portal.Progress == 0, "Portal reserves the planned color");
+                        Check(SameTint(portal.GetComponent<LineRenderer>().startColor, EnemyPalette.Get(color)),
+                            "Fleet portal starts in its enemy's color");
                     }
-                    Check(grid.FormationMoving, "Regular fleet also holds its sweep during the entrance");
-                    foreach (var enemy in openingEnemies) enemy.GetComponent<EnemyAbilities>().Tick(duration / 2);
-                    grid.TickFormationMotion(duration / 2);
-                    foreach (var enemy in openingEnemies)
-                    {
-                        Check(Mathf.Abs(enemy.GetComponentInChildren<SpriteRenderer>().color.a - .5f) < .001f, "Sprite phases in gradually");
-                        if (color == EnemyColor.Blue)
-                            Check(!enemy.Visuals.Root.Find("Shield").GetComponentInChildren<SpriteRenderer>().enabled &&
-                                !enemy.GetComponent<EnemyAbilities>().ShieldActive, "Shield waits until its owner's arrival finishes");
-                    }
-                    for (int i = 0; i < openingEnemies.Length; i++)
-                        Check(Mathf.Abs(openingEnemies[i].GetComponent<EnemyAbilities>().CooldownRemaining - cooldowns[i]) < .001f,
-                            "Fleet warp holds the arriving enemy's ability countdown");
-                    foreach (var enemy in openingEnemies) enemy.GetComponent<EnemyAbilities>().Tick(duration * .45f);
-                    grid.TickFormationMotion(duration * .45f);
-                    foreach (var enemy in openingEnemies)
-                    {
-                        var rift = enemy.Visuals.Root.Find("Summoning rift").GetComponent<LineRenderer>();
-                        Check(rift.enabled && SameTint(rift.startColor, EnemyPalette.Get(color)),
-                            "Fleet summon portals finish in the arriving enemy's color");
-                    }
-                    foreach (var enemy in openingEnemies) enemy.GetComponent<EnemyAbilities>().Tick(duration * .05f);
+                    grid.TickFormationMotion(duration * .65f);
+                    foreach (var portal in portals)
+                        Check(SameTint(portal.GetComponent<LineRenderer>().startColor, EnemyPalette.Get(color)),
+                            "Fleet portal retains its enemy's color throughout the warp");
+                    grid.TickFormationMotion(duration * .30f);
+                    Check(grid.Model.Count == 0 && grid.FormationMoving, "Enemies remain absent until landing");
+                    foreach (var portal in portals)
+                        Check(SameTint(portal.GetComponent<LineRenderer>().startColor, EnemyPalette.Get(color)),
+                            "Portal finishes in its enemy's color");
                     grid.TickFormationMotion(duration * .05f + .0001f);
-                    for (int i = 0; i < openingEnemies.Length; i++)
-                    {
-                        var enemy = openingEnemies[i];
-                        var ability = enemy.GetComponent<EnemyAbilities>();
-                        Check(!grid.FormationMoving && !enemy.GetComponent<EnemyPresentation>().IsPhasing &&
-                            enemy.GetComponentInChildren<SpriteRenderer>().color.a == 1 &&
-                            !enemy.Visuals.Root.Find("Summoning rift").GetComponent<LineRenderer>().enabled, "Phase effect completes cleanly");
-                        Check(Mathf.Abs(ability.CooldownRemaining - cooldowns[i]) < .001f,
-                            "Ability countdown starts after the complete warp");
-                        if (color == EnemyColor.Blue)
-                        {
-                            Check(!ability.ShieldActive && !enemy.Visuals.Root.Find("Shield").GetComponentInChildren<SpriteRenderer>().enabled,
-                                "Ordinary Blue remains unshielded after arrival");
-                            ability.Tick(ability.CooldownRemaining);
-                            ability.Tick(EnemyAbilities.DefaultShieldTraceSeconds);
-                            Check(ability.ShieldActive, "Shield becomes protective after power-up");
-                        }
-                    }
-                    Check(spawner.TryAdvance(), "New row created");
+                    Check(!grid.FormationMoving && grid.Model.Count == portals.Length, "All enemies materialize together");
                     foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
-                        if (enemy.Row == 0)
-                        {
-                            VerifyArrival(enemy, EnemyColor.Purple, true);
-                            enemy.GetComponent<EnemyPresentation>().Tick(.77f, color, 0);
-                            Check(SameTint(enemy.Visuals.Root.Find("Summoning rift").GetComponent<LineRenderer>().startColor,
-                                EnemyPalette.Get(color)), "New row uses the arriving enemy's portal tint");
-                        }
-                    var removed = grid.View(grid.Model.At(2, 0).Id);
-                    grid.Unregister(removed); UnityEngine.Object.DestroyImmediate(removed.gameObject);
-                    var summoned = spawner.TrySummon(grid.View(grid.Model.At(0, 0).Id));
-                    Check(summoned != null, "Summon created");
-                    VerifyArrival(summoned, EnemyColor.Purple, true);
+                        Check(!enemy.GetComponent<EnemyPresentation>().IsPhasing && enemy.Visuals.Body.color.a == 1,
+                            "Materialized enemies start fully visible");
+                    Check(spawner.TryAdvance(), "New row begins warping");
+                    Check(grid.Model.Count == portals.Length && grid.Model.At(0, 0) == null &&
+                        grid.Fleet.PendingSpawnCount == portals.Length, "New row contains only reserved portals");
+                    var rowPortals = grid.GetComponentsInChildren<SummonPortal>().Where(portal => !portal.Dispersing).ToArray();
+                    Check(rowPortals.Length == portals.Length, "New row has one portal per reserved enemy");
+                    foreach (var portal in rowPortals)
+                        Check(SameTint(portal.GetComponent<LineRenderer>().startColor, EnemyPalette.Get(portal.SpawnColor)),
+                            "Row portal starts in its enemy's color");
+                    grid.TickFormationMotion(duration * .65f);
+                    foreach (var portal in rowPortals)
+                        Check(SameTint(portal.GetComponent<LineRenderer>().startColor, EnemyPalette.Get(portal.SpawnColor)),
+                            "Row portal retains its enemy's color throughout the warp");
+                    grid.FinishFormationMotion();
+                    Check(grid.Model.Count == 2 * portals.Length && grid.Model.At(0, 0).Color == color,
+                        "New row materializes when its portals finish");
+                    foreach (var portal in grid.GetComponentsInChildren<SummonPortal>())
+                        UnityEngine.Object.DestroyImmediate(portal.gameObject);
                     foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
                     { grid.Unregister(enemy); UnityEngine.Object.DestroyImmediate(enemy.gameObject); }
                     var opening = spawner.PlanOpening();
@@ -111,8 +90,41 @@ namespace CandyCruisers.Editor
             CheckDescentEffects();
             CheckDescentShieldMotion();
             CheckMusicWarpCountdowns();
-            Debug.Log("Spawn presentation checks passed: every color, rows, batches, summons, opening overrides, immediate transparency and shield fade.");
+            CheckReservedRowSurvivesClear();
+            Debug.Log("Spawn presentation checks passed: every color, deferred materialization, row reservations, shared warps, shields, and beat-timed formation motion.");
         }
+        private static void CheckReservedRowSurvivesClear()
+        {
+            bool enabled = SpawnOverride.Enabled;
+            int types = SpawnOverride.Types;
+            try
+            {
+                SpawnOverride.Enabled = true;
+                SpawnOverride.Types = 1 << (int)EnemyColor.Red;
+                SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+                {
+                    var original = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
+                    int fleetClears = 0, colorClears = 0;
+                    grid.FleetCleared += () => fleetClears++;
+                    grid.ColorCleared += _ => colorClears++;
+                    Check(grid.GetComponent<EnemyRowSpawner>().TryAdvance(true), "A row of portals starts");
+                    Check(!grid.Model.TryAdd(9999, EnemyColor.Red, 0, 0), "Reserved destinations cannot be occupied");
+                    grid.ClearMatchingChain(original.Id, EnemyColor.Red);
+                    Check(grid.Model.Count == 0 && grid.Fleet.PendingSpawnCount > 0 &&
+                        fleetClears == 0 && colorClears == 0, "Pending row prevents premature fleet and color rewards");
+                    grid.FinishFormationMotion();
+                    Check(grid.Fleet.PendingSpawnCount == 0 && grid.Model.Count > 0 &&
+                        fleetClears == 0 && colorClears == 0, "Reserved row materializes after the last survivor is cleared");
+                    Check(grid.GetComponent<EnemyRowSpawner>().TryAdvance(true), "Another row starts warping");
+                    grid.BeginColorCycle();
+                    Check(!grid.FormationMoving && grid.Fleet.PendingSpawnCount == 0 &&
+                        grid.GetComponentsInChildren<SummonPortal>().All(portal => portal.Dispersing),
+                        "Reset cancels unfinished portals without creating their enemies");
+                });
+            }
+            finally { SpawnOverride.Enabled = enabled; SpawnOverride.Types = types; }
+        }
+
         private static void CheckFormationMotion()
         {
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
@@ -146,12 +158,11 @@ namespace CandyCruisers.Editor
                 Vector3 oldPosition = survivor.transform.localPosition;
                 Check(spawner.TryAdvance(true), "Animated descent creates the new top row");
                 Check(survivor.transform.localPosition == oldPosition, "Descent starts at the original row");
-                foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
-                    if (enemy.Row == 0) VerifyArrival(enemy, EnemyColor.Purple, true);
-                grid.TickFormationMotion(EnemyGrid.DescentSeconds / 2);
+                Check(grid.Model.At(0, 0) == null && grid.Fleet.PendingSpawnCount > 0, "Only portals occupy the arriving row");
+                grid.TickFormationMotion(EnemyGrid.DescentBeats * AbilityBeatClock.DefaultBeatSeconds / 2);
                 Check(Vector3.Distance(survivor.transform.localPosition, oldPosition + Vector3.down * grid.Spacing / 2) < .001f,
                     "Descent moves directly down while the new row warps in");
-                grid.TickFormationMotion(EnemyGrid.DescentSeconds / 2);
+                grid.TickFormationMotion(EnemyGrid.DescentBeats * AbilityBeatClock.DefaultBeatSeconds / 2);
                 Check(!grid.FormationMoving && Vector3.Distance(survivor.transform.localPosition,
                     grid.CellPosition(survivor.Column, survivor.Row)) < .001f, "Descent lands exactly one row lower");
             });
@@ -187,7 +198,7 @@ namespace CandyCruisers.Editor
                 float halfDuration = EnemyGrid.FleetEntranceBeats * AbilityBeatClock.DefaultBeatSeconds / 2;
                 grid.TickFormationMotion(halfDuration);
                 float halfwayDistance = Mathf.Abs(enemy.transform.localPosition.x - target.x);
-                Check(grid.FormationMoving, "The entrance remains active halfway through its four beats");
+                Check(grid.FormationMoving, "The entrance remains active at the midpoint");
                 Check(Mathf.Abs(halfwayDistance / initialDistance - .25f) < .001f,
                     "Side entrance decelerates over its arrival duration");
                 grid.TickFormationMotion(halfDuration);
@@ -226,26 +237,31 @@ namespace CandyCruisers.Editor
                 var initial = blue.transform.localPosition;
                 var target = grid.CellPosition(blue.Column, blue.Row);
                 Check(blue.IsSpecial, "Special Blues retain their appearance during the entrance");
+                player.RefreshColor();
+                Check(!player.Fire() && !tongue.Active, "Firing is blocked from the start of the side entrance");
                 grid.TickFormationMotion(10);
                 Check(blue.transform.localPosition == initial, "Entrance holds when the soundtrack beat is held");
-                for (int beat = 1; beat <= EnemyGrid.FleetEntranceBeats; beat++)
+                for (float beat = .5f; beat <= EnemyGrid.FleetEntranceBeats; beat += .5f)
                 {
                     music.PreviewTime = start + beat * beatDuration;
                     foreach (var enemy in enemies) enemy.GetComponent<EnemyAbilities>().Tick(0);
                     grid.TickFormationMotion(0);
                     grid.RefreshSpecials();
-                    if (beat == EnemyGrid.FleetEntranceBeats / 2)
+                    if (beat == EnemyGrid.FleetEntranceBeats / 2f)
                         Check(Vector3.Distance(blue.transform.localPosition, Vector3.Lerp(target, initial, .25f)) < .001f,
-                            "Entrance is halfway through its ease-out after two soundtrack beats");
+                            "The side entrance has one quarter of its distance left at the midpoint");
                     if (beat < EnemyGrid.FleetEntranceBeats)
                     {
+                        Check(!player.Fire() && !tongue.Active, "Firing stays blocked until the final entrance beat");
                         var trace = grid.transform.Find("Group shield trace core")?.GetComponent<LineRenderer>();
                         Check(grid.FormationMoving && (trace == null || !trace.enabled) && grid.GroupShield.EdgeCount == 0,
                             "The special shield outline and protection wait for the full entrance");
                     }
                 }
                 Check(!grid.FormationMoving && Vector3.Distance(blue.transform.localPosition, target) < .001f,
-                    "The fleet lands after the fourth soundtrack measure at tempo " + tempo);
+                    "The fleet lands on the regular fleet landing beat at tempo " + tempo);
+                Check(player.Fire() && tongue.Active, "Firing resumes on the landing beat");
+                tongue.Cancel();
                 var landedTrace = grid.transform.Find("Group shield trace core")?.GetComponent<LineRenderer>();
                 Check(landedTrace != null && !landedTrace.enabled && !blue.GetComponent<EnemyAbilities>().ShieldActive,
                     "The shield starts at zero progress on the landing beat");
@@ -289,7 +305,7 @@ namespace CandyCruisers.Editor
                     "Every ordinary Green starts a downward pulse");
                 Check(activeArrow != null && Vector3.Dot(activeArrow.right, Vector3.up) > .99f,
                     "The activated special begins its turn at the resting up arrow");
-                float half = EnemyGrid.DescentSeconds / 2;
+                float half = EnemyGrid.DescentBeats * music.BeatDuration / 2;
                 for (int step = 1; step <= 2; step++)
                 {
                     music.PreviewTime = step * half;
@@ -300,10 +316,8 @@ namespace CandyCruisers.Editor
                     Check(Mathf.Abs(red.GetComponent<EnemyAbilities>().CooldownRemaining - redCooldown) < .001f &&
                         Mathf.Abs(pending.GetComponent<EnemyAbilities>().CooldownRemaining - greenCooldown) < .001f,
                         "Existing Red and special Green countdowns remain frozen throughout the descent");
-                    foreach (var enemy in all)
-                        if (enemy.Row == 0)
-                            Check(Mathf.Abs(enemy.GetComponent<EnemyPresentation>().SpawnOpacity - step * .5f) < .001f,
-                                "New row warps share the descent's exact progress");
+                    foreach (var portal in grid.GetComponentsInChildren<SummonPortal>())
+                        Check(Mathf.Abs(portal.Progress - step * .5f) < .001f, "New row warps share descent progress");
                     if (step == 1)
                     {
                         Check(Vector3.Dot(activeArrow.right, Vector3.down) > .99f,
@@ -317,7 +331,7 @@ namespace CandyCruisers.Editor
                     "Ordinary arrows finish and tempo arrows return up on the landing frame");
                 Check(active.GetComponent<EnemyAbilities>().GreenTempoActive && !pending.GetComponent<EnemyAbilities>().IsCasting,
                     "Downward pulses neither activate nor spend Green abilities");
-                music.PreviewTime = EnemyGrid.DescentSeconds + .1f;
+                music.PreviewTime = 2 * half + .1f;
                 red.GetComponent<EnemyAbilities>().Tick(0);
                 Check(Mathf.Abs(red.GetComponent<EnemyAbilities>().CooldownRemaining - (redCooldown - .1f)) < .001f,
                     "Existing countdown resumes after landing without catching up");
@@ -326,6 +340,8 @@ namespace CandyCruisers.Editor
 
         private static void CheckMusicWarpCountdowns()
         {
+            Check(SummonPortal.WarpBeats == 3 && EnemyGrid.FleetEntranceBeats == SummonPortal.WarpBeats,
+                "Fleet and Purple summoning warps share the three-beat duration");
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 var music = grid.gameObject.AddComponent<GameplayMusicPlayer>();
@@ -338,29 +354,28 @@ namespace CandyCruisers.Editor
                 {
                     float start = music.PlaybackSeconds;
                     Check(spawner.SpawnBatch(1), "Every successive fleet starts its warps");
-                    var enemies = grid.GetComponentsInChildren<GridEnemy>();
-                    var enemy = enemies[0];
-                    var ability = enemy.GetComponent<EnemyAbilities>();
-                    float countdown = ability.CooldownRemaining;
+                    var portals = grid.GetComponentsInChildren<SummonPortal>();
                     Vector3 origin = grid.transform.position;
                     float half = music.BeatDuration * EnemyGrid.FleetEntranceBeats / 2;
                     for (int step = 1; step <= 2; step++)
                     {
                         music.PreviewTime = start + step * half;
-                        foreach (var member in enemies) member.GetComponent<EnemyAbilities>().Tick(0);
                         movement.AdvanceDistance(100);
-                        Check(grid.transform.position == origin, "Fleet cannot sweep during the four-beat warp");
+                        Check(grid.transform.position == origin, "Fleet cannot sweep during the three-beat warp");
                         grid.TickFormationMotion(0);
-                        Check(Mathf.Abs(ability.CooldownRemaining - countdown) < .001f,
-                            "Music advances while the opening ability countdown stays frozen");
-                        Check(Mathf.Abs(enemy.GetComponent<EnemyPresentation>().SpawnOpacity - step * .5f) < .001f,
-                            "Every regular fleet uses all four beats for the warp");
+                        foreach (var portal in portals)
+                            Check(Mathf.Abs(portal.Progress - step * .5f) < .001f, "Every fleet uses all three beats");
+                        if (step == 1) Check(grid.Model.Count == 0, "Enemies have not materialized halfway through");
                     }
-                    Check(!grid.FormationMoving, "Movement unlocks only after four beats");
+                    Check(!grid.FormationMoving, "Movement unlocks only after three beats");
+                    var enemies = grid.GetComponentsInChildren<GridEnemy>();
+                    var ability = enemies[0].GetComponent<EnemyAbilities>();
+                    float countdown = ability.CooldownRemaining;
                     music.PreviewTime = start + 2 * half + .1f;
                     ability.Tick(0);
                     Check(Mathf.Abs(ability.CooldownRemaining - (countdown - .1f)) < .001f,
-                        "Opening cooldown resumes from the held value");
+                        "Opening cooldown starts at materialization");
+                    foreach (var portal in portals) UnityEngine.Object.DestroyImmediate(portal.gameObject);
                     foreach (var member in enemies) { grid.Unregister(member); UnityEngine.Object.DestroyImmediate(member.gameObject); }
                     movement.ResetSweep();
                 }
@@ -397,10 +412,9 @@ namespace CandyCruisers.Editor
                     Check(Mathf.Abs(band.bounds.center.y - initialBandY) < .001f &&
                         Mathf.Abs(trace.transform.TransformPoint(trace.GetPosition(0)).y - initialTraceY) < .001f,
                         "Completed and forming shields begin descent at their enemies' original locations");
-                    var arriving = grid.View(grid.Model.At(0, 0).Id);
-                    Check(!grid.GroupShield.Protects(arriving.Id), "Incoming Blue waits to join the moving shield");
+                    Check(grid.Model.At(0, 0) == null, "Incoming Blue has not materialized");
                     int rebuilds = grid.GroupShield.RebuildCount;
-                    grid.TickFormationMotion(EnemyGrid.DescentSeconds / 2);
+                    grid.TickFormationMotion(EnemyGrid.DescentBeats * AbilityBeatClock.DefaultBeatSeconds / 2);
                     float half = grid.Spacing / 2;
                     Check(Mathf.Abs(band.bounds.center.y - initialBandY + half) < .001f &&
                         Mathf.Abs(trace.transform.TransformPoint(trace.GetPosition(0)).y - initialTraceY + half) < .001f,
@@ -408,7 +422,8 @@ namespace CandyCruisers.Editor
                     Check(grid.GroupShield.FindHit(shotOrigin, 0, 4, .03f, out _, out float movingHit, EnemyColor.Red) &&
                         Mathf.Abs(movingHit - initialHit + half) < .001f, "Shield collision follows the descending perimeter");
                     Check(rebuilds == grid.GroupShield.RebuildCount, "Translation does not rebuild the shield mesh");
-                    grid.TickFormationMotion(EnemyGrid.DescentSeconds / 2);
+                    grid.TickFormationMotion(EnemyGrid.DescentBeats * AbilityBeatClock.DefaultBeatSeconds / 2);
+                    var arriving = grid.View(grid.Model.At(0, 0).Id);
                     Check(!grid.FormationMoving && grid.GroupShield.Protects(arriving.Id), "Incoming Blue joins the settled shield");
                 });
             }
@@ -479,53 +494,25 @@ namespace CandyCruisers.Editor
                         grid.RefreshSpecials();
                     }
                     Check(purple.IsSpecial == special, "Summoner has the expected tier");
-                    var summoned = grid.GetComponent<EnemyRowSpawner>().TrySummon(purple);
-                    for (int attempt = 0; summoned == null && color == EnemyColor.Orange && attempt < 1000; attempt++)
-                        summoned = grid.GetComponent<EnemyRowSpawner>().TrySummon(purple);
-                    Check(summoned != null && summoned.Color == color && grid.Model.At(summoned.Column, summoned.Row).Color == color,
-                        "Portal tint does not change actual enemy color");
-                    var ability = summoned.GetComponent<EnemyAbilities>();
-                    VerifyArrival(summoned, EnemyColor.Purple, true);
-                    var rift = summoned.Visuals.Root.Find("Summoning rift").GetComponent<LineRenderer>();
-                    var expected = (Color32)Color.Lerp(EnemyPalette.Get(EnemyColor.Purple), Color.white, .25f);
-                    for (int i = 0; i < 3; i++)
-                    {
-                        // Isolate portal/body presentation from independently tuned ability warnings.
-                        summoned.GetComponent<EnemyPresentation>().Tick(.2f, color, 0);
-                        var actual = (Color32)rift.startColor;
-                        Check(rift.enabled && actual.r == expected.r && actual.g == expected.g && actual.b == expected.b,
-                            "Summon tint persists throughout the phase animation");
-                        var body = summoned.Visuals.Body.color;
-                        var tint = EnemyPalette.Get(color);
-                        Check(Vector3.Distance(new Vector3(body.r, body.g, body.b), new Vector3(tint.r, tint.g, tint.b)) < .001f,
-                            "Arriving body retains its own color");
-                    }
-                    summoned.GetComponent<EnemyPresentation>().Tick(.21f, color, 0);
-                    Check(!rift.enabled && !summoned.GetComponent<EnemyPresentation>().IsPhasing,
-                        "Purple-tinted portal completes normally");
-                    if (color == EnemyColor.Blue) Check(!ability.ShieldActive, "Summoned Blue still waits for its shield cooldown");
+                    var spawner = grid.GetComponent<EnemyRowSpawner>();
+                    int count = grid.Model.Count;
+                    var portal = spawner.BeginSummon(purple);
+                    for (int attempt = 0; portal == null && color == EnemyColor.Orange && attempt < 1000; attempt++)
+                        portal = spawner.BeginSummon(purple);
+                    Check(portal != null && portal.SpawnColor == color, "Purple creates a portal in the planned color");
+                    Check(grid.Model.Count == count, "Portal has no enemy until completion");
+                    Check(SameTint(portal.GetComponent<LineRenderer>().startColor,
+                        Color.Lerp(EnemyPalette.Get(EnemyColor.Purple), Color.white, .25f)),
+                        "Purple ability portal retains its original Purple starting tint");
+                    portal.SetProgress(.95f);
+                    Check(SameTint(portal.GetComponent<LineRenderer>().startColor, EnemyPalette.Get(color)), "Portal reaches its target tint");
+                    var summoned = spawner.CompleteSummon(portal);
+                    Check(summoned != null && summoned.Color == color && grid.Model.Count == count + 1 &&
+                        !summoned.GetComponent<EnemyPresentation>().IsPhasing, "Shared completion materializes a fully visible enemy");
                 });
             }
             finally { SpawnOverride.Enabled = enabled; SpawnOverride.Types = types; }
-            Debug.Log("Summon tint checks passed: all colors, both Purple tiers, persistent portal tint, body identity and completion.");
-        }
-        private static void VerifyArrival(GridEnemy enemy, EnemyColor color, bool warp = false)
-        {
-            Check(enemy.GetComponent<EnemyPresentation>().IsPhasing && enemy.GetComponentInChildren<SpriteRenderer>().color.a == 0,
-                "Spawn begins transparent without a full-opacity frame");
-            var rift = enemy.Visuals.Root.Find("Summoning rift").GetComponent<LineRenderer>();
-            if (!warp)
-            {
-                Check(!rift.enabled && !enemy.GetComponent<EnemyPresentation>().IsWarping &&
-                    enemy.Visuals.Body.transform.localScale.sqrMagnitude < .000001f,
-                    "Regular arrivals start at zero scale with no portal");
-                return;
-            }
-            // LineRenderer stores gradient colors at byte precision.
-            Color expected = (Color32)Color.Lerp(EnemyPalette.Get(color), Color.white, .25f);
-            Check(rift.enabled && Vector3.Distance(new Vector3(rift.startColor.r, rift.startColor.g, rift.startColor.b),
-                new Vector3(expected.r, expected.g, expected.b)) < .001f,
-                $"Rift uses expected effect color: {color}, actual {rift.startColor}, expected {expected}, enabled {rift.enabled}");
+            Debug.Log("Summon tint checks passed: all colors, both Purple tiers, target tint, body identity and shared completion.");
         }
         private static bool SameTint(Color a, Color b)
         {
@@ -537,4 +524,22 @@ namespace CandyCruisers.Editor
         private static void Check(bool condition, string message)
         { if (!condition) throw new Exception("Spawn presentation check failed: " + message); }
     }
+    internal static class SettledFleetFixture
+    {
+        internal static bool SpawnBatchAndLand(this EnemyRowSpawner spawner, int rows) => Land(spawner, spawner.SpawnBatch(rows));
+        internal static bool SpawnBatchAndLand(this EnemyRowSpawner spawner, FleetPlan plan) => Land(spawner, spawner.SpawnBatch(plan));
+        internal static bool SpawnBatchAndLand(this EnemyRowSpawner spawner, EnemyColor[] plan) => Land(spawner, spawner.SpawnBatch(plan));
+        internal static bool TryAdvanceAndLand(this EnemyRowSpawner spawner) => Land(spawner, spawner.TryAdvance());
+        private static bool Land(EnemyRowSpawner spawner, bool started)
+        {
+            if (!started) return false;
+            var grid = spawner.GetComponent<EnemyGrid>();
+            grid.FinishFormationMotion();
+            if (!Application.isPlaying)
+                foreach (var portal in grid.GetComponentsInChildren<SummonPortal>())
+                    if (portal.Dispersing) UnityEngine.Object.DestroyImmediate(portal.gameObject);
+            return true;
+        }
+    }
+
 }

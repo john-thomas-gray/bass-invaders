@@ -87,6 +87,7 @@ namespace CandyCruisers
         private int? heldBackgroundLevel;
         private bool waitingForBackground;
         internal GameplayFraming Framing { get; set; }
+        internal PlayfieldFrame Border { get; set; }
         internal int BackgroundLevel => heldBackgroundLevel ?? Progress.BackgroundLevel;
         private readonly HashSet<EnemyColor> encounteredColors = new HashSet<EnemyColor>();
         private EnemyColor? refillTintTarget;
@@ -109,6 +110,7 @@ namespace CandyCruisers
         public float MenuTitleIntroElapsed => menuTitleElapsed;
         public const string MenuIntroSeenKey = "CandyCruisers.MenuIntro.Seen";
         public const string HighestReachedLevelKey = "CandyCruisers.HighestReachedLevel";
+        public const string LastRunStartLevelKey = "CandyCruisers.LastRunStartLevel";
         public bool FirstLaunchIntro { get; private set; }
         public MenuIntroAnimation.Entrance MenuEntrance { get; private set; }
         private bool menuIntroRecorded;
@@ -364,48 +366,76 @@ namespace CandyCruisers
         public FullSetCelebration ClearCelebration { get; } = new FullSetCelebration();
         public FullSetCelebration LostBarAnimation { get; } = new FullSetCelebration();
         private bool partialClearCelebration;
-        private int rewardedLifeSlot = -1;
+        private bool lifeRewardMiniGame;
+        private bool tutorialGraduationPending;
         private int refillPostBarBeats = 1;
         private int spikedBarCount;
         private void OnCelebrationBarSpiked(EnemyColor color, float duration)
         {
-            if (!partialClearCelebration && grid.HasColorClearBar(color))
+            if (partialClearCelebration) return;
+            bool finalBar = ClearCelebration.LastColor == color;
+            bool miniGame = lifeRewardMiniGame;
+            if (miniGame && grid.HasColorClearBar(color))
                 soundEffects?.PlayCue(SoundEffect.BarPowerUp, ColorClearBarAnimation.TonePitch(++spikedBarCount));
-            if (!partialClearCelebration && player != null && ClearCelebration.LastColor == color &&
-                rewardedLifeSlot < 0 && player.ExtraLives == PlayerMovement.MaxExtraLives)
-                player.LifeIcons.Choreography.BeginFlip(musicPlayer != null ? musicPlayer.SecondsForBeats(1) : FullSetCelebration.StepDuration);
-            if (!partialClearCelebration) BouncePlayerFromBar(color, duration);
+            float bounceDuration = miniGame ? Mathf.Clamp(duration, .35f, .7f) : duration;
+            bool bounced = BouncePlayerFromBar(color, bounceDuration);
+            if (!miniGame)
+            {
+                if (finalBar && player.ExtraLives == PlayerMovement.MaxExtraLives)
+                    player.LifeIcons.Choreography.BeginFlip(musicPlayer != null ? musicPlayer.SecondsForBeats(1) : FullSetCelebration.StepDuration);
+                return;
+            }
+            if (!bounced && Camera.main != null)
+            {
+                float powerDownDuration = CurrentBeatDuration;
+                if (refillMusicClip != null && musicPlayer != null)
+                {
+                    float beat = musicPlayer.BeatPositionAtTime(refillMusicSeconds);
+                    refillSpawnSeconds = musicPlayer.SecondsAtBeat(beat + 1);
+                    powerDownDuration = Mathf.Max(.0001f, refillSpawnSeconds - refillMusicSeconds);
+                }
+                partialClearCelebration = true;
+                refillPostBarBeats = 0;
+                refillTintFrom = player.AccentColor;
+                refillTintTransition = refillTintTarget.HasValue;
+                ClearCelebration.PowerDownRemaining(color, powerDownDuration);
+                soundEffects?.PlayCueForDuration(SoundEffect.BarPowerDown, powerDownDuration);
+                lifeRewardMiniGame = false;
+                return;
+            }
+            if (!finalBar) return;
+            float rewardPhaseDuration = musicPlayer != null ? musicPlayer.SecondsForBeats(2) : 2 * CurrentBeatDuration;
+            if (player.BeginLifeRewardHandoff(rewardPhaseDuration, rewardPhaseDuration))
+            {
+                feedback += "  /  +1 Life";
+                feedbackRemaining = 3f;
+            }
         }
-        private void OnAcquiredBarSpiked(EnemyColor color, float duration)
+        private bool BouncePlayerFromBar(EnemyColor color, float duration)
         {
-            if (!grid.HasColorClearBar(color) || ClearCelebration.Active && !ClearCelebration.Waiting) return;
-            BouncePlayerFromBar(color, duration);
-        }
-        private void BouncePlayerFromBar(EnemyColor color, float duration)
-        {
-            if (player == null || !player.Alive || Camera.main == null) return;
+            if (player == null || !player.Alive || player.LifeIcons.Gain.Active || Camera.main == null) return false;
             var colors = DisplayedColorClearBarColors;
             var camera = Camera.main;
             float left = camera.WorldToScreenPoint(new Vector3(-3, 0, 0)).x + 10 * GuiScale;
             float right = camera.WorldToScreenPoint(new Vector3(3, 0, 0)).x - 10 * GuiScale;
             int index = colors.IndexOf(color);
-            if (index < 0 || colors.Count == 0) return;
+            if (index < 0 || colors.Count == 0) return false;
             var bar = PresentedColorClearBarSlotRect(new Rect(left / GuiScale, 0, (right - left) / GuiScale, 5), color);
             bar = PlayerCelebrationFlip.BounceSupportRect(bar);
             var body = CharacterVisuals.Ensure(player.gameObject).HitBounds;
             if (!PlayerCelebrationFlip.TryDirection(camera.WorldToScreenPoint(body.min).x,
                 camera.WorldToScreenPoint(body.max).x, bar.xMin * GuiScale, bar.xMax * GuiScale,
-                player.HorizontalDirection, out bool clockwise)) return;
+                player.HorizontalDirection, out bool clockwise)) return false;
             var flip = player.GetComponent<PlayerCelebrationFlip>();
             if (flip == null) flip = player.gameObject.AddComponent<PlayerCelebrationFlip>();
-            flip.Begin(Mathf.Clamp(duration, .35f, .7f), clockwise);
+            flip.Begin(duration, clockwise);
+            return true;
         }
         private void OnColorCleared(EnemyColor color)
         {
             clearBarAnimation.Begin(color);
             int bars = Fleet.ClearedColorCount;
             soundEffects?.PlayCue(SoundEffect.ColorClear, ColorClearBarAnimation.TonePitch(bars));
-            if (grid.AllColorClearBarsFilled) soundEffects?.PlayCue(SoundEffect.Jackpot);
         }
         private void OnColorClearStreakReset(List<EnemyColor> colors)
         {
@@ -431,7 +461,11 @@ namespace CandyCruisers
             int previousBackground = Progress.BackgroundLevel;
             long earned = Progress.RegisterClear(count, fleetCleared, scoreWeight, applyCombo, ElapsedRoundSeconds);
             if (Progress.Level > before)
+            {
                 heldBackgroundLevel = previousBackground;
+                if (player != null && player.TutorialMode && !Progress.IsTutorialLevel)
+                    tutorialGraduationPending = true;
+            }
             CombatResolved?.Invoke(before, count, fleetCleared, applyCombo);
             long previousPoints = 0;
             if (applyCombo && accumulatingShotScore)
@@ -442,17 +476,18 @@ namespace CandyCruisers
             feedback = ScoreCalculation(basePoints, combo, fleetBonus, previousPoints);
             if (Progress.Level > before)
             {
-                if (!PresentationPreview && !IsAutomatedPlaytest) RecordReachedLevel(Progress.Level);
+                if (!PresentationPreview && !IsAutomatedPlaytest)
+                {
+                    RecordReachedLevel(Progress.Level);
+                    if (before >= RunProgress.MinLevel && before <= RunProgress.TutorialCount &&
+                        Progress.Level >= RunProgress.FirstRegularLevel)
+                        RememberMenuStartLevel(RunProgress.FirstRegularLevel);
+                }
                 soundEffects?.PlayCue(SoundEffect.LevelUp);
                 feedback += "  /  Level " + RunProgress.LevelLabel(Progress.Level);
                 foreach (EnemyColor color in System.Enum.GetValues(typeof(EnemyColor)))
                     if (CurrentLevelDefinition == null && RunProgress.UnlockLevel(color) > before && RunProgress.UnlockLevel(color) <= Progress.Level)
                         feedback += "  /  " + color + " unlocked";
-            }
-            if (grid != null && grid.AllColorClearBarsFilled && player != null && player.GrantLife(false))
-            {
-                rewardedLifeSlot = player.ExtraLives - 1;
-                feedback += "  /  +1 Life";
             }
             feedbackRemaining = 3f;
         }
@@ -490,13 +525,14 @@ namespace CandyCruisers
                 magic.Configure(this, player);
             }
             if (Application.isPlaying && DeveloperOptions.Available) PlaytestHarness.Attach(this, player);
-            if (grid.Fleet.Count == 0 && State == RunState.Playing)
+            if (grid.Fleet.RemainingCount == 0 && State == RunState.Playing)
             {
                 bool start = startAfterReload;
                 startAfterReload = false;
                 if (PresentationPreview) StartLevel = rememberedStartLevel;
                 else if (start) SetSelectableStartLevel(rememberedStartLevel);
-                else StartLevel = RunProgress.DefaultStartLevel(HighestReachedLevel);
+                else SetSelectableStartLevel(PlayerPrefs.GetInt(LastRunStartLevelKey,
+                    RunProgress.DefaultStartLevel(HighestReachedLevel)));
                 State = RunState.MainMenu;
                 menuTitleElapsed = 0;
                 menuEyeDelayElapsed = menuEyeDelaySeconds = 0;
@@ -523,8 +559,15 @@ namespace CandyCruisers
             SetMenuPlayerRendering(true);
             GetComponent<PlaytestHarness>()?.BeginRecording();
             State = RunState.Playing;
+            if (!PresentationPreview && !IsAutomatedPlaytest) RememberMenuStartLevel(Progress.StartingLevel);
             musicPlayer?.UpdatePlayback();
             BeginBatch(openingFleet, musicPlayer != null ? musicPlayer.SecondsForBeats(1) : CurrentBeatDuration, prepared);
+        }
+
+        private static void RememberMenuStartLevel(int level)
+        {
+            PlayerPrefs.SetInt(LastRunStartLevelKey, level);
+            PlayerPrefs.Save();
         }
 
         private bool PrepareRun()
@@ -565,9 +608,10 @@ namespace CandyCruisers
             clearBarAnimation.Reset();
             accumulatingShotScore = false;
             feedbackRemaining = 0;
-            rewardedLifeSlot = -1;
+            lifeRewardMiniGame = false;
+            tutorialGraduationPending = false;
             ResetComboPresentation();
-            if (player != null) player.ResetForRun();
+            if (player != null) player.ResetForRun(Progress.IsTutorialLevel);
             return true;
         }
 
@@ -653,7 +697,7 @@ namespace CandyCruisers
                 return new Rect(corner.x - 58, GuiHeight - corner.y, 48, 44);
             }
         }
-        private bool PauseButtonVisible => !PresentationPreview && MobileMenuActive && !IsPaused &&
+        internal bool PauseButtonVisible => !PresentationPreview && MobileMenuActive && !IsPaused &&
             (State == RunState.Playing || State == RunState.Refilling || MenuArriving);
         public bool PointerOverMenu(Vector2 point) => IsPaused || State == RunState.MainMenu || State == RunState.GameOver ||
             PauseButtonVisible && PauseButton.Contains(FlipGuiY(ToGuiPoint(point)));
@@ -679,7 +723,6 @@ namespace CandyCruisers
             movement = GetComponent<EnemyGridMovement>();
             grid.FleetCleared += BeginRefill;
             ClearCelebration.BarSpiked += OnCelebrationBarSpiked;
-            clearBarAnimation.BarSpiked += OnAcquiredBarSpiked;
             grid.MatchCleared += OnMatchCleared;
             grid.MatchColorScored += OnMatchColorScored;
             grid.OrangeBurstCleared += OnOrangeBurstCleared;
@@ -695,7 +738,6 @@ namespace CandyCruisers
             Fleet?.Reserve(null);
             clearBarAnimation.Reset();
             ClearCelebration.BarSpiked -= OnCelebrationBarSpiked;
-            clearBarAnimation.BarSpiked -= OnAcquiredBarSpiked;
             if (player != null) player.SetCelebrationColor(null);
             ApplyGameplayTempo(1);
             if (IsPaused) { Time.timeScale = previousTimeScale; IsPaused = false; }
@@ -1102,6 +1144,7 @@ namespace CandyCruisers
                 return;
             }
             ElapsedRoundSeconds += Mathf.Max(0, seconds);
+            if (State == RunState.Playing) player.TickLifeRewardHandoff(seconds);
             if (CheckPlayerContact()) return;
             feedbackRemaining = Mathf.Max(0, feedbackRemaining - Mathf.Max(0, seconds));
             if (State != RunState.Refilling) return;
@@ -1126,6 +1169,7 @@ namespace CandyCruisers
                 refillMusicClip = null;
                 if (ClearCelebration.Finished) refillRemaining = refillPostBarBeats * CurrentBeatDuration;
             }
+            player.TickLifeRewardHandoff(celebrationSeconds);
             if (ClearCelebration.Active)
             {
                 bool wasFinished = ClearCelebration.Finished;
@@ -1138,7 +1182,7 @@ namespace CandyCruisers
                 if (!ClearCelebration.Finished) return;
                 if (!wasFinished)
                 {
-                    rewardedLifeSlot = -1;
+                    lifeRewardMiniGame = false;
                     if (!musicTimed) refillRemaining = musicPlayer != null && musicPlayer.BeatClockRunning ?
                         musicPlayer.SecondsAtBeat(Mathf.Floor(musicPlayer.BeatPosition) + refillPostBarBeats) -
                             musicPlayer.PlaybackSeconds : refillPostBarBeats * CurrentBeatDuration;
@@ -1160,6 +1204,14 @@ namespace CandyCruisers
             {
                 refillRemaining -= Mathf.Max(0, seconds);
                 if (refillRemaining > 0) return;
+            }
+            if (player.LifeIcons.Gain.Active) return;
+            if (tutorialGraduationPending)
+            {
+                tutorialGraduationPending = false;
+                float duration = musicPlayer != null ? musicPlayer.SecondsForBeats(2) : 2 * CurrentBeatDuration;
+                player.CompleteTutorial(duration, duration);
+                if (player.LifeIcons.Gain.Active) return;
             }
             if (ClearCelebration.Active) player.FinishWaveReturn();
             else if (player.ShotActive || grid.HasDeathEffects) return;
@@ -1198,7 +1250,6 @@ namespace CandyCruisers
             refillMusicClip = null;
             player.SetCelebrationColor(null);
             player.RefreshColor();
-            player.LifeIcons.ClearRewardColor();
             WaveSpawned?.Invoke();
         }
 
@@ -1212,19 +1263,18 @@ namespace CandyCruisers
             if (State == RunState.Playing)
             {
                 partialClearCelebration = !grid.AllColorClearBarsFilled;
-                refillPostBarBeats = 1;
+                lifeRewardMiniGame = !partialClearCelebration && player.ExtraLives < PlayerMovement.MaxExtraLives;
+                bool miniGame = lifeRewardMiniGame;
+                bool automaticCelebration = !partialClearCelebration && !miniGame;
+                refillPostBarBeats = miniGame ? 1 : 0;
                 spikedBarCount = 0;
                 var earned = Fleet.CopyClearedColors();
-                if (partialClearCelebration) refillPostBarBeats = 0;
                 float barBeatCount = partialClearCelebration ? Mathf.Min(1, earned.Count) :
+                    automaticCelebration ? earned.Count * .5f :
                     MinimumColorClearBarSequenceBeats(earned.Count,
                         encounteredColors.Contains(EnemyColor.Orange) || Fleet.Colors.Contains(EnemyColor.Orange));
                 float barStepBeats = ColorClearBarStepBeats(barBeatCount, earned.Count);
-                var rewardSlots = DisplayedColorClearBarColors;
-                int rewardBarIndex = earned.Count > 0 ? rewardSlots.IndexOf(earned[earned.Count - 1]) : 0;
-                float rewardEntrance = rewardedLifeSlot >= 0
-                    ? player.LifeIcons.RewardEntranceDuration(player, rewardBarIndex, rewardSlots.Count) : 0;
-                float holdDuration = partialClearCelebration ? 0 : FullSetCelebration.FirstJumpDelayBeats * CurrentBeatDuration;
+                float holdDuration = miniGame ? FullSetCelebration.FirstJumpDelayBeats * CurrentBeatDuration : 0;
                 var removalBeatDurations = new float[earned.Count];
                 var buildupDurations = new float[earned.Count];
                 for (int i = 0; i < earned.Count; i++)
@@ -1238,15 +1288,15 @@ namespace CandyCruisers
                 {
                     float now = musicPlayer.PlaybackSeconds;
                     float beat = musicPlayer.BeatPositionAtTime(now);
-                    float arrivalBeat = RefillArrivalBeat(beat, barBeatCount, !partialClearCelebration);
-                    float spawnBeat = arrivalBeat - (partialClearCelebration ? 1 : FullSetFleetArrivalBeats);
+                    float arrivalBeat = RefillArrivalBeat(beat, barBeatCount, miniGame);
+                    float spawnBeat = automaticCelebration ? beat + barBeatCount :
+                        arrivalBeat - (partialClearCelebration ? 1 : FullSetFleetArrivalBeats);
                     refillSpawnSeconds = musicPlayer.SecondsAtBeat(spawnBeat);
-                    // Full sets start exactly three beats after the clear, regardless of the measure phase.
-                    // The fleet entrance starts during the final half beat; partial sets power down immediately.
+                    // The mini-game has a three-beat countdown. Automatic celebrations and partial sets start immediately.
                     if (partialClearCelebration)
                         barBeatCount = ColorClearBarSequenceBeats(beat, spawnBeat, 0);
                     barStepBeats = ColorClearBarStepBeats(barBeatCount, earned.Count);
-                    float removalStartBeat = (partialClearCelebration ? spawnBeat : arrivalBeat) - barBeatCount;
+                    float removalStartBeat = (miniGame ? arrivalBeat : spawnBeat) - barBeatCount;
                     refillMusicClip = musicPlayer.Source.clip;
                     refillMusicSeconds = now;
                     holdDuration = Mathf.Max(0, musicPlayer.SecondsAtBeat(removalStartBeat) - now);
@@ -1274,19 +1324,9 @@ namespace CandyCruisers
                         FullSetCelebration.BarOrder.ClearOrder, buildupDurations);
                     refillDuration = ClearCelebration.PlaybackDuration;
                     if (partialClearCelebration) soundEffects?.PlayCueForDuration(SoundEffect.BarPowerDown, refillDuration);
+                    else soundEffects?.PlayCue(SoundEffect.Jackpot);
                 }
                 else ClearCelebration.Reset();
-                if (rewardedLifeSlot >= 0)
-                {
-                    var slots = DisplayedColorClearBarColors;
-                    int barIndex = ClearCelebration.LastColor.HasValue ? slots.IndexOf(ClearCelebration.LastColor.Value) : 0;
-                    float entrance = Mathf.Min(rewardEntrance, ClearCelebration.FinalSpikeTime);
-                    float entranceSpeed = player.LifeIcons.RewardScreenSpeed(player) *
-                        (rewardEntrance / Mathf.Max(.0001f, entrance));
-                    player.LifeIcons.ScheduleWaveGain(rewardedLifeSlot, musicPlayer,
-                        ClearCelebration.FinalSpikeTime, barIndex, slots.Count, ClearCelebration.FinalBarOverlaps,
-                        ClearCelebration.LastColor, entrance, entranceSpeed);
-                }
                 BeginBatch(reservation, refillDuration);
                 return;
             }
@@ -1387,8 +1427,9 @@ namespace CandyCruisers
         public bool CheckPlayerContact()
         {
             if (State == RunState.Playing && !IsPaused && player != null && !DeveloperOptions.PlayerInvincible &&
-                PlayerRowIsFull())
+                (!player.TutorialMode || !player.Invulnerable) && PlayerRowIsFull())
             {
+                if (player.TutorialMode) return player.Hit();
                 BeginPlayerDeath();
                 return true;
             }
@@ -2005,9 +2046,15 @@ namespace CandyCruisers
             return new Rect(playfieldX + textWidth - width, row.center.y - height / 2, width, height);
         }
 
+        public static Rect GameplayLifeRowRect(float x, float y, float textWidth, int viewHeight)
+        {
+            var combo = ComboMultiplierRestRect(x, textWidth, y, viewHeight);
+            return PlayerLifeIcons.RowRect(x, y, viewHeight, combo.xMin - x - 4);
+        }
+
         public static Rect GameplayScoreRect(float x, float y, float textWidth, int viewHeight)
         {
-            float left = PlayerLifeIcons.IconRect(PlayerLifeIcons.RowRect(x, y, viewHeight), 0).xMin;
+            float left = PlayerLifeIcons.IconRect(GameplayLifeRowRect(x, y, textWidth, viewHeight), 0).xMin;
             return new Rect(left, y, x + textWidth * .65f - 4 - left, GameplayHeadingHeight);
         }
 
@@ -2732,6 +2779,20 @@ namespace CandyCruisers
         {
             var camera = Camera.main;
             if (camera == null || opacity <= 0) return;
+            if (Border == null || !Border.isActiveAndEnabled)
+            {
+                DrawProgressContents(camera, opacity);
+                return;
+            }
+            var clip = Border.InteriorGuiRect(camera, GuiScale, GuiHeight);
+            // The native scroll-view clip keeps the drawing coordinates in screen space.
+            GUI.BeginScrollView(clip, Vector2.zero, clip, false, false, GUIStyle.none, GUIStyle.none);
+            try { DrawProgressContents(camera, opacity); }
+            finally { GUI.EndScrollView(false); }
+        }
+
+        private void DrawProgressContents(Camera camera, float opacity)
+        {
             var previous = GUI.color;
             GUI.color = new Color(1, 1, 1, opacity);
             var left = ToGuiPoint(camera.WorldToScreenPoint(new Vector3(-3, 5.3f, 0)));
@@ -2739,9 +2800,9 @@ namespace CandyCruisers
             float width = right.x - left.x - 20;
             float x = left.x + 10, y = GuiHeight - left.y;
             int viewHeight = Mathf.RoundToInt(camera.pixelHeight / GuiScale);
-            var lifeRow = PlayerLifeIcons.RowRect(x, y, viewHeight);
-            float progressY = y + PlayerLifeIcons.ProgressOffset(viewHeight);
             float textWidth = width - (PauseButtonVisible ? 54 : 0);
+            var lifeRow = GameplayLifeRowRect(x, y, textWidth, viewHeight);
+            float progressY = y + PlayerLifeIcons.ProgressOffset(viewHeight);
             float beat = musicPlayer != null ? musicPlayer.BeatPosition : Time.time / FullSetCelebration.StepDuration;
             float pulse = GameplayMusicPlayer.BeatPulse(beat);
             var progressBar = new Rect(x, progressY, width, LevelProgressBaseHeight);
@@ -2832,7 +2893,28 @@ namespace CandyCruisers
                 GameplayTextStyle(headingSize, TextAnchor.MiddleLeft), GameplayTextColor, opacity, beat);
             DrawGameplayText(GameplayLevelRect(x, y, textWidth), "LEVEL " + RunProgress.LevelLabel(Progress.Level),
                 GameplayTextStyle(headingSize, TextAnchor.MiddleRight), GameplayTextColor, opacity, beat);
+            DrawForegroundBrackets(camera, opacity);
             GUI.color = previous;
+        }
+
+        private void DrawForegroundBrackets(Camera camera, float opacity)
+        {
+            if (Border == null || !Border.isActiveAndEnabled) return;
+            foreach (var bracket in Border.CornerBrackets)
+            {
+                if (bracket == null || !bracket.enabled) continue;
+                float thickness = Mathf.Abs(camera.WorldToScreenPoint(Vector3.right * bracket.startWidth).x -
+                    camera.WorldToScreenPoint(Vector3.zero).x) / GuiScale;
+                var color = bracket.startColor;
+                color.a *= opacity;
+                for (int i = 1; i < bracket.positionCount; i++)
+                {
+                    Vector3 a = bracket.transform.TransformPoint(bracket.GetPosition(i - 1));
+                    Vector3 b = bracket.transform.TransformPoint(bracket.GetPosition(i));
+                    DrawThinLine(FlipGuiY(ToGuiPoint(camera.WorldToScreenPoint(a))),
+                        FlipGuiY(ToGuiPoint(camera.WorldToScreenPoint(b))), thickness, color);
+                }
+            }
         }
 
         private static void DrawPoweredDownColorClearBar(EnemyColor color, Rect resting, float opacity)

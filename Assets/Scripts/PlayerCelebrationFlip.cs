@@ -82,6 +82,8 @@ namespace CandyCruisers
             pivot.localRotation = Quaternion.identity;
         }
 
+        public void Cancel() => ResetPose();
+
         private void OnDisable() => ResetPose();
     }
 }

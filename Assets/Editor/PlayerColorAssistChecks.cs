@@ -107,6 +107,7 @@ namespace CandyCruisers.Editor
                 Check(player.Fire() && tongue.ShotColor == EnemyColor.Red && player.ReturnColorPreview == EnemyColor.Blue,
                     "The first return rechecks the reserved color against the arriving front line");
             });
+            CheckShotColorChanges();
             CheckReachableColumns();
             CheckBarriers();
             CheckMixedShieldLines();
@@ -466,6 +467,43 @@ namespace CandyCruisers.Editor
 
         private static bool CloseColor(Color a, Color b) =>
             Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < .015f;
+
+        private static void CheckShotColorChanges()
+        {
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                Add(grid, EnemyColor.Red, 0, 0);
+                player.RefreshColor();
+                Check(player.Fire() && player.ReturnColorPreview == EnemyColor.Red,
+                    "The only remaining color can repeat");
+                var blue = Add(grid, EnemyColor.Blue, 5, 0);
+                player.RefreshColor();
+                Check(player.ReturnColorPreview == EnemyColor.Blue,
+                    "A newly available alternative replaces a same-color preview");
+                tongue.Tick(10, grid);
+                Check(player.ReadyColor == EnemyColor.Blue, "The return commits the new color");
+
+                for (int i = 0; i < 20; i++)
+                {
+                    var fired = player.ReadyColor;
+                    Check(player.Fire() && player.ReturnColorPreview != fired,
+                        "Every shot reserves a different color while both colors remain");
+                    tongue.Tick(10, grid);
+                    Check(player.ReadyColor != fired && grid.Model.Count == 2,
+                        "Even a missed shot changes color on return");
+                }
+
+                Check(player.Fire() && player.ReturnColorPreview == EnemyColor.Red,
+                    "Blue reserves Red before the fleet changes");
+                Remove(grid, blue);
+                tongue.Tick(10, grid);
+                Check(player.ReadyColor == EnemyColor.Red,
+                    "The only remaining color replaces the fired color");
+                Check(player.Fire() && player.ReturnColorPreview == EnemyColor.Red,
+                    "Red can repeat once it is the only remaining color");
+                tongue.Tick(10, grid);
+            });
+        }
 
         private static void CheckReachableColumns()
         {

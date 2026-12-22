@@ -48,10 +48,11 @@ namespace CandyCruisers.Editor
                     Check(!reservation.CopyCells().Contains(EnemyColor.Orange) && reservation.Rows == 2 &&
                         session.DisplayedColorClearBarColors.SequenceEqual(expected), "Reserved cells and dimensions survive edits without changing the bars");
                     session.Tick(20);
+                    grid.FinishFormationMotion();
                     Check(session.Fleet.Count == 10 && session.Fleet.ActivePlan == reservation && session.Fleet.PendingPlan == null &&
                         session.Fleet.PresentColors().SequenceEqual(expected), "Spawning atomically activates the same reserved fleet");
                     var spawner = grid.GetComponent<EnemyRowSpawner>();
-                    Check(spawner.TryAdvance() && session.Fleet.Count == 15 &&
+                    Check(spawner.TryAdvanceAndLand() && session.Fleet.Count == 15 &&
                         session.Fleet.PresentColors().All(expected.Contains), "Later rows keep the active palette despite level asset edits");
                     CheckGeometry(session);
                     foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
@@ -76,8 +77,8 @@ namespace CandyCruisers.Editor
                         Check(session.DisplayedColorClearBarColors.SequenceEqual(expected), "Even a long celebration frame keeps the outgoing slots until arrival");
                         session.Tick(100);
                     }
-                    Check(session.State == GameSession.RunState.Playing && session.Fleet.Count == 10 &&
-                        session.Fleet.ColorCount(EnemyColor.Blue) == 10 && session.Fleet.ClearedColorCount == 0 &&
+                    Check(session.State == GameSession.RunState.Playing && session.Fleet.RemainingCount == 10 &&
+                        session.Fleet.RemainingColorCount(EnemyColor.Blue) == 10 && session.Fleet.ClearedColorCount == 0 &&
                         session.DisplayedColorClearBarColors.SequenceEqual(new[] { EnemyColor.Blue }),
                         "A smaller incoming fleet replaces all colors, counts and clear flags together");
                     Check(session.BarLayoutTransitionActive && session.PresentedColorClearBarColors.SequenceEqual(expected.Concat(new[] { EnemyColor.Blue }).Distinct().OrderBy(color => color)),
@@ -152,7 +153,7 @@ namespace CandyCruisers.Editor
                         definition.fleets[0].initialFleet = new[] { pattern.Substring(0, 5), pattern.Substring(5) };
                         definition.fleets[0].lineSpawns = Array.Empty<string>();
                         var plan = spawner.PlanNextFleet();
-                        Check(spawner.SpawnBatch(plan) && grid.Fleet.Count == 10 &&
+                        Check(spawner.SpawnBatchAndLand(plan) && grid.Fleet.Count == 10 &&
                             session.DisplayedColorClearBarColors.SequenceEqual(grid.Fleet.PresentColors()) &&
                             session.DisplayedColorClearBarColors.Count == count, "One through six colors, then shrinking palettes, produce exactly that many bars");
                         CheckGeometry(session);
@@ -179,7 +180,7 @@ namespace CandyCruisers.Editor
                     var session = grid.gameObject.AddComponent<GameSession>(); session.Configure(player); session.LevelCatalog = catalog;
                     var spawner = grid.GetComponent<EnemyRowSpawner>();
                     var plan = spawner.PlanNextFleet();
-                    Check(spawner.SpawnBatch(plan) && session.DisplayedColorClearBarColors.SequenceEqual(grid.Fleet.PresentColors()) &&
+                    Check(spawner.SpawnBatchAndLand(plan) && session.DisplayedColorClearBarColors.SequenceEqual(grid.Fleet.PresentColors()) &&
                         session.DisplayedColorClearBarColors.Count == plan.Colors.Count && grid.Fleet.Count == plan.CellCount,
                         "The user's saved opening palette drives actual enemies and bars together");
                     CheckGeometry(session);

@@ -11,6 +11,12 @@ namespace CandyCruisers.Editor
             CheckReturnPreview();
             CheckCelebrationFrame();
         }
+        public static void RunScene()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(GameplaySetup.ScenePath);
+            Run();
+        }
+
         public static void Run()
         {
             var frame = GameObject.Find("Playfield Border").GetComponent<PlayfieldFrame>();
@@ -26,6 +32,8 @@ namespace CandyCruisers.Editor
             {
                 var lines = frame.GetComponentsInChildren<LineRenderer>();
                 Check(lines.Length == 6, "Boundary, outer outline and four corner brackets");
+                Check(Array.TrueForAll(lines, line => line.sortingOrder == PlayfieldFrame.ForegroundOrder),
+                    "All border strokes render above every game-area world layer");
                 var boundary = frame.GetComponent<LineRenderer>();
                 Check(boundary.loop && boundary.positionCount == 4, "Logical boundary stays rectangular");
                 foreach (EnemyColor color in Enum.GetValues(typeof(EnemyColor)))
@@ -196,6 +204,7 @@ namespace CandyCruisers.Editor
                         camera.targetTexture = target;
                         camera.aspect = size.x / (float)size.y;
                         framing.Refresh();
+                        frame.RefreshBeat(0);
                         foreach (int order in new[] { GameOverBlackout.CoverOrder - 3, GameOverBlackout.CoverOrder + 2 })
                         {
                             renderer.sortingOrder = order;
@@ -208,6 +217,8 @@ namespace CandyCruisers.Editor
                                 return pixels.GetPixel(Mathf.FloorToInt(viewport.x * size.x), Mathf.FloorToInt(viewport.y * size.y));
                             }
                             Check(Sample(Vector3.zero).r > .9f, "The cover leaves the gameplay area visible");
+                            Check(Sample(new Vector3(-3, 0)).g > .4f,
+                                "The border remains visible above a high-order sprite spanning the playfield");
                             foreach (var point in new[] { new Vector3(-3.17f, 0), new Vector3(3.17f, 0),
                                 new Vector3(0, 5.7f), new Vector3(0, -5.7f) })
                             {
@@ -356,14 +367,13 @@ namespace CandyCruisers.Editor
                         order: FullSetCelebration.BarOrder.ClearOrder);
                     typeof(GameSession).GetMethod("BeginBatch", System.Reflection.BindingFlags.Instance |
                         System.Reflection.BindingFlags.NonPublic).Invoke(session, new object[] {
-                            grid.GetComponent<EnemyRowSpawner>().PlanNextFleet(), 4f });
-                    player.LifeIcons.ScheduleWaveGain(0, music, 3, 2, 3, rewardColor: EnemyColor.Green);
+                            grid.GetComponent<EnemyRowSpawner>().PlanNextFleet(), 4f, false });
                     void Verify(Color expected)
                     {
                         player.RefreshPresentation(0);
                         Check(player.DisplayColor == expected && player.AccentColor == expected &&
                             session.ProgressBarColor == expected,
-                            "Player and edge accents share the eased celebration tint despite reward and shot previews");
+                            "Player and edge accents share the eased celebration tint despite the shot preview");
                         frame.Refresh(0); CheckTint(frame, expected);
                         frame.RefreshBeat(0); CheckTint(frame, expected);
                         frame.RefreshBeat(.75f); CheckTint(frame, expected);
@@ -375,9 +385,13 @@ namespace CandyCruisers.Editor
                     session.Resume(); music.StopPlayback();
                     session.Tick(1); Verify(session.ClearCelebration.Color);
                     session.Tick(.2f); Verify(EnemyPalette.Get(EnemyColor.Green));
+                    var previousTint = frame.GetComponent<LineRenderer>().startColor;
                     player.SetCelebrationColor(null);
-                    Check(player.AccentColor == EnemyPalette.Get(EnemyColor.Green),
-                        "Removing the celebration override restores the existing reward accent");
+                    var expected = player.ReturnColorPreview.HasValue ?
+                        Color.Lerp(previousTint, EnemyPalette.Get(player.ReturnColorPreview.Value), tongue.ReturnPreviewProgress) :
+                        player.AccentColor;
+                    frame.Refresh(0);
+                    CheckTint(frame, expected);
                 }
                 finally { UnityEngine.Object.DestroyImmediate(root); }
             });

@@ -21,6 +21,7 @@ namespace CandyCruisers
             highestReached >= FirstRegularLevel ? FirstRegularLevel : MinLevel;
 
         public bool IsSpecialLoopLevel => Level == SpecialLoopLevel;
+        public bool IsTutorialLevel => Level >= MinLevel && Level <= TutorialCount;
         public const int MaxMenuStartLevel = 99;
         public int Level { get; private set; } = 1;
         public int StartingLevel { get; private set; } = MinLevel;

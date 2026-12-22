@@ -19,9 +19,9 @@ namespace CandyCruisers.Editor
                     AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Red Enemy.prefab"));
                 int blocked = 0;
                 spawner.BottomReached += () => blocked++;
-                Check(!spawner.SpawnBatch(0) && !spawner.SpawnBatch(GridModel.Rows + 1), "Invalid batch sizes rejected");
-                Check(spawner.SpawnBatch(3) && grid.Model.Count == 3 * RunProgress.StandardRowWidth, "Fresh batch has three complete rows");
-                Check(!spawner.SpawnBatch(3) && grid.Model.Count == 3 * RunProgress.StandardRowWidth, "Cannot duplicate batch in occupied grid");
+                Check(!spawner.SpawnBatchAndLand(0) && !spawner.SpawnBatchAndLand(GridModel.Rows + 1), "Invalid batch sizes rejected");
+                Check(spawner.SpawnBatchAndLand(3) && grid.Model.Count == 3 * RunProgress.StandardRowWidth, "Fresh batch has three complete rows");
+                Check(!spawner.SpawnBatchAndLand(3) && grid.Model.Count == 3 * RunProgress.StandardRowWidth, "Cannot duplicate batch in occupied grid");
                 movement.ResetSweep();
                 movement.Tick(1);
                 movement.ResetSweep();
@@ -32,9 +32,9 @@ namespace CandyCruisers.Editor
                 Check(turns == 0, "Reset gives fresh sweep timer");
                 movement.Tick(4);
                 Check(turns == 1, "First post-reset sweep ends normally");
-                for (int i = 3; i < GridModel.Rows; i++) Check(spawner.TryAdvance(), "Fill grid toward bottom");
+                for (int i = 3; i < GridModel.Rows; i++) Check(spawner.TryAdvanceAndLand(), "Fill grid toward bottom");
                 int standardCapacity = RunProgress.StandardRowWidth * GridModel.Rows;
-                Check(!spawner.TryAdvance() && blocked == 1 && grid.Model.Count == standardCapacity, "Blocked descent signals bottom without mutation");
+                Check(!spawner.TryAdvanceAndLand() && blocked == 1 && grid.Model.Count == standardCapacity, "Blocked descent signals bottom without mutation");
                 int clears = 0;
                 grid.FleetCleared += () => clears++;
                 foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>()) grid.SetColor(enemy.Id, EnemyColor.Red);

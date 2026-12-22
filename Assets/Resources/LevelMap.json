@@ -26,10 +26,20 @@
       "initialFleet": ["0rrr0", "rbrbr", "rrrrr", "00y00", "0yyy0"],
       "lineSpawns": ["0rrr0", "rbrbr", "rrrrr"]
     },
-    "special-ghost": {
+    "special-skull": {
       "possibleColors": ["Green", "Blue", "Yellow"],
-      "initialFleet": ["01110", "11111", "12121", "11111", "01110", "01010"],
+      "initialFleet": ["01110", "11111", "12121", "12121", "11111", "11211", "01110", "01010"],
       "lineSpawns": ["01110", "12121", "11111"]
+    },
+    "special-bass": {
+      "possibleColors": ["Green", "Blue", "Yellow", "Purple"],
+      "initialFleet": [
+        "bbbbbg",
+        "bgggyg",
+        "gpgygg",
+        "gggygb",
+        "bbbbgg"],
+      "lineSpawns": ["******", "******", "******"]
     },
     "level-1-fleet-01": {
       "possibleColors": [
@@ -1030,7 +1040,7 @@
     }
   },
   "fleetSubsets": {
-    "speed-run": ["special-mushroom", "special-ghost", "special-usa", "special-brazil"],
+    "speed-run": ["special-mushroom", "special-skull", "special-usa", "special-brazil", "special-bass"],
     "level-1": [
       "level-1-fleet-01",
       "level-1-fleet-02",

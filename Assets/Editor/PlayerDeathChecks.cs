@@ -21,7 +21,7 @@ namespace CandyCruisers.Editor
                 var enemy = ProgressionChecks.Add(grid, EnemyColor.Red, 2, GridModel.Rows - 1);
                 player.transform.position = new Vector3(enemy.transform.position.x, -4.6f, 0);
                 player.RefreshColor();
-                Check(player.Hit() && player.Lives == PlayerMovement.MaxLives - 1, "First hit spends a spare life");
+                Check(player.Hit() && player.Lives == PlayerMovement.StartingLives - 1, "First hit spends a spare life");
                 player.TickSurvival(3.1f);
                 Check(player.Hit() && player.Lives == 1, "Second hit spends the last spare, not the active life");
                 player.TickSurvival(3.1f);
@@ -80,7 +80,7 @@ namespace CandyCruisers.Editor
                     var session = grid.gameObject.AddComponent<GameSession>(); session.Configure(player);
                     var enemy = ProgressionChecks.Add(grid, EnemyColor.Blue, 2, GridModel.Rows - 1);
                     player.transform.position = new Vector3(enemy.transform.position.x, -4.6f, 0);
-                    for (int i = 0; i < PlayerMovement.MaxExtraLives; i++)
+                    for (int i = 0; i < PlayerMovement.StartingExtraLives; i++)
                     { player.Hit(); player.TickSurvival(4); }
                     player.transform.position = new Vector3(enemy.transform.position.x, -4.6f, 0);
                     Check(session.CheckPlayerContact(), "Replacement death starts");
@@ -238,7 +238,7 @@ namespace CandyCruisers.Editor
                     var ability = yellow.GetComponent<EnemyAbilities>();
                     Check(ability.BeginImitation(red), "Last Yellow starts transformation");
                     ability.Tick(EnemyAbilities.DefaultImitationSeconds);
-                    Check(deaths == 0 && player.Lives == PlayerMovement.MaxLives && player.Alive,
+                    Check(deaths == 0 && player.Lives == PlayerMovement.StartingLives && player.Alive,
                         "Last Yellow attachment leaves the player unharmed");
                     return;
                 }
@@ -251,7 +251,7 @@ namespace CandyCruisers.Editor
                     missile.Tick(.3f);
                     Check(missile.Finished, "Missile hits the player");
                 }
-                Check(deaths == 1 && player.Lives == PlayerMovement.MaxLives - 1 && !player.Alive &&
+                Check(deaths == 1 && player.Lives == PlayerMovement.StartingLives - 1 && !player.Alive &&
                     !player.FatallyDefeated && !player.Invulnerable,
                     "Missiles trigger recoverable death cues");
                 Check(!player.Hit() && deaths == 1, "Repeated hit cannot duplicate death animation");

@@ -129,7 +129,7 @@ namespace CandyCruisers.Editor
             var grid = GameObject.Find("Enemy Grid").GetComponent<EnemyGrid>();
             grid.GetComponent<GameSession>().LevelCatalog = null;
             var spawner = grid.GetComponent<EnemyRowSpawner>();
-            spawner.SpawnBatch(new[] { EnemyColor.Red, EnemyColor.Red, EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green,
+            spawner.SpawnBatchAndLand(new[] { EnemyColor.Red, EnemyColor.Red, EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green,
                 EnemyColor.Yellow, EnemyColor.Purple, EnemyColor.Blue, EnemyColor.Green, EnemyColor.Orange });
             grid.RefreshSpecials();
             foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>()) ability.Tick(.8f);

@@ -12,12 +12,15 @@ namespace CandyCruisers.Editor
             int intro = PlayerPrefs.GetInt(GameSession.MenuIntroSeenKey, 0);
             bool hadHighestLevel = PlayerPrefs.HasKey(GameSession.HighestReachedLevelKey);
             int highestLevel = PlayerPrefs.GetInt(GameSession.HighestReachedLevelKey, RunProgress.MinLevel);
+            bool hadLastStart = PlayerPrefs.HasKey(GameSession.LastRunStartLevelKey);
+            int lastStart = PlayerPrefs.GetInt(GameSession.LastRunStartLevelKey);
             var leaderboard = LocalLeaderboard.Entries();
             try
             {
                 PlayerPrefs.SetInt(GameSession.MenuIntroSeenKey, 1);
                 PlayerPrefs.DeleteKey(GameSession.HighestReachedLevelKey);
                 LocalLeaderboard.Clear();
+                PlayerPrefs.DeleteKey(GameSession.LastRunStartLevelKey);
                 CheckFirstLaunchIntro();
                 RunChecks();
             }
@@ -27,6 +30,8 @@ namespace CandyCruisers.Editor
                 else PlayerPrefs.DeleteKey(GameSession.MenuIntroSeenKey);
                 if (hadHighestLevel) PlayerPrefs.SetInt(GameSession.HighestReachedLevelKey, highestLevel);
                 else PlayerPrefs.DeleteKey(GameSession.HighestReachedLevelKey);
+                if (hadLastStart) PlayerPrefs.SetInt(GameSession.LastRunStartLevelKey, lastStart);
+                else PlayerPrefs.DeleteKey(GameSession.LastRunStartLevelKey);
                 if (leaderboard.Count > 0) LocalLeaderboard.Replace(leaderboard);
                 else LocalLeaderboard.Clear();
                 PlayerPrefs.Save();
@@ -53,6 +58,7 @@ namespace CandyCruisers.Editor
             CheckMenuGazeAnimation();
             CheckMenuIntroSkip();
             CheckLevelSelectUnlock();
+            CheckPreviousRunStartLevel();
             CheckLevelSelectTouches();
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
@@ -126,7 +132,8 @@ namespace CandyCruisers.Editor
                     Check(session.State == GameSession.RunState.MainMenu, "Empty scene enters the main menu");
                     Check(session.MainMenuLevelSelectVisible, "Level select appears once the main menu has settled");
                     int selected = session.StartLevel;
-                    Check(selected == 5, "Completed tutorials default the menu to regular level 1");
+                    Check(selected == PlayerPrefs.GetInt(GameSession.LastRunStartLevelKey, RunProgress.FirstRegularLevel),
+                        "Menu restores the previous run start level");
                     Check(!session.HandleMenuKey(KeyCode.T) && session.StartLevel == selected,
                         "The retired T shortcut does not select a special level");
                     Check(session.HandleMenuKey(KeyCode.Alpha1) && session.StartLevel == 5, "Typing one digit selects that start level");
@@ -170,7 +177,7 @@ namespace CandyCruisers.Editor
                     music.StopPlayback();
                     session.Tick(music.BeatDuration + .001f);
                     Check(session.State == GameSession.RunState.Playing &&
-                        grid.Model.Count == session.Progress.BatchEnemies, "Selected level start spawns that level's batch size");
+                        grid.Fleet.RemainingCount == session.Progress.BatchEnemies, "Selected level start spawns that level's batch size");
                     Check(grid.GetComponent<EnemyRowSpawner>().UnlockedColors().All(color => RunProgress.IsUnlocked(color, 12)),
                         "Selected start level drives opening eligibility");
                 }
@@ -446,6 +453,41 @@ namespace CandyCruisers.Editor
                     UnityEngine.Object.DestroyImmediate(session);
                 }
             });
+        }
+
+        private static void CheckPreviousRunStartLevel()
+        {
+            PlayerPrefs.SetInt(GameSession.HighestReachedLevelKey, 12);
+            PlayerPrefs.DeleteKey(GameSession.LastRunStartLevelKey);
+            WithMenu(false, (session, grid, player) =>
+                Check(session.StartLevel == RunProgress.FirstRegularLevel, "Existing players retain the previous default"));
+            foreach (int level in new[] { 8, RunProgress.SpecialLoopLevel, 2, RunProgress.TutorialCount })
+            {
+                WithMenu(false, (session, grid, player) =>
+                {
+                    session.LevelCatalog = null;
+                    session.StartLevel = level;
+                    session.StartRun();
+                    Check(PlayerPrefs.GetInt(GameSession.LastRunStartLevelKey) == level, "Run records its actual starting level");
+                    if (level != RunProgress.SpecialLoopLevel)
+                    {
+                        typeof(GameSession).GetMethod("AwardClear", System.Reflection.BindingFlags.NonPublic |
+                            System.Reflection.BindingFlags.Instance).Invoke(session, new object[] {
+                                session.Progress.NextThreshold - session.Progress.Defeated, true, 1, false });
+                        Check(session.Progress.Level == level + 1, "The run advances beyond its starting level");
+                    }
+                });
+                WithMenu(false, (session, grid, player) =>
+                {
+                    int expected = level == RunProgress.TutorialCount ? RunProgress.FirstRegularLevel : level;
+                    Check(session.StartLevel == expected, "New menu restores the previous run selection or tutorial graduation");
+                    session.StartLevel = 10;
+                    Check(PlayerPrefs.GetInt(GameSession.LastRunStartLevelKey) == expected,
+                        "Browsing the menu does not replace the previous run selection");
+                });
+            }
+            PlayerPrefs.DeleteKey(GameSession.LastRunStartLevelKey);
+            PlayerPrefs.DeleteKey(GameSession.HighestReachedLevelKey);
         }
 
         private static void CheckLevelSelectUnlock()

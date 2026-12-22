@@ -66,13 +66,37 @@ namespace CandyCruisers
         private readonly GridModel model;
         private readonly List<EnemyColor> colors = new List<EnemyColor>();
         private readonly List<EnemyColor> cleared = new List<EnemyColor>();
+        private readonly Dictionary<int, EnemyColor> reservedSpawns = new Dictionary<int, EnemyColor>();
         private IReadOnlyList<EnemyColor> spawnPalette;
         public IReadOnlyList<EnemyColor> Colors { get; }
         public IReadOnlyList<EnemyColor> SpawnPalette => spawnPalette;
         public FleetPlan ActivePlan { get; private set; }
         public FleetPlan PendingPlan { get; private set; }
         public int Count => model.Count;
+        public int PendingSpawnCount => reservedSpawns.Count;
+        public int RemainingCount => Count + PendingSpawnCount;
         public int ColorCount(EnemyColor color) => model.ColorCount(color);
+        public int RemainingColorCount(EnemyColor color)
+        {
+            int count = ColorCount(color);
+            foreach (var reservedColor in reservedSpawns.Values)
+                if (reservedColor == color) count++;
+            return count;
+        }
+        public bool IsSpawnReserved(int column, int row) => GridModel.InBounds(column, row) && reservedSpawns.ContainsKey(row * GridModel.Columns + column);
+        internal bool IsSpawnReserved(int column, int row, EnemyColor color) => GridModel.InBounds(column, row) &&
+            reservedSpawns.TryGetValue(row * GridModel.Columns + column, out var reservedColor) && reservedColor == color;
+        internal bool ReserveSpawn(int column, int row, EnemyColor color)
+        {
+            if (!GridModel.InBounds(column, row) || model.At(column, row) != null || IsSpawnReserved(column, row)) return false;
+            reservedSpawns.Add(row * GridModel.Columns + column, color);
+            Observe(color);
+            return true;
+        }
+        internal void ReleaseSpawn(int column, int row, EnemyColor color)
+        {
+            if (IsSpawnReserved(column, row, color)) reservedSpawns.Remove(row * GridModel.Columns + column);
+        }
         public List<EnemyColor> PresentColors() => model.AvailableColors();
         public List<EnemyColor> CopyColors() => new List<EnemyColor>(colors);
         public List<EnemyColor> BarColors() => colors.Count > 0 ? CopyColors() :
@@ -80,7 +104,7 @@ namespace CandyCruisers
         public bool IsCleared(EnemyColor color) => cleared.Contains(color);
         public int ClearedColorCount => cleared.Count;
         public List<EnemyColor> CopyClearedColors() => new List<EnemyColor>(cleared);
-        public bool AllColorsCleared => colors.Count > 0 && colors.TrueForAll(color => IsCleared(color) && ColorCount(color) == 0);
+        public bool AllColorsCleared => colors.Count > 0 && colors.TrueForAll(color => IsCleared(color) && RemainingColorCount(color) == 0);
         internal FleetState(GridModel model) { this.model = model; Colors = colors.AsReadOnly(); }
         public void Reserve(FleetPlan plan) => PendingPlan = plan;
         // Missing means unused, null means claimed or spent, a beat means awaiting handoff.
@@ -103,7 +127,7 @@ namespace CandyCruisers
             ActivePlan = plan;
             PendingPlan = null;
             spawnPalette = restrictSpawns ? plan.SpawnPalette : null;
-            // Actual registration fills Colors, including sparse development fleets.
+            // Reservations and registrations populate Colors, including sparse development fleets.
         }
         internal void Observe(EnemyColor color)
         {
@@ -112,14 +136,14 @@ namespace CandyCruisers
         }
         internal void MarkCleared(EnemyColor color)
         {
-            if (ColorCount(color) == 0 && colors.Contains(color) && !cleared.Contains(color)) cleared.Add(color);
+            if (RemainingColorCount(color) == 0 && colors.Contains(color) && !cleared.Contains(color)) cleared.Add(color);
         }
         public void ResetClearStreak() => cleared.Clear();
         public void ResetCycle()
         {
             IsTutorial = false;
             tutorialTimers.Clear();
-            colors.Clear(); cleared.Clear(); spawnPalette = null;
+            colors.Clear(); cleared.Clear(); reservedSpawns.Clear(); spawnPalette = null;
             ActivePlan = PendingPlan = null;
             // Useful for preview tools that reset history around an existing formation.
             foreach (var color in model.AvailableColors()) Observe(color);

@@ -104,7 +104,7 @@ namespace CandyCruisers.Editor
                 movement.SweepEnded += () =>
                 {
                     float before = enemy.transform.position.x;
-                    Check(spawner.TryAdvance(), "Contact spawns a new row");
+                    Check(spawner.TryAdvanceAndLand(), "Contact spawns a new row");
                     Near(enemy.transform.position.x, before, "Reindexing does not jump survivor sideways");
                     turns++;
                 };

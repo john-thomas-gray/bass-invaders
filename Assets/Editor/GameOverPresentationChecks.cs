@@ -229,12 +229,13 @@ namespace CandyCruisers.Editor
                     // Advance the silent fallback here; real audio arrival has separate frame checks.
                     spawnMusic.StopPlayback();
                     session.Tick(2);
-                    Check(frame.SpawnPulseActive && grid.Model.Count > 0, "The fleet-spawn event starts the rim pulse");
+                    Check(frame.SpawnPulseActive && grid.Fleet.PendingSpawnCount > 0, "The fleet-spawn event starts the rim pulse");
                     Check(Near(frame.SpawnPulseDuration, spawnMusic.BeatDuration), "The spawn event window retains beat timing");
                     frame.Refresh(0);
                     float pulseDuration = frame.SpawnPulseDuration;
                     var colors = lines.Select(line => line.startColor).ToArray();
                     var playerBounds = player.HitBounds;
+                    grid.FinishFormationMotion();
                     var enemy = grid.GetComponentInChildren<GridEnemy>();
                     var enemyBounds = enemy.HitBounds;
                     var contentPoints = new[] { player.transform.position, enemy.transform.position,

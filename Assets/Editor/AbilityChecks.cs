@@ -62,7 +62,7 @@ namespace CandyCruisers.Editor
                 missile.transform.position = player.transform.position + Vector3.up * 2;
                 player.Fire();
                 missile.Tick(2);
-                Check(missile.Finished && !player.Alive && player.Lives == PlayerMovement.MaxLives - 1 && !player.Fire(),
+                Check(missile.Finished && !player.Alive && player.Lives == PlayerMovement.StartingLives - 1 && !player.Fire(),
                     "Swept missile hit spends one life and disables player");
                 Check(!player.GetComponentInChildren<TongueShot>().Active && !player.Hit(), "Hit cancels tongue and cannot stack");
                 var position = player.transform.position;
@@ -72,7 +72,7 @@ namespace CandyCruisers.Editor
                 Check(player.Alive && player.Invulnerable && !player.Hit() && player.Fire(), "Respawn grants temporary protection");
                 player.GetComponentInChildren<TongueShot>().Cancel();
                 player.TickSurvival(1.6f);
-                Check(!player.Invulnerable && player.Hit() && player.Lives == PlayerMovement.MaxLives - 2, "Protection expires");
+                Check(!player.Invulnerable && player.Hit() && player.Lives == PlayerMovement.StartingLives - 2, "Protection expires");
                 player.TickSurvival(4);
                 UnityEngine.Object.DestroyImmediate(missile.gameObject);
                 var stray = UnityEngine.Object.Instantiate(projectile).GetComponent<EnemyMissile>();

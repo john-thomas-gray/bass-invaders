@@ -23,7 +23,7 @@ namespace CandyCruisers.Editor
                 Check(!session.CheckPlayerContact(), "Pause does not resolve contact");
                 session.Resume();
                 Check(session.CheckPlayerContact() && session.State == GameSession.RunState.Playing &&
-                    player.Lives == PlayerMovement.MaxLives - 1 && !player.ControlsLocked,
+                    player.Lives == PlayerMovement.StartingLives - 1 && !player.ControlsLocked,
                     "Touching last-row body spends one life before game over");
             });
             Fixture((grid, player, session) =>
@@ -31,7 +31,7 @@ namespace CandyCruisers.Editor
                 var enemy = Add(grid, 2);
                 player.transform.position = new Vector3(-2.8f, -4.6f, 0);
                 player.Move(1, 1);
-                Check(session.State == GameSession.RunState.Playing && player.Lives == PlayerMovement.MaxLives - 1 &&
+                Check(session.State == GameSession.RunState.Playing && player.Lives == PlayerMovement.StartingLives - 1 &&
                     player.transform.position.x < 0 &&
                     Mathf.Abs(player.HitBounds.max.x - enemy.HitBounds.min.x) < .0001f,
                     "Long player move stops at first body contact instead of tunneling");
@@ -42,7 +42,7 @@ namespace CandyCruisers.Editor
                 var movement = grid.GetComponent<EnemyGridMovement>();
                 movement.UseLegacyMovement = true;
                 movement.AdvanceDistance(3);
-                Check(session.State == GameSession.RunState.Playing && player.Lives == PlayerMovement.MaxLives - 1 &&
+                Check(session.State == GameSession.RunState.Playing && player.Lives == PlayerMovement.StartingLives - 1 &&
                     Mathf.Abs(enemy.HitBounds.max.x - player.HitBounds.min.x) < .0001f,
                     "Fast fleet movement stops at first body contact");
             });
@@ -54,7 +54,7 @@ namespace CandyCruisers.Editor
                 Check(session.State == GameSession.RunState.Playing && Mathf.Abs(player.transform.position.x + 2.9f) < .0001f,
                     "Wrapping does not sweep through enemies in the middle");
                 grid.transform.position += Vector3.left * 3;
-                Check(session.CheckPlayerContact() && player.Lives == PlayerMovement.MaxLives - 1,
+                Check(session.CheckPlayerContact() && player.Lives == PlayerMovement.StartingLives - 1,
                     "Contact at the wrapped destination still costs a life");
             });
             Fixture((grid, player, session) =>
@@ -81,7 +81,7 @@ namespace CandyCruisers.Editor
             {
                 var enemy = Add(grid, 2);
                 player.transform.position = new Vector3(enemy.transform.position.x, -4.6f, 0);
-                Check(session.CheckPlayerContact() && player.Lives == PlayerMovement.MaxLives - 1 &&
+                Check(session.CheckPlayerContact() && player.Lives == PlayerMovement.StartingLives - 1 &&
                     session.State == GameSession.RunState.Playing,
                     "First contact spends one life");
                 player.TickSurvival(3.1f);

@@ -298,10 +298,24 @@ namespace CandyCruisers
                 case Animation.LifeGain:
                     ClearEnemies();
                     for (int i = 0; i < 6; i++) Add((EnemyColor)i, 2, i);
-                    SpendSpare();
+                    if (Player.TutorialMode) Player.ResetForRun();
+                    while (Player.GrantLife()) { }
+                    if (Selected == Animation.LifeGain)
+                    {
+                        SpendSpare();
+                        Session.ClearCelebration.BarStarted += color =>
+                        {
+                            var colors = Session.DisplayedColorClearBarColors;
+                            int index = colors.IndexOf(color);
+                            if (index < 0) return;
+                            var position = Player.transform.position;
+                            position.x = Mathf.Lerp(-3, 3, (index + .5f) / colors.Count);
+                            Player.transform.position = position;
+                        };
+                    }
                     At(.5f, () => { foreach (var enemy in Grid.GetComponentsInChildren<GridEnemy>().ToArray())
                         Grid.ClearMatchingChain(enemy.Id, enemy.Color); });
-                    ScenarioSeconds = 18 * music.BeatDuration + 4;
+                    ScenarioSeconds = (Selected == Animation.LifeGain ? 18 : 6) * music.BeatDuration + 4;
                     break;
                 case Animation.LifeLoss:
                     At(.5f, () => { Player.ControlsLocked = false; Player.Hit(); });
@@ -311,7 +325,8 @@ namespace CandyCruisers
                     break;
                 case Animation.GameOver:
                     Session.Progress.RegisterClear(12, false);
-                    for (int i = 0; i < PlayerMovement.MaxExtraLives; i++) SpendSpare();
+                    if (Player.TutorialMode) Player.ResetForRun();
+                    for (int i = Player.ExtraLives; i > 0; i--) SpendSpare();
                     At(.5f, () => { Player.ControlsLocked = false; Player.Hit(true); });
                     ScenarioSeconds = GameSession.GameOverBlackoutBeats * music.BeatDuration + PlayerMeltDeath.Duration + 4;
                     break;

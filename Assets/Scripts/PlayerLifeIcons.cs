@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace CandyCruisers
@@ -15,7 +14,7 @@ namespace CandyCruisers
         public bool LossHandedOff { get; private set; }
         public float LossRotation => LossFlips ? -360 * Mathf.SmoothStep(0, 1,
             Mathf.Clamp01((Age - AnticipationSeconds) / (ApexSeconds - AnticipationSeconds))) : 0;
-        private const int LayoutSlots = 3;
+        private const int LayoutSlots = PlayerMovement.MaxExtraLives;
         public int ConsumedSlot { get; private set; } = -1;
         public bool Active => ConsumedSlot >= 0;
         public bool Started => Active && Age > 0;
@@ -23,12 +22,9 @@ namespace CandyCruisers
         public float TravelProgress => Mathf.Clamp01(Age / Duration);
         public PlayerLifeGainAnimation Gain { get; } = new PlayerLifeGainAnimation();
         public LifeSlimeChoreography Choreography { get; } = new LifeSlimeChoreography();
-        public EnemyColor? RewardColor { get; private set; }
         private readonly LifeSlimeArtwork artwork = new LifeSlimeArtwork();
         private readonly LifeSlimeArtwork travelingArtwork = new LifeSlimeArtwork();
-        private readonly List<int> pendingGains = new List<int>();
-        private readonly HashSet<int> reservedGains = new HashSet<int>();
-        public bool Animating => Active || Gain.Active || pendingGains.Count > 0 || reservedGains.Count > 0 || Choreography.Flipping;
+        public bool Animating => Active || Gain.Active || Choreography.Flipping;
 
         public void BeginLoss(int slot, bool? flip = null)
         {
@@ -36,87 +32,19 @@ namespace CandyCruisers
             if (slot < 0 || slot >= PlayerMovement.MaxExtraLives) return;
             ConsumedSlot = slot;
             LossFlips = flip ?? presentationRandom.Next(3) == 0;
-            pendingGains.RemoveAll(pending => pending >= slot);
-            reservedGains.RemoveWhere(reserved => reserved >= slot);
-            if (Gain.Active && Gain.Slot >= slot)
-            {
-                Gain.Reset();
-                RewardColor = null;
-            }
+            if (Gain.Active && Gain.Slot >= slot) Gain.Reset();
         }
 
         public void Reset()
         {
             ResetLoss(); Gain.Reset(); Choreography.Reset();
-            RewardColor = null;
-            pendingGains.Clear(); reservedGains.Clear();
         }
-        public void ClearRewardColor() => RewardColor = null;
         public void Dispose() { artwork.Dispose(); travelingArtwork.Dispose(); }
 
-        public void BeginGain(int slot, GameplayMusicPlayer music = null)
+        public void BeginRewardHandoff(int slot, Bounds takeoff, Color color, float flightDuration, float entranceDuration, int count = 1)
         {
-            if (slot < 0 || slot >= PlayerMovement.MaxExtraLives || IsGainPending(slot)) return;
-            pendingGains.Add(slot);
-            StartNextGain(music);
-        }
-
-        public void ReserveGain(int slot)
-        {
-            if (slot >= 0 && slot < PlayerMovement.MaxExtraLives && !IsGainPending(slot)) reservedGains.Add(slot);
-        }
-
-        public void ScheduleWaveGain(int slot, GameplayMusicPlayer music, float spikeTime, int barIndex, int barCount,
-            bool overlappingWave = false, EnemyColor? rewardColor = null, float entranceDuration = -1, float screenWidthsPerSecond = 0)
-        {
-            if (slot < 0 || slot >= PlayerMovement.MaxExtraLives || IsGainPending(slot)) return;
-            RewardColor = rewardColor;
-            Gain.Begin(slot, music, spikeTime, barIndex, barCount, overlappingWave, entranceDuration, screenWidthsPerSecond);
-        }
-
-        public float RewardScreenSpeed(PlayerMovement player)
-        {
-            var camera = Camera.main;
-            if (camera == null) return 0;
-            bool mobile = Application.isMobilePlatform;
-#if UNITY_EDITOR
-            mobile |= GameSession.ForceMobileMenuForTests;
-#endif
-            return player.MovementSpeedFor(mobile) / (2 * camera.orthographicSize * camera.aspect);
-        }
-
-        public float RewardEntranceDuration(PlayerMovement player, int barIndex, int barCount)
-        {
-            var camera = Camera.main;
-            if (camera == null) return 1.5f;
-            bool mobile = Application.isMobilePlatform;
-#if UNITY_EDITOR
-            mobile |= GameSession.ForceMobileMenuForTests;
-#endif
-            float scale = GameSession.GuiScaleFor(mobile, camera.pixelWidth, camera.pixelHeight);
-            float width = camera.pixelWidth / scale, height = camera.pixelHeight / scale;
-            var left = camera.WorldToViewportPoint(new Vector3(-3, -5.25f));
-            var right = camera.WorldToViewportPoint(new Vector3(3, -5.25f));
-            var bars = new Rect(left.x * width + 10, (1 - left.y) * height, (right.x - left.x) * width - 20, 5);
-            float pixelsPerSecond = RewardScreenSpeed(player) * width;
-            return PlayerLifeGainAnimation.EntranceDurationFor(bars, PlayerRect(player, width, height).size,
-                width, pixelsPerSecond, barIndex, barCount);
-        }
-
-        public void ReleaseGain(int slot, GameplayMusicPlayer music = null, float? appearanceBeat = null)
-        {
-            if (!reservedGains.Remove(slot)) return;
-            BeginGain(slot, music);
-        }
-
-        public bool IsGainPending(int slot) => Gain.Active && Gain.Slot == slot ||
-            pendingGains.Contains(slot) || reservedGains.Contains(slot);
-
-        private void StartNextGain(GameplayMusicPlayer music)
-        {
-            if (Active || Gain.Active || pendingGains.Count == 0) return;
-            int slot = pendingGains[0]; pendingGains.RemoveAt(0);
-            Gain.Begin(slot, music);
+            ResetLoss();
+            Gain.Begin(slot, takeoff, color, flightDuration, entranceDuration, count);
         }
 
         public void HandOffLoss() => LossHandedOff = true;
@@ -131,26 +59,24 @@ namespace CandyCruisers
                 Age = Mathf.Min(Duration, Age + seconds);
                 if (Age >= Duration) ResetLoss();
             }
-            Gain.Tick(seconds, music);
-            StartNextGain(music);
         }
 
         public static float BeatScale(float beat) => 1 + .09f * GameplayMusicPlayer.BeatPulse(beat);
         public const float SizeScale = 1.3f;
-        public static Rect RowRect(float x, float y, int viewHeight)
+        public static Rect RowRect(float x, float y, int viewHeight, float availableWidth = float.PositiveInfinity)
         {
             float size = (viewHeight < 400 ? 10 : viewHeight < 600 ? 14 : 18) * SizeScale;
             float center = viewHeight < 400 ? 46 : 50;
-            return new Rect(x + 2, y + center - size / 2, 96, size);
+            float pitch = size * 1.09f * MagicPowerPresentation.TextGrowthScale(EnemyPalette.Colors.Count, 0) + 4;
+            return new Rect(x + 2, y + center - size / 2, Mathf.Max(1, Mathf.Min(pitch * LayoutSlots, availableWidth - 2)), size);
         }
         public static float ProgressOffset(int viewHeight) => viewHeight < 400 ? 68 : viewHeight < 600 ? 76 : 78;
         public static Rect IconRect(Rect row, int slot, float scale = 1)
         {
             float cell = row.width / LayoutSlots;
-            float size = Mathf.Min(20 * SizeScale, Mathf.Min(row.height, cell - 8));
-            // Fixed spacing leaves room for the largest bonus without moving the icons on a beat.
-            float pitch = size * 1.09f * MagicPowerPresentation.TextGrowthScale(EnemyPalette.Colors.Count, 0) + 4;
-            var center = new Vector2(row.x + cell * .5f + slot * pitch, row.center.y);
+            float peakGrowth = 1.09f * MagicPowerPresentation.TextGrowthScale(EnemyPalette.Colors.Count, 0);
+            float size = Mathf.Min(20 * SizeScale, Mathf.Min(row.height, Mathf.Max(1, (cell - 4) / peakGrowth)));
+            var center = new Vector2(row.x + cell * (slot + .5f), row.center.y);
             size *= scale;
             return new Rect(center.x - size / 2, center.y - size / 2, size, size);
         }
@@ -264,7 +190,11 @@ namespace CandyCruisers
             float scale = GameSession.GuiScaleFor(mobile, camera.pixelWidth, camera.pixelHeight);
             float width = camera.pixelWidth / scale, height = camera.pixelHeight / scale;
             var left = camera.WorldToViewportPoint(new Vector3(-3, 5.3f));
-            var row = RowRect(left.x * width + 10, (1 - left.y) * height, Mathf.RoundToInt(height));
+            var right = camera.WorldToViewportPoint(new Vector3(3, 5.3f));
+            var session = player.Music != null ? player.Music.GetComponent<GameSession>() : null;
+            float textWidth = (right.x - left.x) * width - 20 - (session != null && session.PauseButtonVisible ? 54 : 0);
+            var row = GameSession.GameplayLifeRowRect(left.x * width + 10, (1 - left.y) * height, textWidth,
+                Mathf.RoundToInt(height));
             var destination = PlayerRect(player, width, height);
             var apex = LossDisplayRect(IconRect(row, Mathf.Max(0, ConsumedSlot)), destination, ApexProgress, width / 2,
                 LossPlayfieldRect(camera, width, height));
@@ -281,7 +211,12 @@ namespace CandyCruisers
             var visuals = CharacterVisuals.Ensure(player.gameObject);
             artwork.Bind(visuals); travelingArtwork.Bind(visuals);
             if (Camera.main == null) return new Rect(width / 2 - 20, height * .9f, 40, 32);
-            var body = visuals.HitBounds;
+            return ProjectArtworkRect(visuals.HitBounds, width, height);
+        }
+
+        private Rect ProjectArtworkRect(Bounds body, float width, float height)
+        {
+            if (Camera.main == null) return new Rect(width / 2 - 20, height * .9f, 40, 32);
             var lo = Camera.main.WorldToViewportPoint(body.min);
             var hi = Camera.main.WorldToViewportPoint(body.max);
             return artwork.FromBodyRect(new Rect(lo.x * width, (1 - hi.y) * height,
@@ -295,20 +230,11 @@ namespace CandyCruisers
         {
             Rect destination = PlayerRect(player, screenWidth, screenHeight);
             var color = player.AccentColor;
-            Rect bars = new Rect(20, screenHeight - 20, screenWidth - 40, 5);
-            if (Camera.main != null)
-            {
-                var camera = Camera.main;
-                var left = camera.WorldToViewportPoint(new Vector3(-3, -5.25f));
-                var right = camera.WorldToViewportPoint(new Vector3(3, -5.25f));
-                bars = new Rect(left.x * screenWidth + 10, (1 - left.y) * screenHeight,
-                    (right.x - left.x) * screenWidth - 20, 5);
-            }
             for (int slot = 0; slot < PlayerMovement.MaxExtraLives; slot++)
             {
                 bool consuming = Active && slot == ConsumedSlot;
                 if (consuming && LossHandedOff) continue;
-                if (!consuming && (slot >= player.ExtraLives || IsGainPending(slot))) continue;
+                if (!consuming && (slot >= player.ExtraLives || Gain.PendingSlot(slot))) continue;
                 var rect = IconRect(row, slot, consuming ? 1 : Choreography.Scale);
                 if (consuming)
                     DrawGrowing(travelingArtwork, LossDisplayRect(rect, destination, TravelProgress, screenWidth / 2,
@@ -325,16 +251,20 @@ namespace CandyCruisers
                         Choreography.FlipVerticalScale);
                 }
             }
-            if (Gain.Visible)
+            if (Gain.Outgoing)
             {
-                var clip = PlayerLifeGainAnimation.StageClip(bars, screenHeight);
-                var rect = Gain.DisplayRect(artwork.Fit(IconRect(row, Gain.Slot)), bars, destination.size, screenWidth,
-                    LossPlayfieldRect(Camera.main, screenWidth, screenHeight), growth,
-                    GameSession.ColorClearBarPeakScale(Camera.main, player, screenHeight));
-                rect.position -= clip.position;
-                GUI.BeginGroup(clip);
-                try { DrawGrowing(travelingArtwork, rect, color, opacity, growth, rotation: Gain.Rotation); }
-                finally { GUI.EndGroup(); }
+                var field = LossPlayfieldRect(Camera.main, screenWidth, screenHeight);
+                var tint = Color.Lerp(Gain.TakeoffColor, color, Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.8f, 1, Gain.TravelProgress)));
+                float flightGrowth = Mathf.Lerp(1, growth, Mathf.SmoothStep(0, 1, Gain.TravelProgress));
+                for (int index = 0; index < Gain.Count; index++)
+                {
+                    var tally = artwork.Fit(IconRect(row, Gain.Slot + index, Choreography.Scale));
+                    var takeoff = Gain.TakeoffBounds;
+                    float direction = takeoff.center.x > 0 ? -1 : 1;
+                    takeoff.center += Vector3.right * (direction * takeoff.size.x * index);
+                    var departure = ProjectArtworkRect(takeoff, screenWidth, screenHeight);
+                    DrawGrowing(travelingArtwork, Gain.FlightRect(departure, tally, field, flightGrowth), tint, opacity, flightGrowth);
+                }
             }
         }
 

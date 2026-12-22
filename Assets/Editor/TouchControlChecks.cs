@@ -147,6 +147,24 @@ namespace CandyCruisers.Editor
                     player.TickPointerMovement(1);
                     Check(shots == 6, "Canceled gestures cannot resume or fire later");
                 });
+                SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+                {
+                    ProgressionChecks.Add(grid, EnemyColor.Red, 1, 0);
+                    player.RefreshColor();
+                    grid.BeginSideEntrance();
+                    Vector2 tap = Camera.main.WorldToScreenPoint(player.transform.position + new Vector3(1, 1, 0));
+                    player.BeginPointer(tap, true);
+                    player.EndPointer(tap, false);
+                    Check(!tongue.Active, "Touch cannot fire during a special entrance");
+                    grid.FinishFormationMotion();
+                    player.TickPointerMovement(1);
+                    Check(!tongue.Active && Mathf.Abs(player.transform.position.x - 1) < .001f,
+                        "Entrance taps move without queuing a shot after landing");
+                    player.BeginPointer(tap, true);
+                    player.EndPointer(tap, false);
+                    player.TickPointerMovement(1);
+                    Check(tongue.Active, "A new touch fires after the special fleet lands");
+                });
                 CheckMovementFireGuard();
             }
             finally { if (cameraRoot != null) UnityEngine.Object.DestroyImmediate(cameraRoot); }

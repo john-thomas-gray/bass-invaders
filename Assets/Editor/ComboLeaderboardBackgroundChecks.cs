@@ -259,7 +259,7 @@ namespace CandyCruisers.Editor
                 session.Configure(player);
                 if (!Application.isPlaying) InvokeLifecycle(session, "OnEnable");
                 if (fatalHit)
-                    for (int i = 0; i < PlayerMovement.MaxExtraLives; i++)
+                    for (int i = 0; i < PlayerMovement.StartingExtraLives; i++)
                     { player.Hit(); player.TickSurvival(4); }
                 AdvanceCombo(session, 3);
                 if (fatalHit) Check(player.Hit(), "Last-life hit starts fatal defeat");
@@ -359,10 +359,13 @@ namespace CandyCruisers.Editor
             foreach (int height in new[] { 320, 540, 844, 1278 })
             foreach (float width in new[] { 200f, 300f, 440f })
             {
-                var lives = PlayerLifeIcons.RowRect(10, 20, height);
+                var lives = GameSession.GameplayLifeRowRect(10, 20, width, height);
                 var score = GameSession.GameplayScoreRect(10, 20, width, height);
                 var level = GameSession.GameplayLevelRect(10, 20, width);
                 var combo = GameSession.ComboMultiplierRestRect(10, width, 20, height);
+                var lastLife = PlayerLifeIcons.IconRect(lives, PlayerMovement.MaxExtraLives - 1, PlayerLifeIcons.BeatScale(0));
+                Check(lastLife.center.x + lastLife.width * 1.35f / 2 < combo.xMin,
+                    "All five life icons fit to the left of the combo multiplier");
                 Check(Mathf.Abs(score.xMin - PlayerLifeIcons.IconRect(lives, 0).xMin) < .001f && score.yMax < lives.yMin,
                     "Score and first extra life share a left edge in separate rows");
                 Check(Mathf.Abs(combo.xMax - level.xMax) < .001f && Mathf.Abs(level.xMax - (10 + width)) < .001f,

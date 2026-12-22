@@ -45,6 +45,8 @@ namespace CandyCruisers.Editor
                 if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable",
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(session, null);
                 session.GetComponent<GameplayMusicPlayer>().StopPlayback();
+                player.Hit(); player.TickSurvival(4);
+                RewardWaveChecks.FollowCelebrationBars(session, player);
                 var first = ProgressionChecks.Add(grid, EnemyColor.Blue, 0, 0);
                 var last = ProgressionChecks.Add(grid, EnemyColor.Red, 2, 0);
                 grid.ClearMatchingChain(first.Id, EnemyColor.Blue);
@@ -126,10 +128,12 @@ namespace CandyCruisers.Editor
                 player.Configure(grid, tongue, playerObject.GetComponentInChildren<SpriteRenderer>());
                 var session = root.AddComponent<GameSession>();
                 session.Configure(player);
+                RewardWaveChecks.FollowCelebrationBars(session, player);
                 typeof(GameSession).GetMethod("OnEnable", System.Reflection.BindingFlags.Instance |
                     System.Reflection.BindingFlags.NonPublic).Invoke(session, null);
                 var music = root.GetComponent<GameplayMusicPlayer>();
                 music.StopPlayback();
+                player.Hit(); player.TickSurvival(4);
                 SpawnOverride.Enabled = true;
                 SpawnOverride.Types = 1 << (int)EnemyColor.Blue;
                 var target = ProgressionChecks.Add(grid, EnemyColor.Red, 2, 0);
@@ -159,12 +163,14 @@ namespace CandyCruisers.Editor
                 session.Tick(.002f);
                 Check(grid.Model.Count == 0 && session.ClearCelebration.Finished,
                     "Last bar disappears before the following-beat spawn");
-                session.Tick(music.BeatDuration + .001f);
-                Check(grid.Model.ColorCount(EnemyColor.Blue) == session.Progress.BatchEnemies && player.ReadyColor == EnemyColor.Blue,
+                session.Tick(player.LifeIcons.Gain.Duration + music.BeatDuration + .001f);
+                Check(grid.Fleet.RemainingColorCount(EnemyColor.Blue) == session.Progress.BatchEnemies && player.ReadyColor == EnemyColor.Blue,
                     "The reserved fleet and player use the same planned color");
                 Check(player.DisplayColor == EnemyPalette.Get(EnemyColor.Blue) && !player.CelebrationColor.HasValue,
                     "Removing the celebration tint cannot recolor the player on the spawn frame");
 
+                grid.FinishFormationMotion();
+                player.Hit(); player.TickSurvival(4);
                 tongue.TryFire(EnemyColor.Blue, 10, true);
                 var bottom = grid.View(grid.Model.At(2, session.Progress.BatchRows - 1).Id).GetComponentInChildren<SpriteRenderer>().bounds.min.y;
                 tongue.Tick((bottom - tongue.transform.position.y) / 56 + .001f, grid);
@@ -175,9 +181,9 @@ namespace CandyCruisers.Editor
                 player.RefreshColor();
                 session.Tick(session.ClearCelebration.PlaybackDuration);
                 Check(grid.Model.Count == 0, "Magic refill also keeps the last bar-removal frame empty");
-                session.Tick(music.BeatDuration + .001f);
+                session.Tick(player.LifeIcons.Gain.Duration + music.BeatDuration + .001f);
                 Check(player.ReadyColor == EnemyColor.Red && player.DisplayColor == EnemyPalette.Get(EnemyColor.Red) &&
-                    grid.Model.ColorCount(EnemyColor.Red) > 0,
+                    grid.Fleet.RemainingColorCount(EnemyColor.Red) > 0,
                     "The next celebration ends on a color in the new reserved fleet");
             }
             finally
@@ -210,11 +216,13 @@ namespace CandyCruisers.Editor
             {
                 var session = grid.gameObject.AddComponent<GameSession>();
                 session.Configure(player);
+                RewardWaveChecks.FollowCelebrationBars(session, player);
                 if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable", System.Reflection.BindingFlags.Instance |
                     System.Reflection.BindingFlags.NonPublic).Invoke(session, null);
                 if (session.OpeningWarningActive) session.HandleMenuKey(KeyCode.Space);
                 var music = grid.GetComponent<GameplayMusicPlayer>();
                 music.StopPlayback();
+                player.Hit(); player.TickSurvival(4);
                 float beat = music.BeatDuration;
                 int arrivals = 0, removals = 0;
                 session.WaveSpawned += () => arrivals++;
@@ -242,7 +250,7 @@ namespace CandyCruisers.Editor
                 session.Tick(longFrame ? 100 : .002f);
                 if (partial)
                 {
-                    Check(removals == bars && grid.Model.Count == session.Progress.BatchEnemies &&
+                    Check(removals == bars && grid.Fleet.RemainingCount == session.Progress.BatchEnemies &&
                         session.State == GameSession.RunState.Playing && arrivals == 1,
                         "Partial bars power down together and the next fleet begins on the fallback downbeat");
                     session.Tick(1);
@@ -258,12 +266,17 @@ namespace CandyCruisers.Editor
                 Check(grid.Model.Count == 0 && player.DisplayColor == heldColor, "Pause freezes the post-bar beat wait and final player color");
                 session.Resume(); music.StopPlayback();
                 session.Tick(0); session.Tick(-1); session.Tick(beat - .001f);
-                Check(grid.Model.Count == 0 && arrivals == 0 && !player.Fire() && !player.ControlsLocked &&
+                Check(grid.Model.Count == 0 && arrivals == 0 && !player.Fire() && player.ControlsLocked == player.LifeIcons.Gain.Active &&
                     player.DisplayColor == heldColor && removals == bars,
                     "The empty field and final color hold until the next beat, without replaying bar removals");
                 session.Tick(.002f);
-                Check(grid.Model.Count == session.Progress.BatchEnemies && session.State == GameSession.RunState.Playing && arrivals == 1,
-                    "Next fleet begins spawning on the following beat");
+                if (player.LifeIcons.Gain.Active)
+                {
+                    Check(arrivals == 0 && player.ControlsLocked, "The next fleet waits for the replacement entrance");
+                    session.Tick(player.LifeIcons.Gain.Duration);
+                }
+                Check(grid.Fleet.RemainingCount == session.Progress.BatchEnemies && session.State == GameSession.RunState.Playing && arrivals == 1,
+                    "Next fleet begins spawning after the handoff");
                 session.Tick(1);
                 Check(arrivals == 1 && !session.ClearCelebration.Active && !player.CelebrationColor.HasValue,
                     "The next beat spawns one batch and ends the held celebration");
@@ -303,11 +316,13 @@ namespace CandyCruisers.Editor
             {
                 var session = grid.gameObject.AddComponent<GameSession>();
                 session.Configure(player);
+                RewardWaveChecks.FollowCelebrationBars(session, player);
                 if (session.OpeningWarningActive) session.HandleMenuKey(KeyCode.Space);
                 if (!single) session.Progress.Reset(2);
                 var music = grid.GetComponent<GameplayMusicPlayer>();
                 music.StopPlayback();
                 if (lifeAwarded) { player.Hit(); player.TickSurvival(4); }
+                else SpecialEnemyChecks.FillExtraLives(player);
                 var clip = AudioClip.Create(single ? GameplayMusicPlayer.CountingResourceName : "DiscoDescent", 44100 * 20, 1, 44100, false);
                 try
                 {
@@ -338,17 +353,18 @@ namespace CandyCruisers.Editor
                     float clearBeat = music.BeatPosition;
                     bool partialSet = partial && !single;
                     int bars = single ? 1 : partial ? 2 : 3;
-                    float minimumBarBeats = partialSet ? 1 : bars * (orangeIntroduced ? 1.5f : 2);
                     bool rewarded = lifeAwarded && !partialSet;
-                    float downbeat = GameSession.RefillArrivalBeat(music, clearBeat, minimumBarBeats, !partialSet);
+                    bool automatic = !partialSet && !lifeAwarded;
+                    float minimumBarBeats = partialSet ? 1 : bars * (automatic ? .5f : orangeIntroduced ? 1.5f : 2);
+                    float downbeat = GameSession.RefillArrivalBeat(music, clearBeat, minimumBarBeats, rewarded);
                     if (rewarded)
                         Near(music.BeatPositionAtTime(began + session.ClearCelebration.PlaybackDuration) +
                             GameSession.FullSetFleetArrivalBeats, downbeat,
                             "An incoming life does not add measures to the three-beat hold");
-                    float spawnBeat = downbeat - (partialSet ? 1 : GameSession.FullSetFleetArrivalBeats);
+                    float spawnBeat = automatic ? clearBeat + minimumBarBeats : downbeat - (partialSet ? 1 : GameSession.FullSetFleetArrivalBeats);
                     float barBeats = partialSet ? GameSession.ColorClearBarSequenceBeats(clearBeat, spawnBeat, 0) : minimumBarBeats;
                     float barStep = GameSession.ColorClearBarStepBeats(barBeats, bars);
-                    float startBeat = (partialSet ? spawnBeat : downbeat) - barBeats;
+                    float startBeat = (rewarded ? downbeat : spawnBeat) - barBeats;
                     Near(session.ClearCelebration.PlaybackDuration, music.SecondsAtBeat(spawnBeat) - began,
                         "Alignment time is included before the removals, including through tempo changes");
                     Check(startBeat + .0001f >= clearBeat, "Bar animation never starts before the clear");
@@ -397,11 +413,16 @@ namespace CandyCruisers.Editor
                     if (longFrame)
                     {
                         SeekBeat(music, downbeat + .1f); session.Tick(.001f);
+                        if (rewarded)
+                        {
+                            Check(removals == bars && arrivals == 0 && player.LifeIcons.Gain.Active && player.ControlsLocked,
+                                "Crossing the final bounce starts the handoff before spawning");
+                            SeekBeat(music, music.BeatPositionAtTime(music.PlaybackSeconds + player.LifeIcons.Gain.Duration + .01f));
+                            session.Tick(.001f);
+                        }
                         Check(removals == bars && arrivals == 1 && session.State == GameSession.RunState.Playing,
-                            "A frame crossing the final removal and spawn beat delivers both without an extra-frame delay");
-                        foreach (var presentation in grid.GetComponentsInChildren<EnemyPresentation>())
-                            Check(!presentation.IsPhasing && presentation.SpawnOpacity == 1,
-                                "A frame crossing the arrival downbeat catches the spawn animation up to its finished pose");
+                            "The next wave starts once the removal and any player handoff finish");
+                        Check(grid.Model.Count == 0 && grid.Fleet.PendingSpawnCount > 0, "A crossing frame starts the three-beat warp without creating enemies early");
                         session.Tick(100); Check(arrivals == 1, "Long-frame arrival occurs once");
                         return;
                     }
@@ -414,7 +435,7 @@ namespace CandyCruisers.Editor
                         SeekBeat(music, spawnBeat + .1f);
                         session.Tick(.001f);
                         Check(removals == bars && arrivals == 1 && session.State == GameSession.RunState.Playing &&
-                            grid.Model.Count == session.Progress.BatchEnemies,
+                            grid.Fleet.RemainingCount == session.Progress.BatchEnemies,
                             "All partial bars power down together before the fleet finishes on the planned downbeat");
                         CheckArrivalFinish(session, grid, music, clip);
                         session.Tick(100);
@@ -429,14 +450,19 @@ namespace CandyCruisers.Editor
                         Check(removals == i && arrivals == 0, "Each bar remains until its scheduled removal beat");
                         SeekBeat(music, removalBeat + .1f);
                         session.Tick(.001f);
-                        Check(removals == i + 1 && arrivals == (i == bars - 1 ? 1 : 0),
-                            "Each full bar follows its scheduled interval, with the last bar starting the fleet's grow-in immediately");
+                        Check(removals == i + 1 && arrivals == (i == bars - 1 && !rewarded ? 1 : 0),
+                            "Each full bar follows its scheduled interval");
                     }
                     player.TickSurvival(0);
-                    if (rewarded) Check(player.LifeIcons.Gain.Visible && player.LifeIcons.Gain.TravelProgress > 0,
-                        "The rewarded life has bounced off the final rising bar when the fleet starts arriving");
+                    if (rewarded)
+                    {
+                        Check(player.LifeIcons.Gain.Active && player.ControlsLocked && arrivals == 0,
+                            "The final bounce starts the outgoing player handoff");
+                        SeekBeat(music, music.BeatPositionAtTime(music.PlaybackSeconds + player.LifeIcons.Gain.Duration + .01f));
+                        session.Tick(.001f);
+                    }
                     Check(arrivals == 1 && session.State == GameSession.RunState.Playing &&
-                        grid.Model.Count == session.Progress.BatchEnemies && !session.ClearCelebration.Active,
+                        grid.Fleet.RemainingCount == session.Progress.BatchEnemies && !session.ClearCelebration.Active,
                         "The final bar clears on beat four and the fleet finishes growing on the next beat one");
                     CheckArrivalFinish(session, grid, music, clip);
                     session.Tick(100);
@@ -487,27 +513,24 @@ namespace CandyCruisers.Editor
         private static void CheckArrivalFinish(GameSession session, EnemyGrid grid, GameplayMusicPlayer music,
             AudioClip clip)
         {
-            var presentations = grid.GetComponentsInChildren<EnemyPresentation>();
+            var portals = Array.FindAll(grid.GetComponentsInChildren<SummonPortal>(), portal => !portal.Dispersing);
             float startBeat = music.BeatPosition;
             float landingBeat = startBeat + EnemyGrid.FleetEntranceBeats;
-            Check(grid.FormationMoving, "Every fleet holds movement during its four-beat entrance");
-            SeekBeat(music, startBeat + EnemyGrid.FleetEntranceBeats / 2);
-            foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>()) ability.Tick(0);
+            Check(grid.FormationMoving && grid.Model.Count == 0 && portals.Length > 0, "Every fleet holds movement during its three-beat warp");
+            SeekBeat(music, startBeat + EnemyGrid.FleetEntranceBeats / 2f);
             grid.TickFormationMotion(0);
-            foreach (var presentation in presentations)
-                Check(presentation.IsPhasing && presentation.SpawnOpacity > 0 && presentation.SpawnOpacity < 1,
-                    "Spawn animation remains active halfway through the four beats");
-            float opacity = presentations[0].SpawnOpacity;
+            foreach (var portal in portals)
+                Check(portal.Progress > 0 && portal.Progress < 1, "Summoning portals are active halfway through the entrance");
+            float progress = portals[0].Progress;
             session.Pause(); session.Tick(100);
-            foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>()) ability.Tick(100);
-            Check(presentations[0].SpawnOpacity == opacity, "Pause freezes the clock-aligned arrival pose");
+            Check(portals[0].Progress == progress && grid.Model.Count == 0, "Pause freezes the clock-aligned portals");
             session.Resume(); music.Source.clip = clip; music.Source.pitch = 0; music.Source.Play();
             SeekBeat(music, landingBeat + .01f);
-            foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>()) ability.Tick(0);
             grid.TickFormationMotion(0);
+            var presentations = grid.GetComponentsInChildren<EnemyPresentation>();
+            Check(presentations.Length == portals.Length && !grid.FormationMoving, "Enemies materialize after three soundtrack beats");
             foreach (var presentation in presentations)
-                Check(!grid.FormationMoving && !presentation.IsPhasing && presentation.SpawnOpacity == 1,
-                    "Every enemy finishes its arrival after four soundtrack beats");
+                Check(!presentation.IsPhasing && presentation.SpawnOpacity == 1, "Every enemy materializes fully visible");
             foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>())
             {
                 ability.BeginSpawnEffect();

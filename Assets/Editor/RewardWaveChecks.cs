@@ -8,6 +8,7 @@ namespace CandyCruisers.Editor
     {
         public static void Run()
         {
+            CheckMissedBounce();
             CelebrationFleetChecks.Run();
             CheckPeakContact();
             CheckClearOrder();
@@ -93,6 +94,175 @@ namespace CandyCruisers.Editor
             JackpotChecks.Run();
             Debug.Log("Reward wave checks passed: ordered spikes, fixed-width slots, holds, long frames, partial sets and collision-safe trampoline flips.");
         }
+        internal static void FollowCelebrationBars(GameSession session, PlayerMovement player)
+        {
+            session.ClearCelebration.BarStarted += color => PositionOnBar(session, player, color);
+        }
+
+        private static void PositionOnBar(GameSession session, PlayerMovement player, EnemyColor color)
+        {
+            var camera = Camera.main;
+            if (camera == null) return;
+            var colors = session.DisplayedColorClearBarColors;
+            int index = colors.IndexOf(color);
+            if (index < 0) return;
+            float x = Mathf.Lerp(-3, 3, (index + .5f) / colors.Count);
+            player.transform.position = new Vector3(x, player.transform.position.y, player.transform.position.z);
+        }
+
+        private static void CheckMissedBounce()
+        {
+            var camera = Camera.main;
+            bool createdCamera = camera == null;
+            if (createdCamera)
+            {
+                camera = new GameObject("Celebration check camera", typeof(Camera)).GetComponent<Camera>();
+                camera.tag = "MainCamera";
+                camera.orthographic = true;
+                camera.orthographicSize = 6;
+                camera.transform.position = Vector3.back * 10;
+            }
+            bool previousMobile = GameSession.ForceMobileMenuForTests;
+            float previousAspect = camera.aspect;
+            float previousSize = camera.orthographicSize;
+            try
+            {
+                foreach (bool mobile in new[] { false, true })
+                foreach (int rate in new[] { 30, 60, 120 })
+                foreach (int missIndex in new[] { -1, 0, 1, 2 })
+                SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+                {
+                    GameSession.ForceMobileMenuForTests = mobile;
+                    camera.aspect = mobile ? 390f / 844 : 960f / 540;
+                    camera.orthographicSize = Mathf.Max(6, 3.2f / camera.aspect);
+                    VisualUpgrade.Upgrade(player.gameObject);
+                    var session = grid.gameObject.AddComponent<GameSession>();
+                    session.Configure(player);
+                    if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(session, null);
+                    var music = session.GetComponent<GameplayMusicPlayer>();
+                    music.StopPlayback();
+                    player.Hit();
+                    player.TickSurvival(4);
+                    int lives = player.Lives;
+                    int powerDowns = 0, spikes = 0;
+                    grid.GetComponent<SoundEffects>().CuePlayed += (cue, pitch) =>
+                    { if (cue == SoundEffect.BarPowerDown) powerDowns++; };
+                    var order = new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green };
+                    for (int i = 0; i < order.Length; i++) ProgressionChecks.Add(grid, order[i], i * 2, 0);
+                    foreach (var color in order)
+                    {
+                        var enemy = grid.GetComponentsInChildren<GridEnemy>();
+                        foreach (var view in enemy)
+                            if (view.Color == color) { grid.ClearMatchingChain(view.Id, color); break; }
+                    }
+                    session.ClearCelebration.BarStarted += color =>
+                        PositionOnBar(session, player, missIndex >= 0 && color == order[missIndex] ? order[(missIndex + 1) % order.Length] : color);
+                    session.ClearCelebration.BarSpiked += (color, _) =>
+                    {
+                        spikes++;
+                        if (missIndex < 0 && color == order[order.Length - 1])
+                            Check(player.LifeIcons.Gain.Outgoing && player.ControlsLocked,
+                                "The final supported bar starts the player handoff");
+                        else if (missIndex < 0 || color != order[missIndex])
+                            Check(player.GetComponent<PlayerCelebrationFlip>()?.Active == true,
+                                "A supported bar actually bounces the player");
+                    };
+                    float dt = 1f / rate;
+                    for (int i = 0; i < rate * 15 && session.State == GameSession.RunState.Refilling &&
+                        !session.ClearCelebration.SimultaneousPowerDown; i++)
+                        session.Tick(dt);
+                    if (missIndex < 0)
+                    {
+                        Check(spikes == order.Length && powerDowns == 0 && player.Lives == lives + 1 &&
+                            session.State == GameSession.RunState.Playing, "Bouncing on every bar earns exactly one extra life");
+                        return;
+                    }
+                    Check(spikes == missIndex + 1 && powerDowns == 1 && session.ClearCelebration.SimultaneousPowerDown,
+                        "Missing any celebration bounce starts only one power-down");
+                    for (int i = 0; i < order.Length; i++)
+                        Check(session.ClearCelebration.Visible(order[i]) == (i >= missIndex),
+                            "Only the missed and remaining bars power down");
+                    Check(!session.ClearCelebration.NextBarColor.HasValue && player.Lives == lives &&
+                        !player.LifeIcons.Gain.Active, "Missing a bar forfeits the mini-game reward");
+                    session.Pause();
+                    session.Tick(10);
+                    Check(session.ClearCelebration.PowerDownProgress == 0, "Pause freezes the interrupted celebration");
+                    session.Resume();
+                    for (int i = 0; i < rate * 5 && session.State == GameSession.RunState.Refilling; i++)
+                        session.Tick(dt);
+                    Check(session.State == GameSession.RunState.Playing && spikes == missIndex + 1 && powerDowns == 1,
+                        "The next fleet spawns without another jump or power-down sound");
+                });
+                foreach (bool mobile in new[] { false, true })
+                foreach (int rate in new[] { 30, 60, 120 })
+                foreach (int missIndex in new[] { -1, 0, 1, 2 })
+                SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+                {
+                    GameSession.ForceMobileMenuForTests = mobile;
+                    camera.aspect = mobile ? 390f / 844 : 960f / 540;
+                    camera.orthographicSize = Mathf.Max(6, 3.2f / camera.aspect);
+                    VisualUpgrade.Upgrade(player.gameObject);
+                    var session = grid.gameObject.AddComponent<GameSession>();
+                    session.Configure(player);
+                    if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(session, null);
+                    var music = session.GetComponent<GameplayMusicPlayer>();
+                    music.StopPlayback();
+                    SpecialEnemyChecks.FillExtraLives(player);
+                    int jackpots = 0, otherCues = 0, spikes = 0;
+                    grid.GetComponent<SoundEffects>().CuePlayed += (cue, pitch) =>
+                    {
+                        if (cue == SoundEffect.Jackpot) jackpots++;
+                        if (cue == SoundEffect.BarPowerUp || cue == SoundEffect.BarPowerDown) otherCues++;
+                    };
+                    var order = new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green };
+                    for (int i = 0; i < order.Length; i++) ProgressionChecks.Add(grid, order[i], i * 2, 0);
+                    foreach (var color in order)
+                        foreach (var view in grid.GetComponentsInChildren<GridEnemy>())
+                            if (view.Color == color) { grid.ClearMatchingChain(view.Id, color); break; }
+                    Check(jackpots == 1 && !session.ClearCelebration.Waiting &&
+                        Mathf.Abs(session.ClearCelebration.PlaybackDuration - order.Length * .5f * music.BeatDuration) < .001f,
+                        "At the life cap, the jackpot starts an immediate half-beat-per-bar cascade");
+                    session.ClearCelebration.BarStarted += color =>
+                        PositionOnBar(session, player, missIndex >= 0 && color == order[missIndex]
+                            ? order[(missIndex + 1) % order.Length] : color);
+                    int bounces = 0;
+                    session.ClearCelebration.BarSpiked += (color, duration) =>
+                    {
+                        spikes++;
+                        Check(Mathf.Abs(duration - .5f * music.BeatDuration) < .001f, "Every automatic jump lasts half a beat");
+                        Check(session.ClearCelebration.IlluminationFor(color) > 0,
+                            "Automatic jumps flash their bar highlights");
+                        var flip = player.GetComponent<PlayerCelebrationFlip>();
+                        if (missIndex >= 0 && color == order[missIndex])
+                        {
+                            Check(flip == null || !flip.Active, "An unsupported automatic jump does not bounce the player");
+                            return;
+                        }
+                        Check(flip != null && flip.Active, "A supported automatic jump bounces the player");
+                        bounces++;
+                        flip.Tick(duration * .5f);
+                        Check(flip.Active, "The automatic bounce is still active halfway through its beat");
+                        flip.Tick(duration * .5f + .0001f);
+                        Check(!flip.Active, "The automatic bounce finishes within its half-beat interval");
+                    };
+                    for (int i = 0; i < rate * 5 && session.State == GameSession.RunState.Refilling; i++)
+                        session.Tick(1f / rate);
+                    Check(spikes == order.Length && jackpots == 1 && otherCues == 0 &&
+                        session.State == GameSession.RunState.Playing && player.Lives == PlayerMovement.MaxLives &&
+                        bounces == order.Length - (missIndex >= 0 ? 1 : 0) && !player.LifeIcons.Gain.Active,
+                        "The automatic sequence completes after hits and misses without awarding another life");
+                });
+            }
+            finally
+            {
+                GameSession.ForceMobileMenuForTests = previousMobile;
+                if (createdCamera) UnityEngine.Object.DestroyImmediate(camera.gameObject);
+                else { camera.aspect = previousAspect; camera.orthographicSize = previousSize; }
+            }
+        }
+
         private static void CheckPeakContact()
         {
             var cameraObject = new GameObject("Bar contact camera", typeof(Camera));
@@ -123,11 +293,6 @@ namespace CandyCruisers.Editor
                         "Bar apex reaches a little above the resting feet on desktop and phone screens");
                     Check(bar == acquisition.Present(EnemyColor.Red, slot, peak) && Mathf.Abs(bar.yMax - slot.yMax) < .001f,
                         "Acquisition and full-set jumps reach the same height and stay anchored to their slots");
-                    var gain = new PlayerLifeGainAnimation();
-                    gain.Begin(0, launchDelay: .5f);
-                    gain.Tick(.5f);
-                    var reward = gain.DisplayRect(new Rect(20, 20, 20, 20), slot, new Vector2(40, 32), screen.x / scale, peakScale: peak);
-                    Check(Mathf.Abs(reward.yMax - bar.yMin) < .001f, "The life reward contacts the same bar apex");
                 }
             }
             finally { UnityEngine.Object.DestroyImmediate(cameraObject); }
@@ -214,7 +379,6 @@ namespace CandyCruisers.Editor
                 wave.BarSpiked += (color, duration) => spiked.Add(color);
                 wave.Begin(colors, duration: .4f + count * .5f, holdDuration: .4f,
                     order: FullSetCelebration.BarOrder.Random);
-                Check(!wave.FinalBarOverlaps, "Shuffled bars rise individually instead of anticipating a neighboring slot");
                 var resting = new Rect(20, 100, 40, 5);
                 wave.Tick(.399f);
                 foreach (var color in colors)

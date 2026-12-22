@@ -35,12 +35,12 @@ namespace CandyCruisers.Editor
                 grid.ClearMatchingChain(red.Id, EnemyColor.Red);
                 Check(grid.IsColorCleared(EnemyColor.Red) && grid.SeenColors().Count == 3,
                     "Clear locks color without shrinking indicator denominator");
-                Check(spawner.TryAdvance() && grid.Model.ColorCount(EnemyColor.Red) == 0, "Rows cannot restore a cleared color");
+                Check(spawner.TryAdvanceAndLand() && grid.Model.ColorCount(EnemyColor.Red) == 0, "Rows cannot restore a cleared color");
                 var summon = spawner.TrySummon(purple);
                 Check(summon != null && summon.Color != EnemyColor.Red, "Purple cannot restore a cleared color");
                 SpawnOverride.Types = 1 << (int)EnemyColor.Red;
                 int count = grid.Model.Count, row = purple.Row;
-                Check(spawner.TryAdvance() && grid.Model.Count == count && purple.Row == row + 1,
+                Check(spawner.TryAdvanceAndLand() && grid.Model.Count == count && purple.Row == row + 1,
                     "All-locked override descends without adding forbidden enemies");
                 Check(spawner.TrySummon(purple) == null && grid.IsColorCleared(EnemyColor.Red), "Override cannot bypass lock");
                 SpawnOverride.Types = SpawnOverride.AllTypes;
@@ -52,8 +52,8 @@ namespace CandyCruisers.Editor
                 Check(grid.Model.Count == 0 && grid.IsColorCleared(EnemyColor.Red) && grid.IsColorCleared(EnemyColor.Blue) &&
                     grid.IsColorCleared(EnemyColor.Purple) && grid.AllColorClearBarsFilled,
                     "Locks persist through the empty-fleet pause and all bars report filled");
-                Check(!spawner.SpawnBatch(0) && grid.IsColorCleared(EnemyColor.Red), "Rejected batch cannot reset the cycle");
-                Check(spawner.SpawnBatch(3), "Next batch starts a fresh cycle");
+                Check(!spawner.SpawnBatchAndLand(0) && grid.IsColorCleared(EnemyColor.Red), "Rejected batch cannot reset the cycle");
+                Check(spawner.SpawnBatchAndLand(3), "Next batch starts a fresh cycle");
                 foreach (EnemyColor color in Enum.GetValues(typeof(EnemyColor)))
                     Check(!grid.IsColorCleared(color), "Successful refill restores every color");
                 Check(grid.SeenColors().SequenceEqual(grid.Model.AvailableColors()), "New batch remembers only colors actually spawned");
@@ -87,7 +87,7 @@ namespace CandyCruisers.Editor
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 if (fatal)
-                    for (int i = 0; i < PlayerMovement.MaxLives - 1; i++)
+                    for (int i = 0; i < PlayerMovement.StartingExtraLives; i++)
                     { player.Hit(); player.TickSurvival(4); }
                 var red = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
                 var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
@@ -120,6 +120,7 @@ namespace CandyCruisers.Editor
                 session.Configure(player);
                 if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable",
                     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(session, null);
+                SpecialEnemyChecks.FillExtraLives(player);
                 if (damaged)
                 {
                     Check(player.Hit() && player.Lives == PlayerMovement.MaxLives - 1, "Fixture spends one life");
@@ -131,8 +132,13 @@ namespace CandyCruisers.Editor
                 Check(player.Lives == (damaged ? PlayerMovement.MaxLives - 1 : PlayerMovement.MaxLives),
                     "Partial bar set does not grant a life");
                 grid.ClearMatchingChain(blue.Id, EnemyColor.Blue);
-                Check(grid.AllColorClearBarsFilled && player.Lives == PlayerMovement.MaxLives,
-                    damaged ? "Completing every color bar restores one life" : "Completing every color bar respects the life cap");
+                Check(grid.AllColorClearBarsFilled && player.Lives == (damaged ? PlayerMovement.MaxLives - 1 : PlayerMovement.MaxLives),
+                    "Completing every color bar starts the appropriate celebration without awarding a life early");
+                session.GetComponent<GameplayMusicPlayer>().StopPlayback();
+                RewardWaveChecks.FollowCelebrationBars(session, player);
+                session.Tick(session.ClearCelebration.FinalSpikeTime + .001f);
+                Check(player.Lives == PlayerMovement.MaxLives,
+                    damaged ? "Completing the bounce mini-game restores one life" : "The automatic celebration respects the life cap");
             });
         }
 

@@ -129,7 +129,7 @@ namespace CandyCruisers.Editor
                 for (int level = 1; level <= 6; level++)
                 {
                     if (level > 1) session.Progress.RegisterClear(session.Progress.NextThreshold - session.Progress.Defeated, true);
-                    Check(spawner.SpawnBatch(10), "Spawn unlocked fleet");
+                    Check(spawner.SpawnBatchAndLand(10), "Spawn unlocked fleet");
                     foreach (var enemy in root.GetComponentsInChildren<GridEnemy>())
                         Check(RunProgress.IsUnlocked(enemy.Color, level), "No premature row unlock");
                     Check(grid.Model.ColorCount(level >= 6 ? EnemyColor.Purple : level >= 4 ? EnemyColor.Yellow : level >= 2 ? EnemyColor.Green : EnemyColor.Red) > 0,
@@ -182,7 +182,7 @@ namespace CandyCruisers.Editor
                 foreach (var enemy in root.GetComponentsInChildren<GridEnemy>())
                     Check(grid.Model.At(enemy.Column, enemy.Row).Id == enemy.Id, "Summon preserves model/view agreement");
                 Empty(grid);
-                Check(spawner.SpawnBatch(GridModel.Rows), "Fill capacity");
+                Check(spawner.SpawnBatchAndLand(GridModel.Rows), "Fill capacity");
                 for (int row = 0; row < GridModel.Rows; row++)
                     Add(grid, EnemyColor.Blue, GridModel.Columns - 1, row);
                 purple = root.GetComponentsInChildren<GridEnemy>()[0];

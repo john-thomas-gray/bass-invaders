@@ -13,6 +13,7 @@ namespace CandyCruisers
         private readonly EnemyColor[] earnedColors = new EnemyColor[EnemyPalette.Colors.Count];
         public const float SpawnPulseSeconds = 60f / GameplayMusicPlayer.DefaultBeatsPerMinute;
         public const float OuterTopY = 5.62f;
+        public const int ForegroundOrder = short.MaxValue - 1;
         public const float BoundaryLineWidth = .045f;
         public const float OutlineLineWidth = .018f;
         public const float CornerLineWidth = .065f;
@@ -23,7 +24,6 @@ namespace CandyCruisers
         private float spawnPulseRemaining;
         private MeshRenderer rimCover, exteriorCover;
         private Material coverMaterial;
-        private int originalOutlineOrder;
         private SpriteMask playerClip;
         private Sprite clipSprite;
         private SpriteRenderer[] clippedSprites;
@@ -32,6 +32,7 @@ namespace CandyCruisers
         private bool ownsClipGroup, clipGroupWasEnabled;
         public bool SpawnPulseActive => spawnPulseRemaining > 0;
         public float SpawnPulseDuration => spawnPulseDuration;
+        internal LineRenderer[] CornerBrackets => corners;
 
         public void Configure(PlayerMovement controller)
         {
@@ -76,7 +77,7 @@ namespace CandyCruisers
             line.useWorldSpace = false;
             line.loop = loop;
             line.startWidth = line.endWidth = width;
-            line.sortingOrder = boundary.sortingOrder;
+            line.sortingOrder = ForegroundOrder;
             line.numCornerVertices = 0;
             line.numCapVertices = 0;
             return line;
@@ -95,7 +96,11 @@ namespace CandyCruisers
 
         private void OnDisable()
         {
-            if (subscribedSession != null) subscribedSession.WaveSpawned -= TriggerSpawnPulse;
+            if (subscribedSession != null)
+            {
+                subscribedSession.WaveSpawned -= TriggerSpawnPulse;
+                if (subscribedSession.Border == this) subscribedSession.Border = null;
+            }
             subscribedSession = null;
             spawnPulseRemaining = 0;
             Refresh();
@@ -112,25 +117,21 @@ namespace CandyCruisers
         private void RefreshExteriorCover()
         {
             if (!isActiveAndEnabled || boundary == null || boundary.positionCount != 4 || outline == null) return;
-            if (rimCover != null)
-            {
-                outline.sortingOrder = GameOverBlackout.CoverOrder - 1;
-                return;
-            }
+            if (rimCover != null) return;
             coverMaterial = new Material(Shader.Find("Sprites/Default")) { name = "Opaque playfield cover", hideFlags = HideFlags.DontSave };
             coverMaterial.mainTexture = Texture2D.whiteTexture;
-            // Keep the cabinet outline visible over the inner cover, and below the game's death fade.
-            originalOutlineOrder = outline.sortingOrder;
-            outline.sortingOrder = GameOverBlackout.CoverOrder - 1;
-            var bounds = new Bounds(boundary.GetPosition(0), Vector3.zero);
-            for (int i = 1; i < boundary.positionCount; i++) bounds.Encapsulate(boundary.GetPosition(i));
+            // All frame elements remain above world sprites, including death effects.
+            boundary.sortingOrder = outline.sortingOrder = ForegroundOrder;
+            foreach (var corner in corners)
+                if (corner != null) corner.sortingOrder = ForegroundOrder;
+            var bounds = BoundaryBounds();
             float halfStroke = BoundaryLineWidth / 2;
             float left = bounds.min.x - halfStroke, right = bounds.max.x + halfStroke;
             float bottom = bounds.min.y - halfStroke, top = bounds.max.y + halfStroke;
             rimCover = CreateCover("Black playfield rim", new[] {
                 new Vector3(left, bottom), new Vector3(right, bottom),
                 new Vector3(right, top), new Vector3(left, top)
-            }, GameOverBlackout.CoverOrder - 2);
+            }, ForegroundOrder - 1);
             // The topmost world layer follows the beveled outside edge of the cabinet.
             // Screen-space controls and menus are drawn by Unity after the world.
             var outer = new Vector3[outline.positionCount];
@@ -172,7 +173,6 @@ namespace CandyCruisers
 
         private void ReleaseExteriorCover()
         {
-            if (rimCover != null && outline != null) outline.sortingOrder = originalOutlineOrder;
             foreach (var cover in new[] { rimCover, exteriorCover })
             {
                 if (cover == null) continue;
@@ -189,9 +189,17 @@ namespace CandyCruisers
         {
             var session = player != null && player.Music != null ? player.Music.GetComponent<GameSession>() : null;
             if (session == subscribedSession) return;
-            if (subscribedSession != null) subscribedSession.WaveSpawned -= TriggerSpawnPulse;
+            if (subscribedSession != null)
+            {
+                subscribedSession.WaveSpawned -= TriggerSpawnPulse;
+                if (subscribedSession.Border == this) subscribedSession.Border = null;
+            }
             subscribedSession = session;
-            if (subscribedSession != null) subscribedSession.WaveSpawned += TriggerSpawnPulse;
+            if (subscribedSession != null)
+            {
+                subscribedSession.Border = this;
+                subscribedSession.WaveSpawned += TriggerSpawnPulse;
+            }
         }
 
         private void LateUpdate() { BindSession(); Tick(Time.deltaTime); }
@@ -296,12 +304,14 @@ namespace CandyCruisers
             if (preview)
             {
                 if (!showingReturnPreview || progress < lastReturnProgress) returnTintFrom = lastTint;
-                var target = player.LifeIcons.RewardColor ?? player.ReturnColorPreview.Value;
+                var target = player.ReturnColorPreview.Value;
                 color = Color.Lerp(returnTintFrom, EnemyPalette.Get(target), progress);
             }
             showingReturnPreview = preview;
             lastReturnProgress = progress;
             lastTint = color;
+            if (subscribedSession != null)
+                color = Color.Lerp(color, Color.black, subscribedSession.GameOverBlackoutOpacity);
             boundary.startWidth = boundary.endWidth = BoundaryLineWidth;
             if (outline != null) outline.startWidth = outline.endWidth = OutlineLineWidth;
             Tint(boundary, color, .85f);
@@ -318,6 +328,29 @@ namespace CandyCruisers
             }
             // Do not serialize temporary mask settings into scene snapshots on entering play mode.
             if (Application.isPlaying || playerClip != null) RefreshPlayerClip();
+        }
+
+        private Bounds BoundaryBounds()
+        {
+            var bounds = new Bounds(boundary.GetPosition(0), Vector3.zero);
+            for (int i = 1; i < boundary.positionCount; i++) bounds.Encapsulate(boundary.GetPosition(i));
+            return bounds;
+        }
+
+        public Rect InteriorGuiRect(Camera camera, float scale, float guiHeight)
+        {
+            var bounds = BoundaryBounds();
+            float inset = boundary.startWidth / 2;
+            var min = bounds.min + new Vector3(inset, inset, 0);
+            var max = bounds.max - new Vector3(inset, inset, 0);
+            if (!boundary.useWorldSpace)
+            {
+                min = boundary.transform.TransformPoint(min);
+                max = boundary.transform.TransformPoint(max);
+            }
+            var a = camera.WorldToScreenPoint(min) / scale;
+            var b = camera.WorldToScreenPoint(max) / scale;
+            return Rect.MinMaxRect(a.x, guiHeight - b.y, b.x, guiHeight - a.y);
         }
 
         public void RefreshPlayerClip()
@@ -360,8 +393,7 @@ namespace CandyCruisers
                 SortingGroup.UpdateAllSortingGroups();
             }
 
-            var bounds = new Bounds(boundary.GetPosition(0), Vector3.zero);
-            for (int i = 1; i < boundary.positionCount; i++) bounds.Encapsulate(boundary.GetPosition(i));
+            var bounds = BoundaryBounds();
             Vector3 center = boundary.useWorldSpace ? bounds.center : boundary.transform.TransformPoint(bounds.center);
             Vector3 size = boundary.useWorldSpace ? bounds.size : Vector3.Scale(bounds.size, boundary.transform.lossyScale);
             // Stop at the rim's inner edge, including its increasing thickness during a crunch.

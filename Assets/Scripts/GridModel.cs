@@ -60,7 +60,9 @@ namespace CandyCruisers
 
         public bool TryShiftColumns(int offset)
         {
-            if (offset == 0 || enemies.Count == 0) return true;
+            if (offset == 0) return true;
+            if (Fleet.PendingSpawnCount > 0) return false;
+            if (enemies.Count == 0) return true;
             foreach (var enemy in enemies.Values)
                 if (!InBounds(enemy.Column + offset, enemy.Row)) return false;
             Array.Clear(cells, 0, cells.Length);
@@ -76,7 +78,7 @@ namespace CandyCruisers
 
         public bool TryAdd(int id, EnemyColor color, int column, int row)
         {
-            if (!InBounds(column, row) || cells[column, row] != null || enemies.ContainsKey(id) || !Enum.IsDefined(typeof(EnemyColor), color)) return false;
+            if (!InBounds(column, row) || cells[column, row] != null || Fleet.IsSpawnReserved(column, row) || enemies.ContainsKey(id) || !Enum.IsDefined(typeof(EnemyColor), color)) return false;
             if (color == EnemyColor.Orange && HasOrangeNeighbor(column, row)) return false;
             var enemy = new Occupant(id, color, column, row);
             enemies.Add(id, enemy);
@@ -90,7 +92,7 @@ namespace CandyCruisers
         {
             if (!enemies.TryGetValue(id, out var enemy) || !InBounds(column, row)) return false;
             if (cells[column, row] == enemy) return true;
-            if (cells[column, row] != null) return false;
+            if (cells[column, row] != null || Fleet.IsSpawnReserved(column, row)) return false;
             if (enemy.Color == EnemyColor.Orange && HasOrangeNeighbor(column, row, id)) return false;
             cells[enemy.Column, enemy.Row] = null;
             cells[column, row] = enemy;
@@ -293,6 +295,7 @@ namespace CandyCruisers
         {
             get
             {
+                if (Fleet.PendingSpawnCount > 0) return false;
                 for (int column = 0; column < Columns; column++)
                     if (cells[column, Rows - 1] != null) return false;
                 return true;
@@ -301,6 +304,7 @@ namespace CandyCruisers
 
         public List<Occupant> RetreatStep()
         {
+            if (Fleet.PendingSpawnCount > 0) return new List<Occupant>();
             var anchored = new HashSet<int>();
             var pending = new Queue<Occupant>();
             for (int column = 0; column < Columns; column++)

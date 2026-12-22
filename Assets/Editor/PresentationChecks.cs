@@ -158,7 +158,7 @@ namespace CandyCruisers.Editor
             UnityEditor.SceneManagement.EditorSceneManager.OpenScene(GameplaySetup.ScenePath);
             var grid = GameObject.Find("Enemy Grid").GetComponent<EnemyGrid>();
             var spawner = grid.GetComponent<EnemyRowSpawner>();
-            spawner.SpawnBatch(spawner.PlanOpening());
+            spawner.SpawnBatchAndLand(spawner.PlanOpening());
             foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>()) ability.Tick(1);
             var player = GameObject.Find("Player").GetComponent<PlayerMovement>();
             player.RefreshColor();

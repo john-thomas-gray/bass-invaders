@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace CandyCruisers
@@ -15,6 +16,7 @@ namespace CandyCruisers
         [SerializeField] private Sprite specialSprite;
         private EnemyGrid grid;
         private EnemyGridMovement movement;
+        private readonly List<SummonPortal> scheduledPortals = new List<SummonPortal>();
         private FleetState Fleet => (grid != null ? grid : grid = GetComponent<EnemyGrid>()).Fleet;
         private LevelDefinition Definition => GetComponent<GameSession>()?.CurrentLevelDefinition;
         private bool UsesLevelDefinition
@@ -43,7 +45,7 @@ namespace CandyCruisers
         public Sprite AppearanceSprite(EnemyColor color, bool special = false) =>
             special || color == EnemyColor.Orange ? SpecialSprite : Prefab(color)?.GetComponentInChildren<SpriteRenderer>()?.sprite;
         public int Level => GetComponent<GameSession>()?.Progress.Level ?? 1;
-        public int CurrentRowWidth => Fleet.Count > 0 && Fleet.ActivePlan != null ?
+        public int CurrentRowWidth => Fleet.RemainingCount > 0 && Fleet.ActivePlan != null ?
             Fleet.ActivePlan.Columns : RunProgress.RowWidthForLevel(Level);
         public void ApplyAppearance(GridEnemy enemy)
         {
@@ -85,8 +87,7 @@ namespace CandyCruisers
         public GridEnemy TrySummon(GridEnemy source)
         {
             if (!TryPlanSummon(source, out var cell) || !TrySelectSummonColor(cell, out var color)) return null;
-            var summoned = Spawn(color, cell.x, cell.y,
-                source.GetComponent<EnemyAbilities>()?.IsDisguised == true ? EnemyColor.Yellow : EnemyColor.Purple, true);
+            var summoned = Spawn(color, cell.x, cell.y);
             if (summoned != null)
             {
                 source.GetComponent<EnemyPresentation>()?.SummonFlash();
@@ -148,14 +149,15 @@ namespace CandyCruisers
             if (!portal.IsValid || !RefreshSummonColor(portal)) return null;
             var color = portal.SpawnColor;
             portal.Disperse();
-            var summoned = Spawn(color, cell.x, cell.y, materialized: true);
-            GetComponent<GameSession>()?.CheckPlayerContact();
+            var summoned = Spawn(color, cell.x, cell.y);
+            if (!portal.IsScheduled) GetComponent<GameSession>()?.CheckPlayerContact();
             return summoned;
         }
 
         internal bool RefreshSummonColor(SummonPortal portal)
         {
             if (portal == null || !portal.IsValid) return false;
+            if (portal.IsScheduled) return true; // Fleet reservations have a fixed color and destination.
             var cell = portal.Cell;
             if (!grid.IsColorCleared(portal.SpawnColor) && CanSpawn(portal.SpawnColor, cell.x, cell.y)) return true;
             // Never materialize a different color after the telegraph has committed.
@@ -248,6 +250,7 @@ namespace CandyCruisers
             var session = GetComponent<GameSession>();
             if (session != null && (session.State != GameSession.RunState.Playing || session.IsPaused)) return false;
             if (grid == null) grid = GetComponent<EnemyGrid>();
+            if (grid.FormationMoving) return false;
             var colors = SpawnColors();
             if (colors.Count == 0 && SpawnColors(true).Count == 0)
             {
@@ -263,6 +266,7 @@ namespace CandyCruisers
                 return false;
             }
             if (!grid.TryDescend(animateDescent)) return false;
+            if (!animateDescent) grid.BeginRowWarp();
             if (Fleet.ActivePlan != null && Fleet.ActivePlan.IsScripted) SpawnScriptedLine();
             else if (colors.Count > 0) SpawnRow(0, colors, rowWidth);
             session?.CheckPlayerContact();
@@ -275,8 +279,24 @@ namespace CandyCruisers
         private readonly System.Collections.Generic.Dictionary<int, FleetDefinition> specialFleets =
             new System.Collections.Generic.Dictionary<int, FleetDefinition>();
         private LevelDefinition sequenceDefinition;
+        internal void CancelScheduledWarps()
+        {
+            foreach (var portal in scheduledPortals)
+            {
+                if (portal == null) continue;
+                portal.Disperse();
+                portal.gameObject.SetActive(false);
+                if (Application.isPlaying) Destroy(portal.gameObject);
+                else DestroyImmediate(portal.gameObject);
+            }
+            scheduledPortals.Clear();
+        }
+
         public void ResetSequences()
-        { sequenceLevel = -1; nextFleet = nextLine = 0; levelSequence = null; sequenceDefinition = null; }
+        {
+            CancelScheduledWarps();
+            sequenceLevel = -1; nextFleet = nextLine = 0; levelSequence = null; sequenceDefinition = null;
+        }
         private void EnsureSequenceLevel()
         {
             if (sequenceLevel == Level && sequenceDefinition == Definition && levelSequence != null) return;
@@ -318,14 +338,14 @@ namespace CandyCruisers
             if (round.LineSpawns.Count == 0) return;
             var wildcardColors = new System.Collections.Generic.List<EnemyColor>(round.SpawnPalette);
             wildcardColors.RemoveAll(color => Fleet.IsCleared(color) ||
-                color == EnemyColor.Orange && Fleet.ColorCount(color) > 0);
+                color == EnemyColor.Orange && Fleet.RemainingColorCount(color) > 0);
             var cells = round.RowShapes.Count > 0 ? SpawnScript.IncomingShapeRow(round.RowShapes, wildcardColors) :
                 SpawnScript.Decode(round.LineSpawns[nextLine % round.LineSpawns.Count], round.Bindings, wildcardColors);
             if (cells == null) return;
             nextLine = (nextLine + 1) % round.LineSpawns.Count;
             for (int column = 0; column < cells.Length; column++)
                 if (cells[column].HasValue && !Fleet.IsCleared(cells[column].Value) && CanSpawn(cells[column].Value, column, 0))
-                    Spawn(cells[column].Value, column, 0);
+                    QueueSpawn(cells[column].Value, column, 0);
         }
 
         public bool SpawnBatch(int rows)
@@ -455,7 +475,7 @@ namespace CandyCruisers
         public bool SpawnBatch(FleetPlan plan)
         {
             if (grid == null) grid = GetComponent<EnemyGrid>();
-            if (Fleet.Count != 0 || plan == null) return false;
+            if (Fleet.RemainingCount != 0 || plan == null) return false;
             var cells = plan.CopyCells();
             foreach (var color in cells)
                 if (color.HasValue && (!System.Enum.IsDefined(typeof(EnemyColor), color.Value) || Prefab(color.Value) == null ||
@@ -466,7 +486,7 @@ namespace CandyCruisers
             {
                 nextLine = 0;
                 for (int i = 0; i < cells.Length; i++)
-                    if (cells[i].HasValue) Spawn(cells[i].Value, i % rowWidth, i / rowWidth, materialized: plan.IsSpecialFleet);
+                    if (cells[i].HasValue) PlanSpawn(cells[i].Value, i % rowWidth, i / rowWidth, plan.IsSpecialFleet);
             }
             else for (int start = 0; start < cells.Length; start += rowWidth)
             {
@@ -496,14 +516,14 @@ namespace CandyCruisers
 
         private void SpawnRow(int row, System.Collections.Generic.List<EnemyColor> colors, int rowWidth)
         {
-            bool eligibleOrange = colors.Remove(EnemyColor.Orange) && grid.Fleet.ColorCount(EnemyColor.Orange) == 0;
+            bool eligibleOrange = colors.Remove(EnemyColor.Orange) && grid.Fleet.RemainingColorCount(EnemyColor.Orange) == 0;
             bool orange = false;
             // One trial per new slot, stopping once the unique Orange is selected.
             for (int slot = 0; eligibleOrange && !orange && slot < rowWidth; slot++)
                 orange = Random.Range(0, OrangeSpawnOdds) == 0;
             if (colors.Count == 0)
             {
-                if (orange) Spawn(EnemyColor.Orange, Random.Range(0, rowWidth), row);
+                if (orange) QueueSpawn(EnemyColor.Orange, Random.Range(0, rowWidth), row);
                 return;
             }
             var plan = orange ? PlanOrangeRow(colors, rowWidth) : PlanRow(colors, rowWidth);
@@ -511,8 +531,9 @@ namespace CandyCruisers
         }
 
         private bool CanSpawn(EnemyColor color, int column, int row) =>
+            GridModel.InBounds(column, row) && grid.Model.At(column, row) == null && !Fleet.IsSpawnReserved(column, row) &&
             (Fleet.SpawnPalette == null || Fleet.SpawnPalette.Contains(color)) &&
-            (color != EnemyColor.Orange || grid.Fleet.ColorCount(EnemyColor.Orange) == 0 && !grid.Model.HasOrangeNeighbor(column, row));
+            (color != EnemyColor.Orange || grid.Fleet.RemainingColorCount(EnemyColor.Orange) == 0 && !grid.Model.HasOrangeNeighbor(column, row));
 
         private void SpawnPlannedRow(EnemyColor[] plan, int row, bool materialized = false)
         {
@@ -525,35 +546,60 @@ namespace CandyCruisers
                     else if (column + 1 < plan.Length && plan[column + 1] != EnemyColor.Orange) plan[column] = plan[column + 1];
                     else continue; // Orange-only overrides intentionally leave gaps.
                 }
-                Spawn(plan[column], column, row, materialized: materialized);
+                PlanSpawn(plan[column], column, row, materialized);
             }
         }
 
-        private GridEnemy Spawn(EnemyColor color, int column, int row, EnemyColor? effectColor = null, bool warp = true, bool materialized = false)
+        private void PlanSpawn(EnemyColor color, int column, int row, bool materialized)
         {
-                if (!CanSpawn(color, column, row)) return null;
-                // Configure while inactive and outside the grid, before OnEnable can register it.
-                var instance = Instantiate(Prefab(color));
-                instance.SetActive(false);
-                var enemy = instance.GetComponent<GridEnemy>();
-                if (enemy == null) enemy = instance.AddComponent<GridEnemy>();
-                enemy.Configure(color, column, row);
-                instance.name = color + " Enemy";
-                instance.transform.SetParent(transform, false);
-                instance.transform.localPosition = grid.CellPosition(column, row);
-                instance.SetActive(true);
-                if (!grid.Register(enemy))
+            if (materialized) Spawn(color, column, row);
+            else QueueSpawn(color, column, row);
+        }
+
+        private void QueueSpawn(EnemyColor color, int column, int row)
+        {
+            if (!CanSpawn(color, column, row) || !Fleet.ReserveSpawn(column, row, color)) return;
+            var appearance = Prefab(color).GetComponentInChildren<SpriteRenderer>();
+            var portal = SummonPortal.CreateScheduled(grid, new Vector2Int(column, row), color, appearance);
+            scheduledPortals.Add(portal);
+        }
+
+        internal void AdvanceScheduledWarps(float progress)
+        {
+            if (progress < 1)
+            {
+                foreach (var portal in scheduledPortals)
+                    if (portal != null) portal.SetProgress(progress);
+                return;
+            }
+            foreach (var portal in scheduledPortals)
+                if (portal != null && CompleteSummon(portal) == null)
                 {
-                    Destroy(instance);
-                    return null;
+                    portal.Disperse();
+                    Debug.LogError("Cannot materialize reserved enemy at " + portal.Cell, this);
                 }
-                if (!materialized)
-                {
-                    instance.GetComponent<EnemyAbilities>()?.BeginSpawnEffect(effectColor ?? EnemyColor.Purple, warp, useSummonPortal: !effectColor.HasValue);
-                    if (warp && !effectColor.HasValue && grid.ActiveDescent != null)
-                        instance.GetComponent<EnemyPresentation>()?.SynchronizeFormationArrival(grid.ActiveDescent, grid.ActiveDescent.Duration);
-                }
-                return enemy;
+            scheduledPortals.Clear();
+        }
+
+        private GridEnemy Spawn(EnemyColor color, int column, int row)
+        {
+            if (!CanSpawn(color, column, row)) return null;
+            // Configure while inactive and outside the grid, before OnEnable can register it.
+            var instance = Instantiate(Prefab(color));
+            instance.SetActive(false);
+            var enemy = instance.GetComponent<GridEnemy>();
+            if (enemy == null) enemy = instance.AddComponent<GridEnemy>();
+            enemy.Configure(color, column, row);
+            instance.name = color + " Enemy";
+            instance.transform.SetParent(transform, false);
+            instance.transform.localPosition = grid.CellPosition(column, row);
+            instance.SetActive(true);
+            if (!grid.Register(enemy))
+            {
+                Destroy(instance);
+                return null;
+            }
+            return enemy;
         }
     }
 }

@@ -239,7 +239,7 @@ namespace CandyCruisers.Editor
                             enemy.GetComponentsInChildren<MeshRenderer>().Any(renderer => renderer.enabled &&
                                 Vector3.Dot(renderer.transform.parent.right, Vector3.up) > .99f);
                     }
-                sawWaveGain |= stage.Player.LifeIcons.Gain.Visible && stage.Session.ClearCelebration.Active;
+                sawWaveGain |= stage.Player.LifeIcons.Gain.Active && stage.Session.ClearCelebration.Active;
                 if (stage.Selected == AnimationPreviewStage.Animation.YellowImitation)
                     sawDisguiseHold |= stage.Grid.GetComponentsInChildren<EnemyAbilities>().Any(ability =>
                         ability.IsDisguised && !ability.IsTransforming && Vector4.Distance(
@@ -250,7 +250,7 @@ namespace CandyCruisers.Editor
                     music.Source.clip.name == "Animation Preview Clock" && music.BeatClockRunning && music.Source.volume == 0,
                     $"Preview clock follows scaled time without playing a real track: {stage.Selected}, elapsed={stage.Elapsed}, beat={music.BeatPosition}, playing={music.Source.isPlaying}, clip={music.Source.clip?.name}, volume={music.Source.volume}");
                 if (!triggerChecked && stage.Selected == AnimationPreviewStage.Animation.LifeLoss)
-                    Check(stage.Player.ExtraLives == PlayerMovement.MaxExtraLives - 1 && stage.Player.LifeIcons.Active,
+                    Check(stage.Player.ExtraLives == PlayerMovement.StartingExtraLives - 1 && stage.Player.LifeIcons.Active,
                         "Life loss begins without playing through a run");
                 if (!triggerChecked && stage.Selected == AnimationPreviewStage.Animation.ComboBreak)
                     Check(stage.Session.ComboBreak.Active, "Combo break uses the live animation");
@@ -310,7 +310,8 @@ namespace CandyCruisers.Editor
                         "Wave preview completes its bars and spawns the next fleet");
                     Check(stage.Player.ExtraLives == PlayerMovement.MaxExtraLives && !stage.Player.LifeIcons.Gain.Active,
                         "Wave reward travels to the tally as part of the actual clear sequence");
-                    Check(sawWaveGain, "The life-gain preview includes the reward-bar wave");
+                    Check(sawWaveGain == (stage.Selected == AnimationPreviewStage.Animation.LifeGain),
+                        "Only the life-gain preview includes the bounce mini-game reward");
                 }
                 if (stage.IsPerformancePreview) CheckPerformance(stage);
                 Debug.Log("Animation preview passed: " + stage.Selected);

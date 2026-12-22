@@ -918,20 +918,25 @@ namespace CandyCruisers
 #endif
                     var mimic = board.Add(EnemyColor.Yellow, 2, 4, special);
                     board.Copy(mimic, board.Add(EnemyColor.Purple, 3, 4), 60);
-                    var summoned = board.Grid.GetComponent<EnemyRowSpawner>().TrySummon(mimic);
-                    Require(summoned != null && board.Grid.Model.Find(summoned.Id).Color == summoned.Color,
-                        "Copied Purple keeps the spawned enemy's true color");
-                    var body = summoned.Visuals.Body.color; var expected = EnemyPalette.Get(summoned.Color);
-                    Require(Vector3.Distance(new Vector3(body.r, body.g, body.b), new Vector3(expected.r, expected.g, expected.b)) < .001f,
-                        "Portal tint preserves the incoming enemy's own body color");
+                    var summoner = mimic.GetComponent<EnemyAbilities>();
+                    summoner.Suspended = false;
+                    var spawner = board.Grid.GetComponent<EnemyRowSpawner>();
+                    Require(summoner.BeginSummoning(), "Copied Purple begins the actual summoning ability");
+                    var portal = board.Grid.GetComponentInChildren<SummonPortal>();
                     var glow = mimic.Visuals.Root.Find("Purple summon flash glow").GetComponent<LineRenderer>();
-                    var rift = summoned.Visuals.Root.Find("Summoning rift").GetComponent<LineRenderer>();
+                    var rift = portal.GetComponent<LineRenderer>();
                     Require(glow.enabled && rift.enabled, "Both copied Purple summon effects are visible");
                     if (special) Require(Hue(glow.startColor, EnemyColor.Yellow) && Hue(rift.startColor, EnemyColor.Yellow),
                         "Special Purple mimic gives both its flash and the incoming portal Yellow accents");
                     else Require(glow.startColor.b > .9f && rift.startColor.b > rift.startColor.g &&
                         glow.sharedMaterial.shader.name != "CandyCruisers/YellowAttachment",
                         "Regular Purple mimic retains the ordinary Purple flash");
+                    var summoned = spawner.CompleteSummon(portal);
+                    Require(summoned != null && board.Grid.Model.Find(summoned.Id).Color == summoned.Color,
+                        "Copied Purple keeps the spawned enemy's true color");
+                    var body = summoned.Visuals.Body.color; var expected = EnemyPalette.Get(summoned.Color);
+                    Require(Vector3.Distance(new Vector3(body.r, body.g, body.b), new Vector3(expected.r, expected.g, expected.b)) < .001f,
+                        "Portal tint preserves the incoming enemy's own body color");
                 }
                 finally
                 {

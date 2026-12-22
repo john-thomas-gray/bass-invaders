@@ -91,7 +91,7 @@ namespace CandyCruisers.Editor
                         var capacitySpawner = grid.GetComponent<EnemyRowSpawner>();
                         var capacityPlan = new FleetPlan(Enumerable.Repeat<EnemyColor?>(EnemyColor.Red, GridModel.Columns).ToArray(),
                             GridModel.Columns, lineSpawns: Array.Empty<string>());
-                        Check(capacitySpawner.SpawnBatch(capacityPlan), "Configure the full-width capacity fixture");
+                        Check(capacitySpawner.SpawnBatchAndLand(capacityPlan), "Configure the full-width capacity fixture");
                         foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>()) Remove(grid, enemy);
                         for (int y = 0; y < rows; y++)
                         for (int x = 0; x < GridModel.Columns; x++) Add(grid, EnemyColor.Purple, x, y);
@@ -139,7 +139,7 @@ namespace CandyCruisers.Editor
                     // Explicit map dimensions override the usual five-column opening.
                     var plan = new FleetPlan(Enumerable.Repeat<EnemyColor?>(EnemyColor.Red, width).ToArray(),
                         width, lineSpawns: Array.Empty<string>());
-                    Check(spawner.SpawnBatch(plan), "Capture the original scripted wave width");
+                    Check(spawner.SpawnBatchAndLand(plan), "Capture the original scripted wave width");
                     foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>()) Remove(grid, enemy);
                     Add(grid, EnemyColor.Purple, 1, 1);
                     Add(grid, EnemyColor.Purple, 2, 1);

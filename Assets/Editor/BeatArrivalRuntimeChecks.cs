@@ -66,7 +66,7 @@ namespace CandyCruisers.Editor
                         if (presentation.IsPhasing) return;
                     openingLandingBeat = openingStartedBeat + EnemyGrid.FleetEntranceBeats;
                     Require(Mathf.Abs(music.BeatPosition - openingLandingBeat) < .12f,
-                        "The opening fleet finishes after four beats");
+                        "The opening fleet finishes after three beats");
                     Debug.Log($"Real opening arrival: warp started at {openingStartedBeat:F3}; full fleet at {music.BeatPosition:F3}; landing beat {openingLandingBeat:F3}.");
                     Require(music.Source.clip.name == GameplayMusicPlayer.CountingResourceName || music.PlayCountingMetronome(),
                         "Real playback uses the spoken 1-2-3-4 track");
@@ -76,6 +76,12 @@ namespace CandyCruisers.Editor
                 {
                     int bars = grid.SeenColors().Count;
                     Require(bars == 2, "The reported regression uses two filled bar colors");
+                    var player = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
+                    DeveloperOptions.PlayerInvincible = false;
+                    player.ResetForRun();
+                    player.Hit(true); player.TickSurvival(4);
+                    DeveloperOptions.PlayerInvincible = true;
+                    RewardWaveChecks.FollowCelebrationBars(session, player);
                     clearBeat = music.BeatPosition;
                     plannedArrivalBeat = GameSession.RefillArrivalBeat(music, clearBeat, GameSession.MinimumColorClearBarSequenceBeats(bars), true);
                     grid.GetComponent<SoundEffects>().CuePlayed += (cue, pitch) =>
@@ -113,24 +119,24 @@ namespace CandyCruisers.Editor
                     float beat = music.BeatPosition;
                     if (session.State != GameSession.RunState.Playing) return;
                     Require(barSpikes == 2 && barCues == 2, "Both bars visibly pulse and sound on three and four before the fleet grows in");
-                    Require(startedBeat >= plannedArrivalBeat - .52f && startedBeat < plannedArrivalBeat - .3f,
-                        $"Fleet grows in during the latter half of four (start={startedBeat}, one={landingBeat})");
+                    var player = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
+                    Require(startedBeat >= plannedArrivalBeat && !player.LifeIcons.Gain.Active && !player.ControlsLocked,
+                        $"Fleet grows in after the replacement has landed (start={startedBeat}, one={landingBeat})");
                     var presentations = grid.GetComponentsInChildren<EnemyPresentation>();
-                    bool complete = !grid.FormationMoving && Array.TrueForAll(presentations, presentation => !presentation.IsPhasing && AtFullSize(presentation));
+                    bool complete = grid.Model.Count > 0 && !grid.FormationMoving && Array.TrueForAll(presentations, presentation => !presentation.IsPhasing && AtFullSize(presentation));
                     if (complete && float.IsNaN(firstFullBeat))
                     {
                         firstFullBeat = beat;
                         Require(firstFullBeat >= landingBeat - .02f && firstFullBeat <= landingBeat + .12f,
-                            $"The first complete pose is on the four-beat landing frame (first={firstFullBeat}, one={landingBeat})");
+                            $"The first complete pose is on the three-beat landing frame (first={firstFullBeat}, one={landingBeat})");
                     }
                     if (beat < landingBeat - .08f)
                     {
-                        Require(grid.FormationMoving, "The fleet cannot sweep before all four beats finish");
-                        foreach (var presentation in presentations)
-                            Require(presentation.IsPhasing && !AtFullSize(presentation), "The fleet is still warping during its entrance");
+                        Require(grid.FormationMoving, "The fleet cannot sweep before all three beats finish");
+                        Require(grid.Model.Count == 0 && presentations.Length == 0 && grid.Fleet.PendingSpawnCount > 0, "Only portals exist during the fleet entrance");
                         if (!capturedBefore && beat >= landingBeat - .45f)
                         {
-                            Require(music.BeatPosition < landingBeat, "Fleet warp precedes its four-beat arrival");
+                            Require(music.BeatPosition < landingBeat, "Fleet warp precedes its three-beat arrival");
                             ScreenCapture.CaptureScreenshot("TestResults/beat-arrival-before-one.png");
                             capturedBefore = true;
                         }
@@ -140,7 +146,7 @@ namespace CandyCruisers.Editor
                         Require(beat < landingBeat + .3f,
                             "The warp finishes at its scheduled landing beat");
                         foreach (var presentation in presentations)
-                            Require(!presentation.IsPhasing && AtFullSize(presentation), "The whole fleet has landed after four beats");
+                            Require(!presentation.IsPhasing && AtFullSize(presentation), "The whole fleet has landed after three beats");
                         Require(capturedBefore, "Real frames show the build-up before landing");
                         ScreenCapture.CaptureScreenshot("TestResults/beat-arrival-on-one.png");
                         Debug.Log($"Real beat arrival: warp started at {startedBeat:F3}; first full fleet at {firstFullBeat:F3}; landing beat {landingBeat:F3}.");
@@ -150,7 +156,7 @@ namespace CandyCruisers.Editor
                     {
                         foreach (var presentation in presentations)
                             Require(AtFullSize(presentation), "The fleet stays at full size after the impact, without settling");
-                        Debug.Log("Beat arrival runtime checks passed: three-beat hold, consecutive bar pulses, four-beat arrivals and stable final pose.");
+                        Debug.Log("Beat arrival runtime checks passed: three-beat hold, consecutive bar pulses, three-beat arrivals and stable final pose.");
                         SessionState.SetBool(Pending, false);
                         MetronomeCheckSettings.EndRuntime(Pending);
                         EditorApplication.Exit(0);

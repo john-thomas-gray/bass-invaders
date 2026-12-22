@@ -92,7 +92,7 @@ namespace CandyCruisers.Editor
                         Check(returned != null && returned.Color == EnemyColor.Red, "Purple can summon Red after its bar disappears");
                     }
                     else
-                        Check(spawner.TryAdvance() && grid.Model.ColorCount(EnemyColor.Red) == RunProgress.StandardRowWidth,
+                        Check(spawner.TryAdvanceAndLand() && grid.Model.ColorCount(EnemyColor.Red) == RunProgress.StandardRowWidth,
                             "New row can contain Red after its bar disappears");
                     foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
                         if (enemy != null && enemy.Color == EnemyColor.Red) grid.ClearMatchingChain(enemy.Id, EnemyColor.Red);

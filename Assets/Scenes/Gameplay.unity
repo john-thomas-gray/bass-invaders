@@ -198,7 +198,7 @@ LineRenderer:
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: 0
   m_SortingLayer: 0
-  m_SortingOrder: -50
+  m_SortingOrder: 32766
   m_MaskInteraction: 0
   m_Positions:
   - {x: -2.52, y: -5.43, z: 0}
@@ -454,7 +454,7 @@ LineRenderer:
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: 0
   m_SortingLayer: 0
-  m_SortingOrder: -50
+  m_SortingOrder: 32766
   m_MaskInteraction: 0
   m_Positions:
   - {x: -2.9399998, y: -5.62, z: 0}
@@ -688,7 +688,7 @@ LineRenderer:
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: 0
   m_SortingLayer: 0
-  m_SortingOrder: -50
+  m_SortingOrder: 32766
   m_MaskInteraction: 0
   m_Positions:
   - {x: -3, y: -5.5, z: 0}
@@ -874,7 +874,7 @@ LineRenderer:
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: 0
   m_SortingLayer: 0
-  m_SortingOrder: -50
+  m_SortingOrder: 32766
   m_MaskInteraction: 0
   m_Positions:
   - {x: 2.52, y: 5.43, z: 0}
@@ -2108,7 +2108,7 @@ LineRenderer:
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: 0
   m_SortingLayer: 0
-  m_SortingOrder: -50
+  m_SortingOrder: 32766
   m_MaskInteraction: 0
   m_Positions:
   - {x: -2.52, y: 5.43, z: 0}
@@ -2260,7 +2260,7 @@ LineRenderer:
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: 0
   m_SortingLayer: 0
-  m_SortingOrder: -50
+  m_SortingOrder: 32766
   m_MaskInteraction: 0
   m_Positions:
   - {x: 2.52, y: -5.43, z: 0}

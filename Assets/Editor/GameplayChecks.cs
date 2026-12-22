@@ -34,7 +34,7 @@ namespace CandyCruisers.Editor
             // The baseline mechanics fixture has fixed expectations. Level-definition and
             // fleet-state checks below exercise custom catalogs without editing user assets.
             grid.GetComponent<GameSession>().LevelCatalog = null;
-            Require(spawner.SpawnBatch(spawner.PlanOpening()) && grid.transform.childCount == 2 * RunProgress.StandardRowWidth, "Opening spawns two rows of five");
+            Require(spawner.SpawnBatchAndLand(spawner.PlanOpening()) && grid.transform.childCount == 2 * RunProgress.StandardRowWidth, "Opening spawns two rows of five");
             foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>()) ability.Tick(1);
             foreach (Transform enemy in grid.transform)
                 Require(enemy.GetComponentInChildren<SpriteRenderer>().sprite != null, "Enemy sprite assigned");

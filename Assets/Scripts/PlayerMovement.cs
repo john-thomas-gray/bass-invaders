@@ -5,7 +5,9 @@ namespace CandyCruisers
 {
     public sealed class PlayerMovement : MonoBehaviour
     {
-        public const int MaxExtraLives = 2;
+        public const int MaxExtraLives = 5;
+        public const int StartingExtraLives = 2;
+        public const int StartingLives = StartingExtraLives + 1;
         public const int MaxLives = MaxExtraLives + 1;
         public const float HalfWidth = 3f;
         public const float TouchFireScreenWidthFraction = .08f;
@@ -38,7 +40,8 @@ namespace CandyCruisers
         private float targetX;
         private bool movingToTarget, fireOnArrival;
         private bool pointerActive, touchPointer, nearTouchStart, pointerDragging, pointerMovedCharacter;
-        public int Lives { get; private set; } = MaxLives;
+        public int Lives { get; private set; } = StartingLives;
+        public bool TutorialMode { get; private set; }
         public float MovementSpeedFor(bool touch) => touch ? Mathf.Min(touchSpeed, speed) : speed;
         public int ExtraLives => Mathf.Max(0, Lives - 1);
         public PlayerLifeIcons LifeIcons { get; } = new PlayerLifeIcons();
@@ -96,14 +99,16 @@ namespace CandyCruisers
             RefreshPresentation(Time.time);
         }
 
-        private static EnemyColor? ChooseColor(Dictionary<EnemyColor, int> weights)
+        private static EnemyColor? ChooseColor(Dictionary<EnemyColor, int> weights, EnemyColor? excluded = null)
         {
             int total = 0;
-            foreach (int weight in weights.Values) total += weight;
+            foreach (var choice in weights)
+                if (choice.Key != excluded) total += choice.Value;
             if (total == 0) return null;
             int ticket = Random.Range(0, total);
             foreach (var choice in weights)
             {
+                if (choice.Key == excluded) continue;
                 if (ticket < choice.Value) return choice.Key;
                 ticket -= choice.Value;
             }
@@ -112,7 +117,7 @@ namespace CandyCruisers
         public Color DisplayColor => body != null ? body.color : Color.gray;
         public EnemyColor? ReturnColorPreview => returnColorPrepared || tongue != null && tongue.ReturnPreviewFading ?
             returnColor ?? ReadyColor ?? (tongue != null && tongue.Active ? tongue.ShotColor : (EnemyColor?)null) : null;
-        public Color AccentColor => CelebrationColor ?? (LifeIcons.RewardColor.HasValue ? EnemyPalette.Get(LifeIcons.RewardColor.Value) :
+        public Color AccentColor => CelebrationColor ?? (
             ReturnColorPreview.HasValue ? Color.Lerp(returnAccentFrom, EnemyPalette.Get(ReturnColorPreview.Value),
                 tongue.ReturnPreviewProgress) : DisplayColor);
         public void RefreshPresentation(float time)
@@ -205,7 +210,7 @@ namespace CandyCruisers
             GetComponent<PlayerShockVisual>()?.BeginRecovery();
             Stunned = false;
             pendingMagicAbsorptions = 0;
-            ReadyColor = SelectColor(returnColorPrepared ? returnColor : ReadyColor, !returnColorPrepared) ?? ReadyColor;
+            ReadyColor = SelectColor(returnColorPrepared ? returnColor : ReadyColor, !returnColorPrepared, tongue.ShotColor) ?? ReadyColor;
             returnColorPrepared = false;
             RefreshPresentation(Time.time);
             if (!shotClearedColor && grid != null) grid.ResetColorClearStreak();
@@ -224,7 +229,7 @@ namespace CandyCruisers
         private void PrepareReturnColor(bool reroll)
         {
             var previousAccent = AccentColor;
-            var selected = SelectColor(returnColorPrepared ? returnColor : ReadyColor, reroll);
+            var selected = SelectColor(returnColorPrepared ? returnColor : ReadyColor, reroll, tongue.ShotColor);
             returnColor = selected;
             returnColorPrepared = true;
             // A magic shot spends the held charges when fired; only a new clear renews them.
@@ -252,6 +257,9 @@ namespace CandyCruisers
         private bool selectingHitColor;
         private bool replacementJump;
         private Vector3 replacementApex;
+        private Vector3 entranceLandingPosition;
+        private Quaternion entranceLandingRotation;
+        private Bounds entranceLandingBounds;
         private float replacementLandingY, replacementLandingX, replacementLastX;
         public bool ReplacementFalling => replacementJump && !awaitingRespawn;
         public Bounds LandingHitBounds
@@ -272,7 +280,12 @@ namespace CandyCruisers
             else DestroyImmediate(recoveryCue.gameObject);
             recoveryCue = null;
         }
-        public bool ControlsLocked { get; set; }
+        private bool controlsLocked;
+        public bool ControlsLocked
+        {
+            get => controlsLocked || LifeIcons.Gain.Active;
+            set => controlsLocked = value;
+        }
         public void CancelPointer() { finger = -1; movingToTarget = false; fireOnArrival = false; pointerActive = false; }
         public void CancelShot() => tongue.Cancel();
         public void StopActions()
@@ -284,7 +297,7 @@ namespace CandyCruisers
         private bool fatalAnimationStarted;
         public bool Alive => !FatallyDefeated && !awaitingRespawn;
         public bool RespawnProtectionActive => !replacementJump && recoveryRemaining > 0;
-        public bool Invulnerable => ReplacementFalling || RespawnProtectionActive;
+        public bool Invulnerable => LifeIcons.Gain.Active || ReplacementFalling || RespawnProtectionActive;
         public Bounds HitBounds
         {
             get
@@ -320,8 +333,9 @@ namespace CandyCruisers
             return cue;
         }
 
-        public void ResetForRun()
+        public void ResetForRun(bool tutorial = false)
         {
+            if (LifeIcons.Gain.Active) RestoreEntranceLanding();
             GetComponent<PlayerShockVisual>()?.ResetEffect();
             CharacterVisuals.Ensure(gameObject).ResetJumpPose();
             edgeWarpReminderAt = 0;
@@ -331,7 +345,8 @@ namespace CandyCruisers
             if (replacementJump) transform.position = new Vector3(transform.position.x, replacementLandingY, transform.position.z);
             replacementJump = false;
             CelebrationColor = null;
-            Lives = MaxLives;
+            TutorialMode = tutorial;
+            Lives = StartingLives;
             LifeIcons.Reset();
             FatallyDefeated = false;
             fatalAnimationStarted = false;
@@ -352,13 +367,102 @@ namespace CandyCruisers
             RefreshColor(true);
         }
 
-        public bool GrantLife(bool animate = true)
+        public bool GrantLife()
         {
             if (Lives >= MaxLives || FatallyDefeated) return false;
             Lives++;
-            if (animate) LifeIcons.BeginGain(ExtraLives - 1, Music);
             grid?.GetComponent<SoundEffects>()?.PlayCue(SoundEffect.OneUp);
             return true;
+        }
+
+        public bool BeginLifeRewardHandoff(float flightDuration, float entranceDuration)
+        {
+            if (!GrantLife()) return false;
+            BeginRewardHandoff(ExtraLives - 1, 1, flightDuration, entranceDuration);
+            return true;
+        }
+
+        public void CompleteTutorial(float flightDuration, float entranceDuration)
+        {
+            if (!TutorialMode) return;
+            TutorialMode = false;
+            int firstSlot = ExtraLives;
+            int missing = StartingExtraLives - firstSlot;
+            if (missing <= 0) return;
+            Lives += missing;
+            grid?.GetComponent<SoundEffects>()?.PlayCue(SoundEffect.OneUp);
+            BeginRewardHandoff(firstSlot, missing, flightDuration, entranceDuration);
+        }
+
+        private void BeginRewardHandoff(int slot, int count, float flightDuration, float entranceDuration)
+        {
+            var visuals = CharacterVisuals.Ensure(gameObject);
+            LifeIcons.BeginRewardHandoff(slot, visuals.HitBounds, AccentColor, flightDuration, entranceDuration, count);
+            ClearRecoveryCue();
+            PrepareReplacementEntrance(visuals);
+        }
+
+        private void PrepareReplacementEntrance(CharacterVisuals visuals)
+        {
+            FinishWaveReturn();
+            CancelPointer();
+            GetComponent<PlayerCelebrationFlip>()?.Cancel();
+            visuals.ResetJumpPose();
+            // The replacement enters at the center, independently of the departing player.
+            transform.position = new Vector3(0, replacementJump ? replacementLandingY : transform.position.y, transform.position.z);
+            entranceLandingPosition = transform.position;
+            entranceLandingRotation = transform.rotation;
+            entranceLandingBounds = visuals.HitBounds;
+            replacementJump = awaitingRespawn = false;
+            Stunned = false;
+            GetComponent<PlayerShockVisual>()?.ResetEffect();
+            recoveryRemaining = recoveryElapsed = 0;
+            ShowPlayer(false);
+        }
+
+        public void TickLifeRewardHandoff(float seconds)
+        {
+            if (!LifeIcons.Gain.Active || grid != null && grid.GetComponent<GameSession>()?.IsPaused == true) return;
+            if (recoveryCue != null) recoveryCue.Tick(seconds);
+            LifeIcons.Tick(seconds, Music);
+            LifeIcons.Gain.Tick(seconds);
+            if (LifeIcons.Gain.Entering)
+            {
+                PresentReplacementEntrance();
+                ShowPlayer(true);
+            }
+            else if (!LifeIcons.Gain.Active)
+            {
+                RestoreEntranceLanding();
+                if (TutorialMode && LifeIcons.Gain.Count == 0) recoveryRemaining = 1.5f;
+                ShowPlayer(true);
+            }
+        }
+
+        private void RestoreEntranceLanding()
+        {
+            transform.SetPositionAndRotation(entranceLandingPosition, entranceLandingRotation);
+            CharacterVisuals.Ensure(gameObject).ResetJumpPose();
+        }
+
+        private void PresentReplacementEntrance()
+        {
+            var camera = Camera.main;
+            if (camera == null) return;
+            var lower = camera.WorldToScreenPoint(entranceLandingBounds.min);
+            var upper = camera.WorldToScreenPoint(entranceLandingBounds.max);
+            var landing = Rect.MinMaxRect(lower.x, Screen.height - upper.y, upper.x, Screen.height - lower.y);
+            var session = grid != null ? grid.GetComponent<GameSession>() : null;
+            float rightEdge = session != null && session.Border != null
+                ? session.Border.InteriorGuiRect(camera, 1, Screen.height).xMax
+                : camera.WorldToScreenPoint(new Vector3(HalfWidth, 0, 0)).x;
+            var pose = LifeIcons.Gain.ReplacementPose(landing, rightEdge);
+            float depth = camera.WorldToScreenPoint(entranceLandingBounds.center).z;
+            var center = camera.ScreenToWorldPoint(new Vector3(pose.Body.center.x, Screen.height - pose.Body.center.y, depth));
+            var rotation = Quaternion.Euler(0, 0, -pose.Rotation);
+            var offset = rotation * (entranceLandingBounds.center - entranceLandingPosition);
+            transform.SetPositionAndRotation(center - offset, rotation * entranceLandingRotation);
+            CharacterVisuals.Ensure(gameObject).SetJumpStretch(pose.Body.height / Mathf.Max(.001f, landing.height));
         }
 
         public bool Hit(bool ignoreInvulnerability = false)
@@ -369,7 +473,8 @@ namespace CandyCruisers
             CharacterVisuals.Ensure(gameObject).ResetJumpPose();
             grid?.ResetColorClearStreak();
             ClearRecoveryCue();
-            Lives = Mathf.Max(0, Lives - 1);
+            bool unlimitedReplacement = TutorialMode && ExtraLives == 0;
+            if (!unlimitedReplacement) Lives = Mathf.Max(0, Lives - 1);
             ResetMagic();
             selectingHitColor = true;
             try
@@ -382,6 +487,16 @@ namespace CandyCruisers
             finally { selectingHitColor = false; }
             PlayerHit?.Invoke();
             CancelPointer();
+            if (unlimitedReplacement)
+            {
+                var visuals = CharacterVisuals.Ensure(gameObject);
+                recoveryCue = visuals.PlayerDefeat(ReadyColor ?? EnemyColor.Blue);
+                if (recoveryCue != null) recoveryCue.enabled = false;
+                float entrance = Music != null ? Music.SecondsForBeats(2) : 2 * FullSetCelebration.StepDuration;
+                LifeIcons.Gain.BeginReplacement(entrance, PlayerDeathBurst.ShatterSeconds);
+                PrepareReplacementEntrance(visuals);
+                return true;
+            }
             if (Lives == 0)
             {
                 FatalHit?.Invoke();
@@ -408,6 +523,7 @@ namespace CandyCruisers
             if (FatallyDefeated || grid != null && grid.GetComponent<GameSession>()?.IsPaused == true) return;
             seconds = Mathf.Max(0, seconds);
             LifeIcons.Tick(seconds, Music);
+            if (LifeIcons.Gain.Active) return;
             if (recoveryRemaining <= 0 && !replacementJump && !LifeIcons.Animating && (recoveryCue == null || recoveryCue.Finished)) return;
             if (recoveryCue != null) recoveryCue.Tick(seconds);
             if (replacementJump)
@@ -538,7 +654,7 @@ namespace CandyCruisers
             RefreshPresentation(Time.time);
         }
 
-        private EnemyColor? SelectColor(EnemyColor? current, bool reroll)
+        private EnemyColor? SelectColor(EnemyColor? current, bool reroll, EnemyColor? shotColor = null)
         {
             if (grid == null) return current;
             RefreshColorChoices();
@@ -546,13 +662,17 @@ namespace CandyCruisers
             // crosses enemy rows while falling. Neither should invalidate the hit color.
             var weights = selectingHitColor || replacementJump || RespawnProtectionActive
                 ? grid.PlayerColorWeights() : cachedColorWeights;
+            // Exclude the fired color whenever another eligible color exists.
+            EnemyColor? excluded = shotColor.HasValue &&
+                (weights.Count > 1 || weights.Count == 1 && !weights.ContainsKey(shotColor.Value))
+                ? shotColor : null;
             if (nextWaveColor.HasValue)
             {
                 var chosen = nextWaveColor;
                 if (grid.Fleet.Count > 0)
                 {
-                    if (!reservedCelebrationColor && !weights.ContainsKey(chosen.Value))
-                        chosen = ChooseColor(weights);
+                    if (chosen == excluded || !reservedCelebrationColor && !weights.ContainsKey(chosen.Value))
+                        chosen = ChooseColor(weights, excluded);
                     nextWaveColor = null;
                     reservedCelebrationColor = false;
                 }
@@ -560,10 +680,11 @@ namespace CandyCruisers
             }
             if (grid.Fleet.Count == 0) return current;
             // A Yellow preview can stay reserved while it has a globally exposed target.
-            if (!reroll && current == EnemyColor.Yellow && HeldYellowEligible()) return current;
+            if (!reroll && current != excluded && current == EnemyColor.Yellow && HeldYellowEligible()) return current;
             if (weights.Count == 0) return null;
             // Reserve the preview using the same reachable colors as the next shot.
-            return reroll || !current.HasValue || !weights.ContainsKey(current.Value) ? ChooseColor(weights) : current;
+            return reroll || !current.HasValue || current == excluded || !weights.ContainsKey(current.Value)
+                ? ChooseColor(weights, excluded) : current;
         }
 
         private EnemyGrid colorCacheGrid;
@@ -718,7 +839,7 @@ namespace CandyCruisers
 
         public bool Fire()
         {
-            if (ControlsLocked || Stunned || !Alive || grid.Fleet.Count == 0 || tongue.Active) return false;
+            if (ControlsLocked || Stunned || !Alive || grid.SpecialFleetEntering || grid.Fleet.Count == 0 || tongue.Active) return false;
             if (!ReadyColor.HasValue) RefreshColor();
             shotClearedColor = false;
             shotHitEnemy = false;
@@ -852,6 +973,8 @@ namespace CandyCruisers
 
         private bool TryPointerFire(Vector2 screenPosition)
         {
+            // A tap during entry can still move the player, but must not queue a shot for landing.
+            if (grid != null && grid.SpecialFleetEntering) return false;
             if (!PointerFireTarget(screenPosition, out float fireX)) return false;
             if (touchPointer || Application.isMobilePlatform)
             {

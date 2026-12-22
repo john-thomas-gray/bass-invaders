@@ -154,8 +154,11 @@ namespace CandyCruisers.Editor
                         return;
                     }
                     Require(observedEmptyOpening, "Opening reserves an empty fleet before first spawn");
-                    foreach (var visual in grid.GetComponentsInChildren<EnemyPresentation>())
-                        Require(visual.IsPhasing, "Opening enemies arrive through rifts");
+                    if (grid.FormationMoving)
+                    {
+                        Require(grid.Model.Count == 0 && grid.Fleet.PendingSpawnCount > 0, "Opening contains portals before materialization");
+                        return;
+                    }
                     if (SessionState.GetBool("CandyCruisers.AbilityPreview", false))
                     {
                         previewOnly = true;
@@ -302,7 +305,7 @@ namespace CandyCruisers.Editor
                 }
                 else if (phase == 7 && !player.Alive)
                 {
-                    Require(player.Lives == PlayerMovement.MaxLives - 1 && !player.Fire() && !tongue.Active,
+                    Require(player.Lives == PlayerMovement.StartingLives - 1 && !player.Fire() && !tongue.Active,
                         "Missile hit spends one life, disables firing and cancels tongue");
                     phase = 8;
                 }
@@ -334,7 +337,7 @@ namespace CandyCruisers.Editor
                     Require(grid.Model.Count == 0 && tongue.Active && tongue.Retracting,
                         "Final live hit clears fleet and keeps the tongue visibly returning");
                     Require(grid.GetComponent<GameSession>().State == GameSession.RunState.Refilling &&
-                        !player.Fire() && !grid.GetComponent<EnemyRowSpawner>().TryAdvance(), "Refill pauses firing and ordinary rows");
+                        !player.Fire() && !grid.GetComponent<EnemyRowSpawner>().TryAdvanceAndLand(), "Refill pauses firing and ordinary rows");
                     Require(!player.ControlsLocked, "Movement remains unlocked during refill");
                     var beforeRefillMove = player.transform.position;
                     player.Move(1, 0.2f);
@@ -346,7 +349,7 @@ namespace CandyCruisers.Editor
                     ScreenCapture.CaptureScreenshot("TestResults/color-clear-bar-arrival.png");
                     phase = 10;
                 }
-                else if (phase == 10 && grid.GetComponent<GameSession>().State == GameSession.RunState.Playing)
+                else if (phase == 10 && grid.GetComponent<GameSession>().State == GameSession.RunState.Playing && !grid.FormationMoving)
                 {
                     var session = grid.GetComponent<GameSession>();
                     int batchRows = session.Progress.BatchRows;
@@ -370,7 +373,7 @@ namespace CandyCruisers.Editor
                         player.TickSurvival(3.1f);
                     }
                     player.transform.position = new Vector3(2.95f, player.transform.position.y, 0);
-                    for (int i = batchRows; i < GridModel.Rows; i++) Require(spawner.TryAdvance(), "Fill new fleet");
+                    for (int i = batchRows; i < GridModel.Rows; i++) Require(spawner.TryAdvanceAndLand(), "Fill new fleet");
                     Require(grid.GetComponent<GameSession>().State == GameSession.RunState.Dying &&
                         player.Lives == 0 && !player.Alive,
                         "A full player row starts the death animation before game over without requiring contact");
@@ -383,7 +386,7 @@ namespace CandyCruisers.Editor
                         "Game over freezes play without losing enemies");
                     foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>())
                         Require(ability.Suspended, "Game over suspends enemy abilities");
-                    Require(!spawner.TryAdvance() && grid.Model.Count == filledEnemies, "Game over rejects more rows");
+                    Require(!spawner.TryAdvanceAndLand() && grid.Model.Count == filledEnemies, "Game over rejects more rows");
                     ScreenCapture.CaptureScreenshot("TestResults/player-death.png");
                     gameOverAt = EditorApplication.timeSinceStartup;
                     observedDeathMusicSlowdown = false;
@@ -439,6 +442,7 @@ namespace CandyCruisers.Editor
                         observedEmptyRestart = true;
                         return;
                     }
+                    if (grid.FormationMoving) return;
                     Require(observedEmptyRestart, "Restart repeats the empty opening");
                     Require(grid.Model.Count == 2 * RunProgress.StandardRowWidth && grid.GetComponent<GameSession>().State == GameSession.RunState.Playing,
                         "Restart restores opening fleet and session");
@@ -446,9 +450,9 @@ namespace CandyCruisers.Editor
                         "Restart resets score and level");
                     Require(player.MagicCharges == 0 && grid.GetComponent<EnemyGridMovement>().CurrentSpeed == 0,
                         "Restart resets magic and fleet speed");
-                    Require(player.Lives == PlayerMovement.MaxLives && player.Alive && !player.Invulnerable &&
+                    Require(player.Lives == PlayerMovement.StartingLives && player.TutorialMode && player.Alive && !player.Invulnerable &&
                         !player.ControlsLocked && player.Fire(),
-                        "Restart restores player and firing");
+                        "Restart restores the tutorial player with two spare lives and restores firing");
                     Require(grid.enabled && grid.GetComponent<EnemyGridMovement>().enabled && grid.GetComponent<EnemyRowSpawner>().enabled,
                         "Restart restores movement and spawning");
                     Require(UnityEngine.Object.FindObjectsByType<EnemyMissile>(FindObjectsSortMode.None).Length == 0,
@@ -549,7 +553,7 @@ namespace CandyCruisers.Editor
                     grid.GetComponent<GameSession>().StartRun();
                     phase = 17;
                 }
-                else if (phase == 17 && grid.GetComponent<GameSession>().State == GameSession.RunState.Playing)
+                else if (phase == 17 && grid.GetComponent<GameSession>().State == GameSession.RunState.Playing && !grid.FormationMoving)
                 {
                     Require(player.Fire(), "Play starts a fresh usable run");
                     tongue.Tick(.1f);
@@ -583,7 +587,7 @@ namespace CandyCruisers.Editor
                 else if (phase == 20)
                 {
                     grid = GameObject.Find("Enemy Grid").GetComponent<EnemyGrid>();
-                    if (grid.GetComponent<GameSession>().State != GameSession.RunState.Playing) return;
+                    if (grid.GetComponent<GameSession>().State != GameSession.RunState.Playing || grid.FormationMoving) return;
                     Require(Time.timeScale == 1 && grid.GetComponent<GameSession>().Progress.Score == 0 &&
                         grid.Model.Count == 2 * RunProgress.StandardRowWidth, "Restart from pause starts a clean running fleet");
                     CompleteRun();

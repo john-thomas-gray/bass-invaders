@@ -33,7 +33,7 @@ namespace CandyCruisers.Editor
                         Verify(plan, mask, RunProgress.StandardRowWidth);
                         if (mask == 31) orders.Add(string.Join(",", plan));
                     }
-                    Check(spawner.SpawnBatch(2) && spawner.TryAdvance(), "Batch and descending row spawn");
+                    Check(spawner.SpawnBatchAndLand(2) && spawner.TryAdvanceAndLand(), "Batch and descending row spawn");
                     var live = new EnemyColor[3 * RunProgress.StandardRowWidth];
                     for (int row = 0; row < 3; row++)
                     for (int column = 0; column < RunProgress.StandardRowWidth; column++)
@@ -53,8 +53,8 @@ namespace CandyCruisers.Editor
                 SpawnOverride.Types = 31;
                 Check(spawner.CurrentRowWidth == RunProgress.WideRowWidth, "Level seven uses six-wide rows");
                 Verify(spawner.PlanBatch(2), SpawnOverride.Types, RunProgress.WideRowWidth);
-                Check(spawner.SpawnBatch(1) && grid.Model.Count == RunProgress.WideRowWidth, "Level seven batch spawns six enemies per row");
-                Check(spawner.TryAdvance() && grid.Model.Count == 2 * RunProgress.WideRowWidth, "Level seven new top row is six enemies wide");
+                Check(spawner.SpawnBatchAndLand(1) && grid.Model.Count == RunProgress.WideRowWidth, "Level seven batch spawns six enemies per row");
+                Check(spawner.TryAdvanceAndLand() && grid.Model.Count == 2 * RunProgress.WideRowWidth, "Level seven new top row is six enemies wide");
                 for (int column = 0; column < RunProgress.WideRowWidth; column++)
                     Check(grid.Model.At(column, 0) != null, "Level seven top row fills all six columns");
                 Empty(grid);
@@ -106,9 +106,9 @@ namespace CandyCruisers.Editor
             var plan = spawner.PlanBatch(1);
             Check(plan[2] == EnemyColor.Orange && !HasTriple(plan, RunProgress.StandardRowWidth),
                 "A narrow Orange row separates its four ordinary enemies into two pairs");
-            Check(spawner.SpawnBatch(plan) && grid.Fleet.Count == 5 && grid.Fleet.ColorCount(EnemyColor.Orange) == 1,
+            Check(spawner.SpawnBatchAndLand(plan) && grid.Fleet.Count == 5 && grid.Fleet.ColorCount(EnemyColor.Orange) == 1,
                 "Narrow Orange plan spawns in full while preserving the unique Orange");
-            Check(spawner.TryAdvance() && grid.Fleet.Count == 10 && grid.Fleet.ColorCount(EnemyColor.Orange) == 1,
+            Check(spawner.TryAdvanceAndLand() && grid.Fleet.Count == 10 && grid.Fleet.ColorCount(EnemyColor.Orange) == 1,
                 "With Orange already alive, the only eligible ordinary color may fill the next row");
             for (int column = 0; column < RunProgress.StandardRowWidth; column++)
                 Check(grid.Model.At(column, 0).Color == EnemyColor.Red, "Single eligible spawn color uses the allowed longer-run fallback");

@@ -2,14 +2,16 @@ using UnityEngine;
 
 namespace CandyCruisers
 {
-    // A telegraph occupies no model cell: falling enemies can interrupt it.
+    // A portal materializes an enemy only after its telegraph completes.
     public sealed class SummonPortal : MonoBehaviour
     {
         private EnemyGrid grid;
         private GridEnemy source;
+        private bool scheduled;
         private LineRenderer rift;
         private Color tint;
         private float progress, disperseAge, tintStartProgress;
+        public const int WarpBeats = 3;
         public const float ColorCompletionProgress = .95f;
         private const float ColorFadeStartProgress = .5f;
         internal const int RiftPointCount = 65;
@@ -17,12 +19,22 @@ namespace CandyCruisers
         public float Progress => progress;
         public Vector2Int Cell { get; private set; }
         public bool Dispersing { get; private set; }
+        public bool IsScheduled => scheduled;
         public bool IsValid => !Dispersing && grid != null && grid.gameObject.activeInHierarchy &&
-            source != null && source.isActiveAndEnabled && grid.Model.Find(source.Id) != null &&
-            (source.GetComponent<EnemyAbilities>()?.AbilityColor ?? source.Color) == EnemyColor.Purple &&
-            grid.Model.At(Cell.x, Cell.y) == null;
+            GridModel.InBounds(Cell.x, Cell.y) && grid.Model.At(Cell.x, Cell.y) == null &&
+            (scheduled ? grid.Fleet.IsSpawnReserved(Cell.x, Cell.y, SpawnColor) :
+                !grid.Fleet.IsSpawnReserved(Cell.x, Cell.y) && source != null && source.isActiveAndEnabled &&
+                grid.Model.Find(source.Id) != null &&
+                (source.GetComponent<EnemyAbilities>()?.AbilityColor ?? source.Color) == EnemyColor.Purple);
 
-        public static SummonPortal Create(EnemyGrid grid, GridEnemy source, Vector2Int cell, EnemyColor spawnColor)
+        public static SummonPortal Create(EnemyGrid grid, GridEnemy source, Vector2Int cell, EnemyColor spawnColor) =>
+            Create(grid, source, cell, spawnColor, source.Visuals.Body, false);
+
+        internal static SummonPortal CreateScheduled(EnemyGrid grid, Vector2Int cell, EnemyColor spawnColor, SpriteRenderer appearance) =>
+            Create(grid, null, cell, spawnColor, appearance, true);
+
+        private static SummonPortal Create(EnemyGrid grid, GridEnemy source, Vector2Int cell, EnemyColor spawnColor,
+            SpriteRenderer appearance, bool scheduled)
         {
             var go = new GameObject("Purple summoning portal", typeof(LineRenderer), typeof(SummonPortal));
             go.transform.SetParent(grid.transform, false);
@@ -30,18 +42,23 @@ namespace CandyCruisers
             var portal = go.GetComponent<SummonPortal>();
             portal.grid = grid;
             portal.source = source;
+            portal.scheduled = scheduled;
             portal.Cell = cell;
-            portal.tint = Color.Lerp(EnemyPalette.Get(source.GetComponent<EnemyAbilities>()?.IsDisguised == true
-                ? EnemyColor.Yellow : EnemyColor.Purple), Color.white, .25f);
+            portal.tint = scheduled ? EnemyPalette.Get(spawnColor) :
+                Color.Lerp(EnemyPalette.Get(source != null && source.GetComponent<EnemyAbilities>()?.IsDisguised == true
+                    ? EnemyColor.Yellow : EnemyColor.Purple), Color.white, .25f);
             portal.SpawnColor = spawnColor;
             portal.rift = go.GetComponent<LineRenderer>();
-            portal.rift.sharedMaterial = EnemyPresentation.StableEffectMaterial(source.Visuals.Body);
+            portal.rift.sharedMaterial = EnemyPresentation.StableEffectMaterial(appearance);
             portal.rift.useWorldSpace = false;
             portal.rift.positionCount = RiftPointCount;
-            portal.rift.sortingLayerID = source.Visuals.Body.sortingLayerID;
-            portal.rift.sortingOrder = source.Visuals.Body.sortingOrder + 2;
-            grid.Model.Updated += portal.Validate;
-            grid.Model.ColumnsShifted += portal.ShiftColumns;
+            portal.rift.sortingLayerID = appearance.sortingLayerID;
+            portal.rift.sortingOrder = appearance.sortingOrder + 2;
+            if (!scheduled)
+            {
+                grid.Model.Updated += portal.Validate;
+                grid.Model.ColumnsShifted += portal.ShiftColumns;
+            }
             portal.SetProgress(0);
             return portal;
         }
@@ -66,7 +83,7 @@ namespace CandyCruisers
         }
         private Color CurrentTint => ArrivalTint(tint, SpawnColor, progress, tintStartProgress);
 
-        internal static Color ArrivalTint(Color initialTint, EnemyColor spawnColor, float progress, float tintStartProgress = 0) =>
+        private static Color ArrivalTint(Color initialTint, EnemyColor spawnColor, float progress, float tintStartProgress = 0) =>
             Color.Lerp(initialTint, EnemyPalette.Get(spawnColor), Mathf.SmoothStep(0, 1,
                 Mathf.InverseLerp(Mathf.Max(ColorFadeStartProgress, tintStartProgress), ColorCompletionProgress, progress)));
         internal void Retarget(EnemyColor color)
@@ -88,13 +105,14 @@ namespace CandyCruisers
             if (Dispersing) return;
             Dispersing = true;
             Unsubscribe();
-            source?.GetComponent<EnemyPresentation>()?.SetSummonChannel(false, 0);
+            ReleaseReservation();
+            if (source != null) source.GetComponent<EnemyPresentation>()?.SetSummonChannel(false, 0);
             Draw();
         }
         private void Update() => Tick(Time.deltaTime);
         public void Tick(float seconds)
         {
-            if (!Dispersing) Validate();
+            if (!Dispersing && !scheduled) Validate();
             var session = grid != null ? grid.GetComponent<GameSession>() : null;
             if (session != null && session.IsPaused) return;
             if (Dispersing)
@@ -113,8 +131,7 @@ namespace CandyCruisers
             DrawRift(rift, progress, CurrentTint, Mathf.Clamp01(disperseAge / .35f));
         }
 
-        internal static void DrawRift(LineRenderer rift, float progress, Color color, float fade = 0,
-            Transform gridSpace = null, Vector3 worldCenter = default)
+        private static void DrawRift(LineRenderer rift, float progress, Color color, float fade = 0)
         {
             float radius = Mathf.Lerp(.08f, .38f, progress) + fade * .4f;
             color.a = Mathf.Lerp(.2f, 1, progress) * (1 - fade);
@@ -125,9 +142,17 @@ namespace CandyCruisers
                 float angle = i * Mathf.PI * 2 / (rift.positionCount - 1);
                 float ripple = 1 + .10f * Mathf.Sin(i * 7 + progress * 90 + fade * 12);
                 var point = new Vector3(Mathf.Cos(angle) * .7f, Mathf.Sin(angle), 0) * (radius * ripple);
-                rift.SetPosition(i, gridSpace != null ? worldCenter + gridSpace.TransformVector(point) : point);
+                rift.SetPosition(i, point);
             }
         }
-        private void OnDestroy() => Unsubscribe();
+        private void ReleaseReservation()
+        {
+            if (scheduled && grid != null) grid.Fleet.ReleaseSpawn(Cell.x, Cell.y, SpawnColor);
+        }
+        private void OnDestroy()
+        {
+            Unsubscribe();
+            if (!Dispersing) ReleaseReservation();
+        }
     }
 }

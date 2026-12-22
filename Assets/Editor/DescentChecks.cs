@@ -26,12 +26,12 @@ namespace CandyCruisers.Editor
                 var spawner = root.GetComponent<EnemyRowSpawner>();
                 spawner.Configure(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Blue Enemy.prefab"),
                     AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Red Enemy.prefab"));
-                Check(spawner.TryAdvance() && grid.Model.Count == RunProgress.StandardRowWidth, "Empty field gets one row on turn");
+                Check(spawner.TryAdvanceAndLand() && grid.Model.Count == RunProgress.StandardRowWidth, "Empty field gets one row on turn");
                 int first = grid.Model.At(0, 0).Id;
-                for (int i = 1; i < GridModel.Rows; i++) Check(spawner.TryAdvance(), "Successive rows descend");
+                for (int i = 1; i < GridModel.Rows; i++) Check(spawner.TryAdvanceAndLand(), "Successive rows descend");
                 int standardCapacity = RunProgress.StandardRowWidth * GridModel.Rows;
                 Check(grid.Model.Count == standardCapacity && grid.Model.At(0, GridModel.Rows - 1).Id == first, "Original identity reaches bottom");
-                Check(!spawner.TryAdvance() && grid.Model.Count == standardCapacity && root.transform.childCount == standardCapacity,
+                Check(!spawner.TryAdvanceAndLand() && grid.Model.Count == standardCapacity && root.transform.childCount == standardCapacity,
                     "Full field neither overwrites nor creates extra views");
                 Check(grid.Model.ColorCount(EnemyColor.Red) + grid.Model.ColorCount(EnemyColor.Blue) == standardCapacity,
                     "Rows only use level-one colors");
@@ -46,7 +46,7 @@ namespace CandyCruisers.Editor
                     grid.Unregister(enemy);
                     UnityEngine.Object.DestroyImmediate(enemy.gameObject);
                 }
-                Check(spawner.TryAdvance() && grid.Model.Count == standardCapacity, "Spawning resumes after bottom is cleared");
+                Check(spawner.TryAdvanceAndLand() && grid.Model.Count == standardCapacity, "Spawning resumes after bottom is cleared");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
             Debug.Log("Descent checks passed: boundaries, sparse shifts, identity, row creation, colors, capacity and resume.");

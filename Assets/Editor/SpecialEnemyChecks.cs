@@ -590,6 +590,11 @@ namespace CandyCruisers.Editor
             settings.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        internal static void FillExtraLives(PlayerMovement player)
+        {
+            while (player.GrantLife()) { }
+        }
+
         internal static void Fixture(Action<EnemyGrid, PlayerMovement, TongueShot> check)
         {
             var random = UnityEngine.Random.state;

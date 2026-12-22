@@ -29,7 +29,7 @@ namespace CandyCruisers.Editor
                     ProgressionChecks.Add(grid, EnemyColor.Blue, col, GridModel.Rows - 1);
                 player.transform.position = new Vector3(0, -4.6f, 0);
                 player.Hit(); player.TickSurvival(10);
-                Check(player.Alive && player.ReplacementFalling && player.Lives == PlayerMovement.MaxLives - 1,
+                Check(player.Alive && player.ReplacementFalling && player.Lives == PlayerMovement.StartingLives - 1,
                     "Blocked landing remains controllable without spending another life");
                 player.TickSurvival(10);
                 Check(player.Alive && player.Invulnerable && !player.RespawnProtectionActive && !player.Hit(),
