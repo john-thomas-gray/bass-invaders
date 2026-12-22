@@ -74,7 +74,7 @@ namespace CandyCruisers
         public const int WideRowWidth = 6;
         public const int WideRowsStartLevel = 7;
         public int RowWidth => RowWidthForLevel(Level);
-        public int BatchRows => Level >= 10 ? 7 : Level >= 5 ? Level == 5 || Level == 7 ? 5 : 6 :
+        public int BatchRows => Level >= 5 ? Level == 5 || Level == 7 ? 5 : 6 :
             Level <= 2 ? 2 : Level == 3 ? 3 : 5;
         public int BatchEnemies => BatchRows * RowWidth;
         public static int RowWidthForLevel(int level) => level >= WideRowsStartLevel ? WideRowWidth : StandardRowWidth;

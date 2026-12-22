@@ -10,21 +10,25 @@ namespace CandyCruisers
         private float lastSongBeat;
         private float offset;
         private int? songId;
-        public void Advance(float seconds, float? songBeat = null, int trackId = 0)
+        public void Advance(float seconds, float? songBeat = null, int trackId = 0, bool held = false)
         {
             if (songBeat.HasValue)
             {
                 float beat = songBeat.Value;
-                if (songId != trackId || beat < lastSongBeat - .001f)
-                    offset = Mathf.Floor(Position) - Mathf.Floor(beat);
-                Position = beat + offset;
+                if (held) offset = Position - beat;
+                else
+                {
+                    if (songId != trackId || beat < lastSongBeat - .001f)
+                        offset = Mathf.Floor(Position) - Mathf.Floor(beat);
+                    Position = beat + offset;
+                }
                 lastSongBeat = beat;
                 songId = trackId;
             }
             else
             {
                 songId = null;
-                Position += Mathf.Max(0, seconds) / DefaultBeatSeconds;
+                if (!held) Position += Mathf.Max(0, seconds) / DefaultBeatSeconds;
             }
         }
         public float AfterBeats(int beats) => Mathf.Floor(Position + .00001f) + Mathf.Max(1, beats);
@@ -47,8 +51,8 @@ namespace CandyCruisers
             return first <= last ? Random.Range(first, last + 1) : FutureBeat(2);
         }
         public bool Reached(float deadline) => Position + .00001f >= deadline;
-        public float SecondsUntil(float deadline, GameplayMusicPlayer music = null) => music != null && songId.HasValue
-            ? music.SecondsAtBeat(deadline - offset) - music.PlaybackSeconds
+        public float SecondsUntil(float deadline, GameplayMusicPlayer music = null, bool held = false) => music != null && songId.HasValue
+            ? music.SecondsAtBeat(held ? music.BeatPosition + deadline - Position : deadline - offset) - music.PlaybackSeconds
             : (deadline - Position) * DefaultBeatSeconds;
     }
 }

@@ -16,7 +16,8 @@ namespace CandyCruisers
         private bool tutorialSpecial;
 
         private GameplayMusicPlayer music;
-        private float cooldown => beatClock.SecondsUntil(cooldownBeat, music != null && (Application.isPlaying || music.PreviewTime.HasValue) ? music : null);
+        private bool AbilityClockHeld => grid?.FormationMoving == true || presentation?.IsFleetWarping == true;
+        private float cooldown => beatClock.SecondsUntil(cooldownBeat, music != null && (Application.isPlaying || music.PreviewTime.HasValue) ? music : null, AbilityClockHeld);
         private EnemyGrid grid;
         private EnemyPresentation presentation;
         private float castRemaining;
@@ -27,6 +28,7 @@ namespace CandyCruisers
         public const float DefaultImitationSeconds = ImitationBeats * AbilityBeatClock.DefaultBeatSeconds;
         private float imitationEndBeat;
         private float imitationRemaining;
+        private bool reversingImitation;
         public EnemyColor AbilityColor => enemy == null ? currentColor :
             grid != null && grid.Model.IsAttached(enemy.Id) ? grid.Model.CopiedColor(enemy.Id).Value : enemy.Color;
         public bool YellowBlueShield => IsDisguised && AbilityColor == EnemyColor.Blue;
@@ -119,9 +121,9 @@ namespace CandyCruisers
             (AbilityColor != EnemyColor.Blue || !ShieldActive && !shieldSpent && !awaitingSpawnShield && !IsTracingShield) &&
             beatClock.Reached(TriggerBeat - WarningBeats) && !beatClock.Reached(TriggerBeat);
         public Bounds ShieldBounds => new Bounds(enemy.HitBounds.center, enemy.HitBounds.size * 1.25f);
-        public void BeginSpawnEffect(EnemyColor? effectColor = null, bool warp = false)
+        public void BeginSpawnEffect(EnemyColor? effectColor = null, bool warp = false, bool useSummonPortal = false)
         {
-            if (warp) presentation.PhaseIn(AbilityColor, effectColor);
+            if (warp) presentation.PhaseIn(AbilityColor, effectColor, useSummonPortal);
             else presentation.GrowIn(AbilityColor);
             if (AbilityColor == EnemyColor.Blue)
             {
@@ -177,6 +179,7 @@ namespace CandyCruisers
             currentColor = AbilityColor;
             castRemaining = 0;
             imitationRemaining = 0;
+            reversingImitation = false;
             presentation.Clear();
             ShieldActive = false;
             awaitingSpawnShield = false;
@@ -208,9 +211,10 @@ namespace CandyCruisers
         private void AdvanceBeatClock(float seconds)
         {
             if (music == null) music = grid.GetComponent<GameplayMusicPlayer>();
+            bool held = AbilityClockHeld;
             if (UsesMusicClock)
-                beatClock.Advance(seconds, music.BeatPosition, music.Source.clip != null ? music.Source.clip.GetInstanceID() : 0);
-            else beatClock.Advance(seconds);
+                beatClock.Advance(seconds, music.BeatPosition, music.Source.clip != null ? music.Source.clip.GetInstanceID() : 0, held);
+            else beatClock.Advance(seconds, held: held);
         }
 
         private void Update() => Tick(Time.deltaTime);
@@ -218,7 +222,16 @@ namespace CandyCruisers
         {
             if (Suspended || enemy == null || !isActiveAndEnabled) return;
             float previousBeat = beatClock.Position;
+            bool held = AbilityClockHeld;
             AdvanceBeatClock(seconds);
+            if (held)
+            {
+                float arrivalRemaining = presentation.SpawnSecondsRemaining;
+                presentation.Tick(seconds, AbilityColor, 0);
+                if (AbilityColor == EnemyColor.Blue && awaitingSpawnShield && !presentation.IsPhasing)
+                    TickShield(0, arrivalRemaining, previousBeat);
+                return;
+            }
             // The grid resolves each model revision once, before any ability reads its identity.
             grid.RefreshMimicCoverage();
             if (currentColor != AbilityColor)
@@ -232,10 +245,17 @@ namespace CandyCruisers
             seconds = Mathf.Max(0, seconds);
             if (IsTransforming)
             {
-                if (!grid.Model.TryGetImitationTarget(enemy.Id, out _))
+                if (!reversingImitation && !grid.Model.TryGetImitationTarget(enemy.Id, out _))
+                    BeginImitationReversal();
+                if (reversingImitation)
                 {
-                    grid.SetColor(enemy.Id, EnemyColor.Yellow);
-                    ResetAbility();
+                    imitationRemaining = Mathf.Min(ImitationBeats,
+                        imitationRemaining + Mathf.Max(0, beatClock.Position - previousBeat));
+                    if (imitationRemaining >= ImitationBeats - .000001f)
+                        ResetAbility();
+                    else
+                        presentation.SetImitationProgress(1 - imitationRemaining / ImitationBeats);
+                    presentation.Tick(seconds, enemy.Color, 0);
                     return;
                 }
                 imitationRemaining = Mathf.Max(0, imitationEndBeat - beatClock.Position);
@@ -323,15 +343,29 @@ namespace CandyCruisers
 
         private void StartShieldTrace(float startBeat)
         {
+            if (enemy.IsSpecial && grid.FormationMoving)
+            {
+                awaitingSpawnShield = true;
+                return;
+            }
             regularDeadline = null;
             shieldTraceStart = startBeat;
             grid.GetComponent<SoundEffects>()?.PlayCue(SoundEffect.ShieldPower);
         }
 
+        internal void OnFormationLanded()
+        {
+            if (!isActiveAndEnabled || !awaitingSpawnShield || !enemy.IsSpecial || AbilityColor != EnemyColor.Blue || presentation.IsPhasing) return;
+            AdvanceBeatClock(0);
+            awaitingSpawnShield = false;
+            StartShieldTrace(beatClock.Position);
+            RefreshShield();
+        }
+
         private void TickShield(float seconds, float spawnSeconds, float previousBeat)
         {
             float readyBeat = cooldownBeat;
-            if (awaitingSpawnShield && !presentation.IsPhasing)
+            if (awaitingSpawnShield && !presentation.IsPhasing && (!enemy.IsSpecial || !grid.FormationMoving))
             {
                 awaitingSpawnShield = false;
                 float elapsed = Mathf.Max(0, seconds - spawnSeconds);
@@ -354,7 +388,7 @@ namespace CandyCruisers
 
         public bool BeginSummoning()
         {
-            if (Suspended || !isActiveAndEnabled || AbilityColor != EnemyColor.Purple || IsCasting) return false;
+            if (Suspended || AbilityClockHeld || !isActiveAndEnabled || AbilityColor != EnemyColor.Purple || IsCasting) return false;
             AdvanceBeatClock(0);
             summonPortal = grid.GetComponent<EnemyRowSpawner>()?.BeginSummon(enemy);
             if (summonPortal == null) return false;
@@ -391,7 +425,7 @@ namespace CandyCruisers
 
         public bool BeginImitation(GridEnemy target)
         {
-            if (Suspended || !isActiveAndEnabled || enemy == null || enemy.Color != EnemyColor.Yellow ||
+            if (Suspended || AbilityClockHeld || !isActiveAndEnabled || enemy == null || enemy.Color != EnemyColor.Yellow ||
                 target == null || IsTransforming || grid.Model.IsAttached(enemy.Id) || grid.View(target.Id) != target) return false;
             if (!grid.Model.BeginImitation(enemy.Id, target.Id, enemy.IsSpecial)) return false;
             if (enemy.IsSpecial)
@@ -412,8 +446,19 @@ namespace CandyCruisers
 
         internal void RefreshIdentity() => ResetAbility();
 
+        private void BeginImitationReversal()
+        {
+            reversingImitation = true;
+            presentation.FreezeImitationTarget();
+        }
+
         internal void OnHostKilled()
         {
+            if (IsTransforming)
+            {
+                BeginImitationReversal();
+                return;
+            }
             if (greenTempoTriggered) presentation.TempoDown();
             ResetAbility();
             presentation.RevealDisguise();
@@ -427,7 +472,10 @@ namespace CandyCruisers
             ResetAbility();
         }
 
-        public bool RevealDisguise(EnemyColor shotColor) => IsDisguised && shotColor == AbilityColor && !YellowBlueShield && grid.RevealImitation(enemy.Id);
+        public bool CanRevealDisguise(EnemyColor shotColor) => IsDisguised && shotColor == AbilityColor &&
+            !(YellowBlueShield && ShieldActive);
+
+        public bool RevealDisguise(EnemyColor shotColor) => CanRevealDisguise(shotColor) && grid.RevealImitation(enemy.Id);
 
         public bool Absorb(EnemyColor shotColor)
         {
@@ -488,6 +536,7 @@ namespace CandyCruisers
             if (body != null && enemy != null) body.color = EnemyPalette.Get(AbilityColor);
             castRemaining = 0;
             imitationRemaining = 0;
+            reversingImitation = false;
             if (presentation != null) presentation.Clear();
         }
     }

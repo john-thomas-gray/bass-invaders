@@ -9,6 +9,7 @@ namespace CandyCruisers.Editor
         public static void Run()
         {
             CelebrationFleetChecks.Run();
+            CheckPeakContact();
             CheckClearOrder();
             CheckFullSetDrain();
             CheckRandomOrder();
@@ -24,7 +25,9 @@ namespace CandyCruisers.Editor
             Check(spikes.Count == 0 && wave.Present(order[0], resting) == resting, "Hold does not spike or launch");
             for (int i = 0; i < order.Count; i++)
             {
-                wave.Tick(.5f);
+                wave.Tick(.4f);
+                Check(spikes.Count == i, "A rising bar cannot launch the player before its apex");
+                wave.Tick(.1f);
                 var peak = wave.Present(order[i], resting);
                 Check(spikes.Count == i + 1 && spikes[i] == order[i], "Spike events travel left to right once each");
                 Check(peak.height > resting.height * 9 && peak.x == resting.x && peak.width == resting.width &&
@@ -89,6 +92,45 @@ namespace CandyCruisers.Editor
             });
             JackpotChecks.Run();
             Debug.Log("Reward wave checks passed: ordered spikes, fixed-width slots, holds, long frames, partial sets and collision-safe trampoline flips.");
+        }
+        private static void CheckPeakContact()
+        {
+            var cameraObject = new GameObject("Bar contact camera", typeof(Camera));
+            try
+            {
+                var camera = cameraObject.GetComponent<Camera>();
+                camera.orthographic = true;
+                const float feetY = -4.83f;
+                foreach (var screen in new[] { new Vector2(960, 540), new Vector2(3840, 2160),
+                    new Vector2(390, 844), new Vector2(1206, 2622) })
+                {
+                    bool mobile = screen.y > screen.x;
+                    camera.aspect = screen.x / screen.y;
+                    camera.orthographicSize = Mathf.Max(6, 3.2f / camera.aspect);
+                    float scale = GameSession.GuiScaleFor(mobile, screen.x, screen.y);
+                    float height = screen.y / scale;
+                    var slot = new Rect(20, (1 - camera.WorldToViewportPoint(new Vector3(0, -5.25f, 0)).y) * height, 50, 5);
+                    float feet = (1 - camera.WorldToViewportPoint(new Vector3(0, feetY, 0)).y) * height;
+                    float peak = GameSession.ColorClearBarPeakScale(camera, feetY, height);
+                    var wave = new FullSetCelebration();
+                    wave.Begin(new List<EnemyColor> { EnemyColor.Red }, duration: 1);
+                    wave.Tick(.5f);
+                    var acquisition = new ColorClearBarAnimation();
+                    acquisition.Begin(EnemyColor.Red);
+                    acquisition.Tick(ColorClearBarAnimation.Duration / 2);
+                    var bar = wave.Present(EnemyColor.Red, slot, peak);
+                    Check(bar.yMin <= feet && feet - bar.yMin < .07f * height / (2 * camera.orthographicSize),
+                        "Bar apex reaches a little above the resting feet on desktop and phone screens");
+                    Check(bar == acquisition.Present(EnemyColor.Red, slot, peak) && Mathf.Abs(bar.yMax - slot.yMax) < .001f,
+                        "Acquisition and full-set jumps reach the same height and stay anchored to their slots");
+                    var gain = new PlayerLifeGainAnimation();
+                    gain.Begin(0, launchDelay: .5f);
+                    gain.Tick(.5f);
+                    var reward = gain.DisplayRect(new Rect(20, 20, 20, 20), slot, new Vector2(40, 32), screen.x / scale, peakScale: peak);
+                    Check(Mathf.Abs(reward.yMax - bar.yMin) < .001f, "The life reward contacts the same bar apex");
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(cameraObject); }
         }
         private static void CheckClearOrder()
         {

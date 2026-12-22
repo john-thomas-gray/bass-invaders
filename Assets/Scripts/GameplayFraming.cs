@@ -7,6 +7,7 @@ namespace CandyCruisers
     public sealed class GameplayFraming : MonoBehaviour
     {
         private const int StarfieldCount = 10;
+        private const int AuthoredBackgroundCount = 6;
         private static readonly int CloudFlashMask = Shader.PropertyToID("_CloudFlashMask");
         private static readonly int BeatFlash = Shader.PropertyToID("_BeatFlash");
         public const float PlayfieldBoundaryTopY = 5.5f;
@@ -61,6 +62,7 @@ namespace CandyCruisers
         private Vector3 outgoingBackgroundScale;
         private Color outgoingBackgroundColor;
         private bool zoomToPlanet;
+        private Sprite incomingZoomBackground;
         private Material starColorMaterial;
         private MaterialPropertyBlock backgroundFlashProperties;
         private Texture2D firstCloudFlashMask;
@@ -69,7 +71,8 @@ namespace CandyCruisers
         private Color transitionFrom = Color.white;
         private Color transitionTo = Color.white;
         public int DisplayedLevel => displayedLevel < 0 ? 1 : displayedLevel;
-        public int DisplayedBackgroundIndex => BackgroundIndexForLevel(DisplayedLevel);
+        public int DisplayedBackgroundIndex => session != null && session.LevelCatalog != null
+            ? AuthoredBackgroundLevel(DisplayedLevel) - 1 : BackgroundIndexForLevel(DisplayedLevel);
         public int SpinDirection => spinDirection;
         public float BackgroundSpinAngle => spinAngle;
         public float LevelTransitionRemaining => Mathf.Max(levelCrossFadeRemaining,
@@ -243,7 +246,7 @@ namespace CandyCruisers
             view.backgroundColor = Color.black;
             if (crossFadeBackground != null) crossFadeBackground.enabled = false;
             if (starBackground == null) return;
-            if (session.State == GameSession.RunState.MainMenu)
+            if (session.State == GameSession.RunState.MainMenu && !session.MenuArriving)
             {
                 starBackground.enabled = false;
                 appliedLevelBackground = -1;
@@ -251,16 +254,21 @@ namespace CandyCruisers
                 return;
             }
 
-            int level = session.BackgroundLevel;
+            int runLevel = session.BackgroundLevel;
+            int level = AuthoredBackgroundLevel(runLevel);
             var image = session.LevelCatalog.ForLevel(level)?.backgroundImage;
-            if (appliedLevelBackground != level)
+            if (appliedLevelBackground != runLevel)
             {
                 backgroundScrollRemaining = 0;
-                if (appliedLevelBackground > 0 && level == appliedLevelBackground + 1 &&
+                if (appliedLevelBackground > 0 && runLevel == appliedLevelBackground + 1 &&
                     starBackground.enabled && image != null && starBackground.sprite != image)
                 {
                     EnsureCrossFadeBackground();
-                    crossFadeBackground.sprite = starBackground.sprite;
+                    int previousLevel = AuthoredBackgroundLevel(appliedLevelBackground);
+                    zoomToPlanet = previousLevel == 3 && level == 4 || previousLevel == 4 && level == 5;
+                    var outgoingImage = session.LevelCatalog.ForLevel(previousLevel)?.backgroundImage ?? starBackground.sprite;
+                    crossFadeBackground.sprite = zoomToPlanet ? ZoomBackground(outgoingImage) : starBackground.sprite;
+                    incomingZoomBackground = zoomToPlanet ? ZoomBackground(image) : null;
                     crossFadeBackground.sharedMaterial = starBackground.sharedMaterial;
                     crossFadeBackground.color = starBackground.color;
                     crossFadeBackground.transform.position = starBackground.transform.position;
@@ -269,11 +277,10 @@ namespace CandyCruisers
                     outgoingBackgroundPosition = crossFadeBackground.transform.position;
                     outgoingBackgroundScale = crossFadeBackground.transform.localScale;
                     outgoingBackgroundColor = crossFadeBackground.color;
-                    zoomToPlanet = appliedLevelBackground == 3 && level == 4 || appliedLevelBackground == 4 && level == 5;
                     backgroundScrollRemaining = BackgroundScrollSeconds;
                 }
-                appliedLevelBackground = level;
-                levelBackgroundFadeRemaining = backgroundScrollRemaining <= 0 && level == 3 && image != null ? levelCrossFadeSeconds : 0;
+                appliedLevelBackground = runLevel;
+                levelBackgroundFadeRemaining = backgroundScrollRemaining <= 0 && level == 3 && image != null && !session.MenuArriving ? levelCrossFadeSeconds : 0;
             }
             starBackground.enabled = image != null;
             if (image == null) return;
@@ -331,10 +338,13 @@ namespace CandyCruisers
                 float progress = Mathf.SmoothStep(0, 1, 1 - backgroundScrollRemaining / BackgroundScrollSeconds);
                 if (zoomToPlanet)
                 {
+                    // These wider sprites share the screen's center and pixel scale, exposing
+                    // the surrounding artwork when the zoom moves outside the resting crop.
+                    starBackground.sprite = incomingZoomBackground;
                     if (level == 5)
                     {
                         var smallPlanet = BackgroundPixelPoint(crossFadeBackground.sprite, new Vector2(802, 825));
-                        var largePlanet = BackgroundPixelPoint(image, new Vector2(1380, 800));
+                        var largePlanet = BackgroundPixelPoint(starBackground.sprite, new Vector2(1335, 780));
                         var startAnchor = outgoingBackgroundPosition + Vector3.Scale(smallPlanet, outgoingBackgroundScale);
                         var endAnchor = starBackground.transform.TransformPoint(largePlanet);
                         var control = startAnchor + new Vector3(-2.5f, 3f, 0);
@@ -354,7 +364,7 @@ namespace CandyCruisers
                     }
                     // Anchors are measured in pixels from the top-left of each 1080 x 1920 section.
                     var starAnchor = BackgroundPixelPoint(crossFadeBackground.sprite, new Vector2(791, 832));
-                    var planetAnchor = BackgroundPixelPoint(image, new Vector2(802, 825));
+                    var planetAnchor = BackgroundPixelPoint(starBackground.sprite, new Vector2(802, 825));
                     // Begin the curved approach early, settling at the authored framing.
                     float curveProgress = Mathf.InverseLerp(.15f, 1f, progress);
                     float curveOffset = .3f * Mathf.Pow(Mathf.Sin(Mathf.PI * curveProgress), 2);
@@ -397,9 +407,19 @@ namespace CandyCruisers
             layer.SetPropertyBlock(backgroundFlashProperties);
         }
 
-        private static Vector3 BackgroundPixelPoint(Sprite sprite, Vector2 pixel) =>
-            new Vector3((pixel.x - sprite.pivot.x) / sprite.pixelsPerUnit,
+        private static Sprite ZoomBackground(Sprite screen)
+        {
+            return Resources.Load<Sprite>(screen.name + "-transition") ?? screen;
+        }
+
+        private static Vector3 BackgroundPixelPoint(Sprite sprite, Vector2 pixel)
+        {
+            // Zoom assets are centered on the same 1080 x 1920 screen as the resting sprites.
+            if (sprite.name.EndsWith("-transition", System.StringComparison.Ordinal))
+                pixel += (sprite.rect.size - new Vector2(1080, 1920)) * .5f;
+            return new Vector3((pixel.x - sprite.pivot.x) / sprite.pixelsPerUnit,
                 (sprite.rect.height - pixel.y - sprite.pivot.y) / sprite.pixelsPerUnit, 0);
+        }
 
         public void TriggerWaveSpawnEffect()
         {
@@ -415,6 +435,9 @@ namespace CandyCruisers
 
         public static int BackgroundIndexForLevel(int level) =>
             (Mathf.Max(1, level) - 1) % StarfieldCount;
+
+        private static int AuthoredBackgroundLevel(int runLevel) =>
+            (Mathf.Max(1, runLevel) - 1) % AuthoredBackgroundCount + 1;
 
         private int CurrentLevel()
         {

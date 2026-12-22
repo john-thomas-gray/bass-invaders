@@ -40,7 +40,7 @@ retain their existing return speed, and stun ends when the tongue returns or is 
 ## Progression
 
 Levels 1–4 retain their authored maps. Levels 5 onward generate full rows from the former T shape pools: five rows on
-levels 5 and 7, six on levels 6, 8 and 9, and seven from level 10 onward. Fleets
+levels 5 and 7, six on level 6 and from level 8 onward. Fleets
 have five columns at levels 5–6 and six from level 7.
 Every fleet includes Red, Blue, Green, Purple and Yellow; Orange joins at level 9, exactly once per fleet.
 Existing fleet-clear counts remain in force and full clears advance numbered
@@ -307,12 +307,12 @@ Yellow, while `yyyrrr` retains its three special real Reds.
 | Host color | Destroy this mimic and its real host group; preserve other Yellows | Flash, reveal as Yellow and detach; tongue passes through and preserves both groups |
 | Rainbow magic | Destroy both the host group and yellow group | Counts as Yellow: destroy the yellow group and preserve hosts |
 
-When a host is destroyed, every regular Yellow copying that host is destroyed
-with it, including Yellows still in their copying windup. This does not spread
-to other neighboring Yellows. Destroying an attached regular Yellow also destroys
-its entire connected host group, including branches joined through that Yellow.
-This applies during copying windup as well as after copying. Special Yellows
-survive host destruction and revert to Yellow.
+When a host is destroyed, regular Yellows that have finished copying it are
+destroyed with it. Yellows still in their copying windup survive, reversing their
+copying animation from its current progress. Destroying a regular Yellow that is
+copying or has copied a host also destroys its entire connected host group,
+including branches joined through completed copies. Special Yellows survive host
+destruction and revert to Yellow.
 
 A special Blue mimic is the host-color-hit exception: its shield is Yellow.
 Yellow and rainbow shots bypass that shield and destroy the yellow group. Blue
@@ -643,7 +643,7 @@ width. It stays anchored while bars jump; player hops and flips do not
 change its height. The player, border, and playfield accents ease between cue
 colors over 0.2 seconds. The final returning tongue and its tip share that same
 tint, starting with the first bar, regardless of the reserved next-shot color.
-Bar starts are two beats apart at every level. The character's hop and flip keep their original one-beat duration,
+Bar starts are two beats apart until Orange first appears in the run, then 1.5 beats apart for the rest of that run. The character's hop and flip keep their original one-beat duration,
 clamped to 0.35–0.7 seconds, independently of that spacing. The next fleet grows during the final half beat and arrives without
 rounding to a measure downbeat. Growth accelerates into a sharp full-size landing,
 without an early overshoot or a settling tail. The life reward keeps its final-bar
@@ -653,7 +653,7 @@ windows follow the soundtrack clock across tempo changes and long frames.
 The sequence follows the color-clear order; display slots stay fixed. The field stays empty through the bar
 countdown, and the incoming slime always bounces off the
 actual final bar while it is rising, whichever order was chosen. With no active
-music, full sets use the same four-beat wait and two beats per bar at the current tempo, while partial bars
+music, full sets use the same opening wait and Orange-dependent bar spacing at the current tempo, while partial bars
 power down together over one beat. Pause freezes the countdown and arrival. Player movement remains active, but firing
 into an empty field is blocked.
 

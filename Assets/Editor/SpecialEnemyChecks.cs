@@ -112,6 +112,9 @@ namespace CandyCruisers.Editor
             model.TryAdd(6, EnemyColor.Yellow, 3, 1);
             model.TryAdd(7, EnemyColor.Yellow, 4, 1);
             model.BeginImitation(6, 3);
+            Check(!model.MatchingDepths(1, EnemyColor.Red).ContainsKey(6),
+                "Death digits exclude Yellows still in the copying windup");
+            model.CompleteImitation(6);
             var depths = model.MatchingDepths(1, EnemyColor.Red);
             Check(depths[1] == 1 && depths[2] == 2 && depths[3] == 2 && depths[4] == 2 && depths[5] == 3 && depths[6] == 3 && !depths.ContainsKey(7),
                 "Death digits include host-dependent Yellows without crossing into unrelated Yellow neighbors");

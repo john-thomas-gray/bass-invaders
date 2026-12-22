@@ -141,12 +141,19 @@ namespace CandyCruisers.Editor
                     Check(session.HandleMenuKey(KeyCode.LeftArrow) && session.StartLevel == 11, "Left decreases starting level");
                     Check(!session.HandleMenuKey(KeyCode.R) && !session.HandleMenuKey(KeyCode.M), "Unavailable menu actions are ignored");
                     session.StartLevel = 12;
-                    Check(session.HandleMenuKey(startKey), startKey + " starts the selected level");
+                    Check(session.HandleMenuKey(startKey) && session.MenuArriving,
+                        startKey + " starts the selected level");
                     Check(session.MenuArriving && session.BlocksGameplayInput && grid.Model.Count == 0,
                         "Menu arrival locks input and leaves the fleet empty");
                     Check(session.MenuTitleIntroElapsed == GameSession.MenuWordIntroDuration,
                         "Starting from the settled menu preserves the completed entrance");
+                    var opening = grid.Fleet.PendingPlan;
+                    Check(opening != null && player.ReadyColor.HasValue && opening.Contains(player.ReadyColor.Value) &&
+                        session.MenuGameplayOpacity == 0, "The opening color is reserved while the title is visible");
+                    var openingColor = player.ReadyColor;
                     session.Tick(GameSession.MenuArrivalSeconds * .5f);
+                    Check(session.MenuGameplayOpacity > 0 && session.MenuGameplayOpacity < 1,
+                        "Gameplay visuals fade in during the menu arrival");
                     Check(session.HandleMenuKey(startKey), "Repeated start keys are consumed during arrival");
                     Check(session.State == GameSession.RunState.MainMenu && session.MenuArrivalProgress == .5f,
                         "Repeated start keys do not restart the arrival");
@@ -155,6 +162,8 @@ namespace CandyCruisers.Editor
                         session.Progress.Score == 0, "Play starts at the selected level without score");
                     Check(session.State == GameSession.RunState.Refilling && grid.Model.Count == 0,
                         "Selected level start keeps the empty musical opening beat");
+                    Check(grid.Fleet.PendingPlan == opening && player.ReadyColor == openingColor && session.MenuGameplayOpacity == 1,
+                        "The fully visible gameplay screen retains the previewed opening fleet and player color");
                     var music = grid.GetComponent<GameplayMusicPlayer>();
                     // This synchronous menu fixture advances session time, not real audio time.
                     // Real-playback arrival checks cover the musical opening separately.
@@ -162,8 +171,6 @@ namespace CandyCruisers.Editor
                     session.Tick(music.BeatDuration + .001f);
                     Check(session.State == GameSession.RunState.Playing &&
                         grid.Model.Count == session.Progress.BatchEnemies, "Selected level start spawns that level's batch size");
-                    Check(grid.Model.Count == 7 * RunProgress.WideRowWidth,
-                        "Level twelve opening batch uses seven six-wide rows");
                     Check(grid.GetComponent<EnemyRowSpawner>().UnlockedColors().All(color => RunProgress.IsUnlocked(color, 12)),
                         "Selected start level drives opening eligibility");
                 }
@@ -381,7 +388,7 @@ namespace CandyCruisers.Editor
                 Check(PlayerPrefs.GetInt(GameSession.MenuIntroSeenKey, 0) == 1 && !session.MenuArriving,
                     "A completed first intro is saved without starting gameplay");
                 session.HandleMenuKey(KeyCode.Space);
-                Check(session.MenuArriving, "First-launch menu accepts Start once the whole intro finishes");
+                Check(session.MenuArriving, "First-launch menu accepts Space once the whole intro finishes");
             });
             WithMenu(false, (session, grid, player) =>
             {
@@ -423,10 +430,15 @@ namespace CandyCruisers.Editor
                         session.Tick(.3f);
                         Check(!session.MenuArriving && session.State == GameSession.RunState.MainMenu,
                             "The skipped intro stays idle until a new activation");
-                        Check(activate(), "A second tap, click or key press starts the game");
+                        Check(activate(), "A fresh activation is consumed");
+                    }
+                    if (key == KeyCode.None)
+                    {
+                        Check(!session.MenuArriving, "Background taps cannot start a settled menu");
+                        TapStartButton(session);
                     }
                     Check(session.MenuArriving && session.MenuArrivalProgress == 0,
-                        "A settled menu starts the normal departure immediately");
+                        "The Start button and keyboard shortcuts begin the normal departure immediately");
                 }
                 finally
                 {
@@ -469,7 +481,7 @@ namespace CandyCruisers.Editor
             var font = Resources.Load<Font>("Fonts/Bungee-Regular");
             foreach (bool mobile in new[] { false, true })
             foreach (var screen in new[] { new Vector2(540, 960), new Vector2(390, 844), new Vector2(750, 1334),
-                new Vector2(1206, 2622), new Vector2(2622, 1206), new Vector2(1280, 720) })
+                new Vector2(1206, 2622), new Vector2(2622, 1206), new Vector2(844, 390), new Vector2(1280, 720) })
             {
                 float scale = GameSession.GuiScaleFor(mobile, screen.x, screen.y);
                 var size = screen / scale;
@@ -493,6 +505,11 @@ namespace CandyCruisers.Editor
                         "Level " + label + " fits the selector slot in the title font");
                 }
                 Check(!mobile || left.width >= 44, "Phone selector buttons provide a generous square touch target");
+                var button = GameSession.MainMenuStartButtonRect(size.x, size.y, mobile);
+                Check(button.yMin > row.yMax && button.yMax <= size.y - (mobile ? 16 : 8) && button.xMin == row.xMin &&
+                    button.xMax == row.xMax && (!mobile || button.height >= 44),
+                    "Start button sits below the level selector and fits desktop and phone canvases: " + size +
+                    " button " + button);
                 var start = left.center + new Vector2(5, -8);
                 var end = left.center + new Vector2(-5, 0);
                 var transform = Matrix4x4.Scale(new Vector3(scale, scale, 1)) * GameSession.MenuLineTransform(start, end);
@@ -502,11 +519,20 @@ namespace CandyCruisers.Editor
             }
         }
 
+        private static void TapStartButton(GameSession session)
+        {
+            var screen = new Vector2(1280, 720);
+            var button = GameSession.MainMenuStartButtonRect(screen.x, screen.y);
+            typeof(GameSession).GetMethod("ActivateMainMenuTouch", System.Reflection.BindingFlags.NonPublic |
+                System.Reflection.BindingFlags.Instance).Invoke(session, new object[] {
+                    new Vector2(button.center.x, screen.y - button.center.y), screen, false });
+        }
+
         private static void CheckLevelSelectTouches()
         {
             foreach (bool mobile in new[] { false, true })
             foreach (var screen in new[] { new Vector2(540, 960), new Vector2(390, 844), new Vector2(750, 1334),
-                new Vector2(1206, 2622), new Vector2(2622, 1206), new Vector2(1280, 720) })
+                new Vector2(1206, 2622), new Vector2(2622, 1206), new Vector2(844, 390), new Vector2(1280, 720) })
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 var session = grid.gameObject.AddComponent<GameSession>();
@@ -551,8 +577,13 @@ namespace CandyCruisers.Editor
                     Check(session.StartLevel == RunProgress.SpecialLoopLevel && !session.MenuArriving, "Repeated left taps cannot select retired test levels");
                     Tap(right.center);
                     Check(session.StartLevel == 1 && !session.MenuArriving, "Right from level S returns to T1");
-                    Tap(new Vector2(row.center.x, row.yMax + 40));
-                    Check(session.MenuArriving, "A tap outside the selector still starts the selected game");
+                    var button = GameSession.MainMenuStartButtonRect(screen.x / scale, screen.y / scale, mobile);
+                    Tap(new Vector2(row.center.x, (row.yMax + button.yMin) / 2));
+                    Tap(new Vector2(10, 10));
+                    Tap(new Vector2(button.xMax + 4, button.center.y));
+                    Check(!session.MenuArriving, "Taps outside the Start button cannot start gameplay");
+                    Tap(button.center);
+                    Check(session.MenuArriving, "The Start button starts the selected game");
                 }
                 finally
                 {

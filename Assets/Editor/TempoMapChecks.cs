@@ -164,7 +164,7 @@ namespace CandyCruisers.Editor
                         music.CurrentRelativeMajorTonic == 2,
                         "Contact uses its analyzed beats, opening downbeat and D-major tonal metadata");
                 }
-                foreach (string name in new[] { "ForWhomTheKnellTolls", "AColdSweat", "HeartOfTheCrypt", "StyxAndStones" })
+                foreach (string name in new[] { "ForWhomTheKnellTolls", "AColdSweat", "HeartOfTheCrypt", "StyxAndStones", "LeaveHomeUnderworldMix1", "TinThere", "VSix" })
                 {
                     Check(music.ContainsTrack(name), "Added soundtrack recording is registered: " + name);
                     var asset = Resources.Load<TextAsset>("BeatMaps/" + name);

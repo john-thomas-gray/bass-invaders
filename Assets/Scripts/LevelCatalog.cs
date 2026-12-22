@@ -234,7 +234,8 @@ namespace CandyCruisers
 
         private sealed class SpecialSelection
         {
-            internal int RelativeLevel, Slot;
+            internal int RelativeLevel;
+            internal int? Slot;
             internal double ChancePercent, BeforeSeconds;
             internal long MinScore;
             internal FleetDefinition[] Candidates;
@@ -253,8 +254,17 @@ namespace CandyCruisers
                 if (rule.RelativeLevel != relativeLevel || run.LevelEntrySeconds >= rule.BeforeSeconds ||
                     run.LevelEntryScore < rule.MinScore || rule.ChancePercent <= 0) continue;
                 if (rule.ChancePercent < 100 && UnityEngine.Random.value >= rule.ChancePercent / 100) continue;
-                replacements.Add(rule.Slot, rule.Candidates[UnityEngine.Random.Range(0, rule.Candidates.Length)]);
+                int slot = rule.Slot ?? PickFreeSlot(run.FleetsToClear, replacements);
+                replacements.Add(slot, rule.Candidates[UnityEngine.Random.Range(0, rule.Candidates.Length)]);
             }
+        }
+
+        private static int PickFreeSlot(int count, Dictionary<int, FleetDefinition> replacements)
+        {
+            int rank = UnityEngine.Random.Range(0, count - replacements.Count);
+            if (replacements.Count == 0) return rank + 1;
+            for (int slot = 1; ; slot++)
+                if (!replacements.ContainsKey(slot) && rank-- == 0) return slot;
         }
 
         private void ReadSpecialFleets(JObject data)
@@ -262,6 +272,8 @@ namespace CandyCruisers
             if (!(data["specialFleets"] is JArray rules))
                 throw new FormatException("specialFleets must be a list.");
             var slots = new HashSet<(int, int)>();
+            var ruleCounts = new Dictionary<int, int>();
+            var randomSlots = new List<SpecialSelection>();
             foreach (var token in rules)
             {
                 if (!(token is JObject rule)) throw new FormatException(token.Path + " must be an object.");
@@ -269,11 +281,16 @@ namespace CandyCruisers
                 int relativeLevel = Integer(rule, "relativeLevel");
                 if (relativeLevel < 1 || relativeLevel > int.MaxValue - RunProgress.FirstSpecialLevel + 1)
                     throw new FormatException(rule.Path + ".relativeLevel must be a reachable positive level.");
-                int slot = Integer(rule, "slot");
-                if (slot < 1 || !slots.Add((relativeLevel, slot)))
+                int? slot = rule["slot"]?.Type == JTokenType.String && rule["slot"].Value<string>() == "random"
+                    ? (int?)null : Integer(rule, "slot");
+                if (slot.HasValue && (slot.Value < 1 || !slots.Add((relativeLevel, slot.Value))))
                     throw new FormatException(rule.Path + ".slot must be positive and unique within its relative level.");
                 // A relative slot must exist even on the shortest eligible run.
                 int guaranteedSlots = RunProgress.FleetsPerLevel * (relativeLevel == 1 ? 2 : 1);
+                ruleCounts.TryGetValue(relativeLevel, out int count);
+                ruleCounts[relativeLevel] = count + 1;
+                if (count >= guaranteedSlots)
+                    throw new FormatException(rule.Path + " has more rules than available fleet slots.");
                 if (slot > guaranteedSlots)
                     throw new FormatException(rule.Path + ".slot exceeds the fleet count on relative level " + relativeLevel + ".");
                 if (rule["fromSubset"]?.Type != JTokenType.String ||
@@ -293,8 +310,11 @@ namespace CandyCruisers
                         throw new FormatException(rule.Path + ".minScore must be a nonnegative integer.");
                     selection.MinScore = rule["minScore"].Value<long>();
                 }
-                specialSelections.Add(selection);
+                if (slot.HasValue) specialSelections.Add(selection);
+                else randomSlots.Add(selection);
             }
+            // Successful fixed rules reserve their slots before random rules draw.
+            specialSelections.AddRange(randomSlots);
         }
 
         private void BuildSpecialLoop()

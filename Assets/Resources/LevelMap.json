@@ -4,22 +4,32 @@
   "specialFleets": [
     {
       "relativeLevel": 1,
-      "slot": 1,
+      "slot": "random",
       "fromSubset": "speed-run",
       "chancePercent": 25,
       "beforeSeconds": 180
     }
   ],
   "fleetLibrary": {
-    "special-diamond": {
-      "possibleColors": ["Red", "Blue", "Yellow"],
-      "initialFleet": ["00r00", "0rbr0", "rbybr", "0rbr0", "00r00"],
-      "lineSpawns": ["0rbr0", "bbybb"]
+    "special-usa": {
+      "possibleColors": ["Blue", "Red", "Yellow"],
+      "initialFleet": ["bbbrrr", "bybyyy", "bbbrrr", "yyyyyy", "rrrrrr"],
+      "lineSpawns": ["yyyyyy", "rrrrrr"]
     },
-    "special-crown": {
+    "special-brazil": {
+      "possibleColors": ["Green", "Yellow", "Blue"],
+      "initialFleet": ["gggggg", "ggyygg", "gybbyg", "ggyygg", "gggggg"],
+      "lineSpawns": ["ggyygg", "gybbyg", "ggyygg", "gggggg"]
+    },
+    "special-mushroom": {
+      "possibleColors": ["Red", "Blue", "Yellow"],
+      "initialFleet": ["0rrr0", "rbrbr", "rrrrr", "00y00", "0yyy0"],
+      "lineSpawns": ["0rrr0", "rbrbr", "rrrrr"]
+    },
+    "special-ghost": {
       "possibleColors": ["Green", "Blue", "Yellow"],
-      "initialFleet": ["y0y0y", "gbgbg", "ggggg", "byyyb"],
-      "lineSpawns": ["y0y0y", "gbgbg"]
+      "initialFleet": ["01110", "11111", "12121", "11111", "01110", "01010"],
+      "lineSpawns": ["01110", "12121", "11111"]
     },
     "level-1-fleet-01": {
       "possibleColors": [
@@ -994,7 +1004,6 @@
         "******",
         "******",
         "******",
-        "******",
         "******"
       ],
       "lineSpawns": [
@@ -1021,7 +1030,7 @@
     }
   },
   "fleetSubsets": {
-    "speed-run": ["special-diamond", "special-crown"],
+    "speed-run": ["special-mushroom", "special-ghost", "special-usa", "special-brazil"],
     "level-1": [
       "level-1-fleet-01",
       "level-1-fleet-02",
@@ -1197,7 +1206,8 @@
       "possibleSoundtrackTracks": [
         "Skanska",
         "ShootingRobotsInSpace",
-        "StyxAndStones"
+        "StyxAndStones",
+        "VSix"
       ],
       "fleets": [
         {
@@ -1212,13 +1222,14 @@
       ]
     },
     "6": {
-      "backgroundImage": "",
+      "backgroundImage": "bg-level-6",
       "possibleSoundtrackTracks": [
         "TheThirdKind",
         "UntilICollapse",
         "AnotherJoe",
         "ForWhomTheKnellTolls",
-        "GameplayMusic"
+        "GameplayMusic",
+        "LeaveHomeUnderworldMix1"
       ],
       "fleets": [
         {
@@ -1239,7 +1250,8 @@
         "UntilICollapse",
         "AnotherJoe",
         "ForWhomTheKnellTolls",
-        "GameplayMusic"
+        "GameplayMusic",
+        "LeaveHomeUnderworldMix1"
       ],
       "fleets": [
         {
@@ -1260,7 +1272,8 @@
         "UntilICollapse",
         "AnotherJoe",
         "ForWhomTheKnellTolls",
-        "GameplayMusic"
+        "GameplayMusic",
+        "LeaveHomeUnderworldMix1"
       ],
       "fleets": [
         {
@@ -1354,7 +1367,8 @@
       "backgroundImage": "",
       "possibleSoundtrackTracks": [
         "HeartOfTheCrypt",
-        "AColdSweat"
+        "AColdSweat",
+        "TinThere"
       ],
       "fleets": [
         {

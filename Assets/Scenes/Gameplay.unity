@@ -1313,6 +1313,21 @@ MonoBehaviour:
     beatOffsetSeconds: 0.09288
     relativeMajorTonic: 4
     downbeatOffsetBeats: 1
+  - resourceName: LeaveHomeUnderworldMix1
+    beatsPerMinute: 140
+    beatOffsetSeconds: 0.09288
+    relativeMajorTonic: 9
+    downbeatOffsetBeats: 0
+  - resourceName: TinThere
+    beatsPerMinute: 150
+    beatOffsetSeconds: 0.06966
+    relativeMajorTonic: 9
+    downbeatOffsetBeats: 0
+  - resourceName: VSix
+    beatsPerMinute: 135
+    beatOffsetSeconds: 2.612245
+    relativeMajorTonic: 3
+    downbeatOffsetBeats: 1
   customTrackRelativeMajorTonic: 0
   beatsPerMinute: 115.03
   beatOffsetSeconds: 0.08
@@ -1818,6 +1833,7 @@ MonoBehaviour:
   grid: {fileID: 1463775470}
   tongue: {fileID: 815736740}
   body: {fileID: 1512396678}
+  edgeWarpArrow: {fileID: -765150924802650856, guid: 0c432c5939c574973b7cb6a8fa7e77b5, type: 3}
 --- !u!4 &1647030758
 Transform:
   m_ObjectHideFlags: 0

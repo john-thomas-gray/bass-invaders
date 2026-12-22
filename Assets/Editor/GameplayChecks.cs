@@ -21,6 +21,7 @@ namespace CandyCruisers.Editor
 
         private static void RunChecks()
         {
+            EdgeWarpHelperChecks.Run();
             OccupiedBoundaryChecks.Run();
 
             EditorSceneManager.OpenScene(GameplaySetup.ScenePath);

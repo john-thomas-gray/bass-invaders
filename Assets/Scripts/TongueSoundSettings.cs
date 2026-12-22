@@ -8,7 +8,7 @@ namespace CandyCruisers
         public static event System.Action Changed;
         public static bool Enabled
         {
-            get => PlayerPrefs.GetInt(EnabledKey, 1) != 0;
+            get => PlayerPrefs.GetInt(EnabledKey, 0) != 0;
             set
             {
                 bool changed = Enabled != value;

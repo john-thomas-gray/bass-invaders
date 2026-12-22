@@ -230,7 +230,7 @@ namespace CandyCruisers.Editor
                 {
                     int rowLevel = stage < 12 ? 5 : stage == 12 ? 7 : stage == 13 ? 8 : stage == 14 ? 9 : stage == 15 ? 10 : 6;
                     int width = rowLevel <= 6 ? 5 : 6;
-                    int rows = rowLevel == 5 || rowLevel == 7 ? 5 : rowLevel <= 9 ? 6 : 7;
+                    int rows = rowLevel == 5 || rowLevel == 7 ? 5 : 6;
                     Check(session.Progress.Level == rowLevel && !session.Progress.LevelUpPending &&
                         session.Progress.ClearedFleets == (stage == 11 ? 1 : 0) && grid.Model.Count == rows * width &&
                         grid.Fleet.ActivePlan.Columns == width && grid.Fleet.ActivePlan.Rows == rows,

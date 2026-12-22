@@ -298,6 +298,7 @@ namespace CandyCruisers.Editor
             foreach (bool mapped in new[] { false, true })
             foreach (bool longFrame in new[] { false, true })
             foreach (bool lifeAwarded in new[] { false, true })
+            foreach (bool orangeIntroduced in single ? new[] { false } : new[] { false, true })
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 var session = grid.gameObject.AddComponent<GameSession>();
@@ -327,16 +328,17 @@ namespace CandyCruisers.Editor
                     session.WaveSpawned += () => arrivals++;
                     var red = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
                     var blue = ProgressionChecks.Add(grid, single ? EnemyColor.Red : EnemyColor.Blue, 2, 0);
-                    var green = ProgressionChecks.Add(grid, single ? EnemyColor.Red : EnemyColor.Green, 4, 0);
+                    var lastColor = single ? EnemyColor.Red : orangeIntroduced ? EnemyColor.Orange : EnemyColor.Green;
+                    var lastEnemy = ProgressionChecks.Add(grid, lastColor, 4, 0);
                     grid.ClearMatchingChain(red.Id, EnemyColor.Red);
                     if (partial && !single) grid.ResetColorClearStreak();
                     grid.ClearMatchingChain(blue.Id, blue.Color);
-                    grid.ClearMatchingChain(green.Id, green.Color);
+                    grid.ClearMatchingChain(lastEnemy.Id, lastEnemy.Color);
                     float began = music.PlaybackSeconds;
                     float clearBeat = music.BeatPosition;
                     bool partialSet = partial && !single;
                     int bars = single ? 1 : partial ? 2 : 3;
-                    float minimumBarBeats = partialSet ? 1 : GameSession.MinimumColorClearBarSequenceBeats(bars);
+                    float minimumBarBeats = partialSet ? 1 : bars * (orangeIntroduced ? 1.5f : 2);
                     bool rewarded = lifeAwarded && !partialSet;
                     float downbeat = GameSession.RefillArrivalBeat(music, clearBeat, minimumBarBeats, !partialSet);
                     if (rewarded)
@@ -353,7 +355,7 @@ namespace CandyCruisers.Editor
                     var resting = new Rect(0, 100, 40, 5);
                     Check(removals == 0 && arrivals == 0 && (partialSet ? session.ClearCelebration.Color == Color.white : session.ClearCelebration.NextBarColor.HasValue),
                         "Full sets accent their first bar immediately; partial power-down keeps its shared tint");
-                    foreach (var color in new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green })
+                    foreach (var color in new[] { EnemyColor.Red, EnemyColor.Blue, lastColor })
                         Check(session.ClearCelebration.Present(color, resting) == resting,
                             "No bar growth begins before music advances into the first slot");
                     if (!partialSet && startBeat - clearBeat > .02f)
@@ -361,7 +363,7 @@ namespace CandyCruisers.Editor
                         SeekBeat(music, startBeat - .1f); session.Tick(100);
                         Check(removals == 0 && session.ClearCelebration.Waiting && session.ClearCelebration.NextBarColor.HasValue,
                             "Full sets hold until the planned beat, regardless of frame time");
-                        foreach (var color in new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green })
+                        foreach (var color in new[] { EnemyColor.Red, EnemyColor.Blue, lastColor })
                             Check(session.ClearCelebration.Present(color, resting) == resting,
                                 $"Every full bar stays at rest throughout the alignment hold (color={color}, height={session.ClearCelebration.Present(color, resting).height}, start={startBeat}, beat={music.BeatPosition})");
                         session.Tick(ColorClearBarAnimation.Duration + .001f);
@@ -375,7 +377,7 @@ namespace CandyCruisers.Editor
                     if (partialSet)
                     {
                         var blueSpike = session.ClearCelebration.Present(EnemyColor.Blue, resting);
-                        var greenSpike = session.ClearCelebration.Present(EnemyColor.Green, resting);
+                        var greenSpike = session.ClearCelebration.Present(lastColor, resting);
                         Check(removals == 0 && session.ClearCelebration.Color == Color.white &&
                             blueSpike.height > resting.height && blueSpike == greenSpike &&
                             blueSpike.x == resting.x && blueSpike.width == resting.width,
@@ -414,7 +416,7 @@ namespace CandyCruisers.Editor
                         Check(removals == bars && arrivals == 1 && session.State == GameSession.RunState.Playing &&
                             grid.Model.Count == session.Progress.BatchEnemies,
                             "All partial bars power down together before the fleet finishes on the planned downbeat");
-                        CheckArrivalFinish(session, grid, music, clip, downbeat);
+                        CheckArrivalFinish(session, grid, music, clip);
                         session.Tick(100);
                         Check(arrivals == 1, "The planned arrival fires exactly once");
                         return;
@@ -428,7 +430,7 @@ namespace CandyCruisers.Editor
                         SeekBeat(music, removalBeat + .1f);
                         session.Tick(.001f);
                         Check(removals == i + 1 && arrivals == (i == bars - 1 ? 1 : 0),
-                            "Each full bar counts one beat, with the last bar starting the fleet's grow-in immediately");
+                            "Each full bar follows its scheduled interval, with the last bar starting the fleet's grow-in immediately");
                     }
                     player.TickSurvival(0);
                     if (rewarded) Check(player.LifeIcons.Gain.Visible && player.LifeIcons.Gain.TravelProgress > 0,
@@ -436,7 +438,7 @@ namespace CandyCruisers.Editor
                     Check(arrivals == 1 && session.State == GameSession.RunState.Playing &&
                         grid.Model.Count == session.Progress.BatchEnemies && !session.ClearCelebration.Active,
                         "The final bar clears on beat four and the fleet finishes growing on the next beat one");
-                    CheckArrivalFinish(session, grid, music, clip, downbeat);
+                    CheckArrivalFinish(session, grid, music, clip);
                     session.Tick(100);
                     Check(arrivals == 1, "The planned arrival fires exactly once");
                 }
@@ -483,27 +485,29 @@ namespace CandyCruisers.Editor
         }
 
         private static void CheckArrivalFinish(GameSession session, EnemyGrid grid, GameplayMusicPlayer music,
-            AudioClip clip, float downbeat)
+            AudioClip clip)
         {
             var presentations = grid.GetComponentsInChildren<EnemyPresentation>();
+            float startBeat = music.BeatPosition;
+            float landingBeat = startBeat + EnemyGrid.FleetEntranceBeats;
+            Check(grid.FormationMoving, "Every fleet holds movement during its four-beat entrance");
+            SeekBeat(music, startBeat + EnemyGrid.FleetEntranceBeats / 2);
+            foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>()) ability.Tick(0);
+            grid.TickFormationMotion(0);
             foreach (var presentation in presentations)
                 Check(presentation.IsPhasing && presentation.SpawnOpacity > 0 && presentation.SpawnOpacity < 1,
-                    "Spawn animation has begun and has not completed early");
-            SeekBeat(music, downbeat - .1f);
-            foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>()) ability.Tick(0);
-            foreach (var presentation in presentations)
-                Check(presentation.IsPhasing && presentation.SpawnOpacity < 1,
-                    "Spawn animation remains active immediately before the downbeat");
+                    "Spawn animation remains active halfway through the four beats");
             float opacity = presentations[0].SpawnOpacity;
             session.Pause(); session.Tick(100);
             foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>()) ability.Tick(100);
             Check(presentations[0].SpawnOpacity == opacity, "Pause freezes the clock-aligned arrival pose");
             session.Resume(); music.Source.clip = clip; music.Source.pitch = 0; music.Source.Play();
-            SeekBeat(music, downbeat + .1f);
+            SeekBeat(music, landingBeat + .01f);
             foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>()) ability.Tick(0);
+            grid.TickFormationMotion(0);
             foreach (var presentation in presentations)
-                Check(!presentation.IsPhasing && presentation.SpawnOpacity == 1,
-                    "Every enemy finishes its arrival on the same soundtrack downbeat, including tempo changes");
+                Check(!grid.FormationMoving && !presentation.IsPhasing && presentation.SpawnOpacity == 1,
+                    "Every enemy finishes its arrival after four soundtrack beats");
             foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>())
             {
                 ability.BeginSpawnEffect();

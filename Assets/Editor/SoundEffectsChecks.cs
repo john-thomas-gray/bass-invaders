@@ -11,7 +11,7 @@ namespace CandyCruisers.Editor
             { "AnotherJoe", "PotentialForAnything", "DiscoDescent", "GameplayMusic", "Skanska",
                 "TheThirdKind", "DownToEarthPart1", "UntilICollapse", "WarOnActivism",
                 "IntergalacticEmotionalBreakdown", "ShootingRobotsInSpace", "VertexStage1",
-                "Contact", "ForWhomTheKnellTolls", "AColdSweat", "HeartOfTheCrypt", "StyxAndStones" };
+                "Contact", "ForWhomTheKnellTolls", "AColdSweat", "HeartOfTheCrypt", "StyxAndStones", "LeaveHomeUnderworldMix1", "TinThere", "VSix" };
 
         public static void ReimportSoundtrackAndCheckGameplay()
         {

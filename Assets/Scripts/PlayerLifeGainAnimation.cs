@@ -66,10 +66,10 @@ namespace CandyCruisers
         }
 
         public Rect DisplayRect(Rect resting, Rect bars, Vector2 incomingSize, float screenWidth,
-            Rect? fieldBounds = null, float growth = 1)
+            Rect? fieldBounds = null, float growth = 1, float peakScale = FullSetCelebration.DefaultPeakScale)
         {
             var tile = GameSession.ColorClearBarSlotRect(bars.x, bars.y, bars.width, BarCount, BarIndex);
-            float tileTop = tile.yMax - tile.height * FullSetCelebration.WaveScale(FullSetCelebration.SpikePhase, overlappingWave);
+            float tileTop = tile.yMax - tile.height * FullSetCelebration.WaveScale(FullSetCelebration.SpikePhase, overlappingWave, peakScale);
             var takeoff = new Vector2(tile.center.x, tileTop - incomingSize.y * growth / 2);
             if (Age < LaunchAt)
             {

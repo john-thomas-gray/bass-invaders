@@ -50,6 +50,8 @@ namespace CandyCruisers.Editor
                     Mathf.Abs(bounce.yMax - slot.yMax) < .001f && bounce.width == slot.width,
                     "Earned bar follows the celebration rise and fall while anchored to its slot");
                 float light = animation.IlluminationFor(EnemyColor.Blue);
+                Check(acquisitionSpikes == (frame < 3 ? 0 : 1),
+                    "Acquisition launches exactly at the bar apex, once per jump");
                 Check(frame < 4 ? light >= previousLight : light <= previousLight,
                     "Acquisition brightness eases upward on the rise and back down on the fall");
                 previousLight = light;

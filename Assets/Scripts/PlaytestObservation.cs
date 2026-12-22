@@ -45,7 +45,7 @@ namespace CandyCruisers
                     (ability.YellowBlueShield ? color != EnemyColor.Yellow :
                     ability.AbilityColor == EnemyColor.Blue && color != EnemyColor.Blue && color != enemy.Color);
                 bool groupProtected = groupBlocks && grid.GroupShield.Protects(enemy.Id);
-                bool reveals = !magic && ability != null && ability.IsDisguised && !ability.YellowBlueShield && color == ability.AbilityColor;
+                bool reveals = !magic && ability != null && ability.CanRevealDisguise(color);
                 bool matches = !reveals && (magic || grid.Model.MatchesShot(enemy.Id, color));
                 var bounds = blocks && !groupProtected ? ability.ShieldBounds : enemy.HitBounds;
                 targets.Add(new Target { id = enemy.Id, bounds = bounds, matches = matches,

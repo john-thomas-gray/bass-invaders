@@ -37,7 +37,7 @@ namespace CandyCruisers
                 }
                 return enemy;
             }
-            public void Copy(GridEnemy yellow, GridEnemy target, int rate)
+            public void Copy(GridEnemy yellow, GridEnemy target, int rate, bool finishShields = true)
             {
                 var ability = yellow.GetComponent<EnemyAbilities>();
                 ability.Suspended = false;
@@ -50,7 +50,7 @@ namespace CandyCruisers
                     Require(!ability.IsTransforming, "Regular copying completes using frame updates");
                 }
                 ability.Suspended = true;
-                FinishSpecialShields(Grid);
+                if (finishShields) FinishSpecialShields(Grid);
             }
             public PlayerMovement Player(float x)
             {
@@ -191,28 +191,56 @@ namespace CandyCruisers
                 var special = board.Add(EnemyColor.Yellow, 4, 3, true);
                 int hostId = host.Id, regularId = regular.Id, siblingId = sibling.Id, specialId = special.Id;
                 board.Copy(special, host, rate);
+                Vector3 earlierTendrilPoint = Vector3.zero;
                 if (completed) board.Copy(regular, host, rate);
                 else
                 {
                     var ability = regular.GetComponent<EnemyAbilities>();
                     ability.Suspended = false;
                     Require(ability.BeginImitation(host), "Regular Yellow acquires a host before its windup completes");
-                    ability.Tick(1f / rate);
+                    for (int i = 0; i < rate / 6; i++) ability.Tick(1f / rate);
+                    var line = Array.Find(regular.GetComponentsInChildren<LineRenderer>(),
+                        item => item.name == "Assimilation tendril");
+                    earlierTendrilPoint = line.GetPosition(line.positionCount / 2);
+                    for (int i = 0; i < rate / 6; i++) ability.Tick(1f / rate);
                     ability.Suspended = true;
                 }
+                Color beforeHit = regular.Visuals.Body.color;
                 int destroyed = 0, matched = 0;
                 grid.EnemyDestroyed += _ => destroyed++;
                 grid.MatchCleared += (count, _, _) => matched += count;
                 int hitId = yellowHit ? regularId : hostId;
                 if (magic) grid.ClearMagicChain(hitId, 0);
                 else grid.ResolveTongueHit(hitId, yellowHit ? EnemyColor.Yellow : color);
-                Require(grid.View(hostId) == null && grid.View(regularId) == null && grid.Model.Find(regularId) == null,
-                    $"Host and regular Yellow die together (color={color}, completed={completed}, magic={magic}, yellowHit={yellowHit}, hostAlive={grid.View(hostId) != null}, yellowAlive={grid.View(regularId) != null})");
+                bool survives = !completed && !yellowHit;
+                Require(grid.View(hostId) == null && (grid.View(regularId) != null) == survives &&
+                    (grid.Model.Find(regularId) != null) == survives,
+                    $"Only unfinished copies survive host hits (color={color}, completed={completed}, magic={magic}, yellowHit={yellowHit})");
+                if (survives)
+                {
+                    var ability = regular.GetComponent<EnemyAbilities>();
+                    var tendril = regular.GetComponentsInChildren<LineRenderer>();
+                    var line = Array.Find(tendril, item => item.name == "Assimilation tendril");
+                    Require(ability.IsTransforming && !grid.Model.IsAttached(regularId) &&
+                        !grid.Model.TryGetImitationTarget(regularId, out _) && regular.Visuals.Body.color == beforeHit,
+                        "Host destruction preserves the precise windup appearance and removes its link");
+                    ability.Suspended = false;
+                    for (int i = 0; i < rate / 6; i++) ability.Tick(1f / rate);
+                    Color halfwayBack = Color.Lerp(EnemyPalette.Get(EnemyColor.Yellow), beforeHit, .5f);
+                    Require(ability.IsTransforming && line.enabled &&
+                        Vector4.Distance(regular.Visuals.Body.color, halfwayBack) < .001f &&
+                        Vector3.Distance(line.GetPosition(line.positionCount / 2), earlierTendrilPoint) < .001f,
+                        "Copying tint and tendril retrace the forward animation at the same rate");
+                    for (int i = 0; i < rate / 6 + 1; i++) ability.Tick(1f / rate);
+                    Require(!ability.IsTransforming && !line.enabled && regular.Color == EnemyColor.Yellow &&
+                        regular.Visuals.Body.color == EnemyPalette.Get(EnemyColor.Yellow),
+                        "Reversal finishes as a plain Yellow without a tendril");
+                }
                 Require((grid.View(siblingId) == null) == yellowHit,
                     "Only a direct Yellow-group hit spreads into neighboring Yellows");
                 Require(grid.View(specialId) == special && special.Color == EnemyColor.Yellow && !grid.Model.IsAttached(specialId),
                     "Special Yellow survives host destruction and reverts to unattached Yellow");
-                int expected = yellowHit ? 3 : 2;
+                int expected = yellowHit ? 3 : survives ? 1 : 2;
                 Require(destroyed == expected && matched == expected, "Each destroyed host and Yellow emits destruction and match credit once");
                 cases++;
             }
@@ -390,9 +418,90 @@ namespace CandyCruisers
                 ability.Suspended = false; ability.Tick(0); ability.Suspended = true;
                 Require(mimic.GetComponent<EnemyPresentation>().HostMask == 6 && mimic.Color == EnemyColor.Yellow,
                     "Adding a perpendicular host changes a live mimic to three-quarter coverage");
+                int yellowClears = 0;
+                board.Grid.ColorCleared += color => { if (color == EnemyColor.Yellow) yellowClears++; };
                 board.Add(EnemyColor.Red, 1, 4); board.Grid.RefreshMimicCoverage();
+                board.Grid.RefreshMimicCoverage();
+                Require(yellowClears == 1 && board.Grid.HasColorClearBar(EnemyColor.Yellow),
+                    "Converting the final Yellow awards its clear bar once");
                 Require(mimic.Color == EnemyColor.Red && !board.Grid.Model.IsAttached(mimic.Id), "Live opposite-side coverage permanently converts");
                 Require(!board.Grid.Model.MatchesShot(mimic.Id, EnemyColor.Yellow), "Permanent conversion removes Yellow vulnerability");
+                cases++;
+            }
+            foreach (int rate in new[] { 30, 60, 120 })
+            using (var board = new Board(prefabs, missile, shield))
+            {
+                var group = board.Add(EnemyColor.Red, 1, 3);
+                board.Add(EnemyColor.Red, 1, 4);
+                var mimic = board.Add(EnemyColor.Yellow, 2, 3, true);
+                var host = board.Add(EnemyColor.Red, 3, 3);
+                var diagonalMimic = board.Add(EnemyColor.Yellow, 2, 5, true);
+                var diagonalHost = board.Add(EnemyColor.Red, 3, 5);
+                board.Copy(mimic, host, rate);
+                board.Copy(diagonalMimic, diagonalHost, rate);
+                Require(board.Grid.ClearMatchingChain(group.Id, EnemyColor.Red) == 2,
+                    "Only the two connected Red enemies are destroyed");
+                Require(!board.Grid.Model.IsAttached(mimic.Id) && board.Grid.View(host.Id) == host &&
+                    mimic.Color == EnemyColor.Yellow && !board.Grid.HasColorClearBar(EnemyColor.Yellow),
+                    "Adjacent special fully reveals while its host survives");
+                Require(mimic.Visuals.Body.color == Color.white, "Adjacent special starts the host-loss reveal flash");
+                for (int i = 0; i < rate; i++)
+                {
+                    mimic.GetComponent<EnemyPresentation>().Tick(1f / rate, EnemyColor.Yellow, 0);
+                    diagonalMimic.GetComponent<EnemyPresentation>().Tick(1f / rate, EnemyColor.Red, 0);
+                    Require(diagonalMimic.Visuals.Body.color == EnemyPalette.Get(EnemyColor.Red),
+                        $"Diagonally adjacent special never flashes (rate={rate}, frame={i})");
+                }
+                Require(mimic.Visuals.Body.color == EnemyPalette.Get(EnemyColor.Yellow) &&
+                    !board.Grid.Model.IsAttached(mimic.Id), "Adjacent special remains revealed after the host-loss flash");
+                Require(board.Grid.Model.IsAttached(diagonalMimic.Id) && board.Grid.View(diagonalHost.Id) == diagonalHost,
+                    "Diagonally adjacent special retains its disguise and surviving host");
+                cases++;
+            }
+            foreach (int rate in new[] { 30, 60, 120 })
+            foreach (bool interrupted in new[] { false, true })
+            using (var board = new Board(prefabs, missile, shield))
+            {
+                var firstRed = board.Add(EnemyColor.Red, 0, 3);
+                board.Add(EnemyColor.Red, 1, 3);
+                var first = board.Add(EnemyColor.Yellow, 2, 3, true);
+                var middle = board.Add(EnemyColor.Yellow, 3, 3, true);
+                var last = board.Add(EnemyColor.Yellow, 4, 3, true);
+                var lastHost = board.Add(EnemyColor.Red, 4, 4);
+                board.Copy(last, lastHost, rate);
+                if (interrupted)
+                {
+                    board.Copy(middle, board.Add(EnemyColor.Blue, 3, 2), rate);
+                    board.Copy(first, board.Add(EnemyColor.Red, 2, 4), rate);
+                }
+                else
+                {
+                    board.Copy(middle, last, rate);
+                    board.Copy(first, middle, rate);
+                }
+                Require(board.Grid.ClearMatchingChain(firstRed.Id, EnemyColor.Red) == 2,
+                    "Only the original Red chain is destroyed");
+                var mimics = new[] { first, middle, last };
+                var copiedColors = new[] { EnemyColor.Red, interrupted ? EnemyColor.Blue : EnemyColor.Red, EnemyColor.Red };
+                for (int index = 0; index < mimics.Length; index++)
+                {
+                    var mimic = mimics[index];
+                    var copiedColor = copiedColors[index];
+                    bool shouldReveal = index == 0 || !interrupted;
+                    var finalColor = shouldReveal ? EnemyColor.Yellow : copiedColor;
+                    if (shouldReveal)
+                        Require(mimic.Visuals.Body.color == Color.white, "Connected special starts the host-loss reveal flash");
+                    for (int frame = 0; frame < rate; frame++)
+                    {
+                        mimic.GetComponent<EnemyPresentation>().Tick(1f / rate, finalColor, 0);
+                        if (!shouldReveal)
+                            Require(mimic.Visuals.Body.color == EnemyPalette.Get(copiedColor),
+                                "Different-color mimic interrupts the reveal chain");
+                    }
+                    Require(mimic.Visuals.Body.color == EnemyPalette.Get(finalColor) &&
+                        board.Grid.Model.IsAttached(mimic.Id) != shouldReveal,
+                        $"Reveal follows connected same-color special mimics only (interrupted={interrupted}, index={index}, rate={rate})");
+                }
                 cases++;
             }
             foreach (int hostCount in new[] { 1, 2, 3 })
@@ -542,6 +651,44 @@ namespace CandyCruisers
                     foreach (var red in reds) Require(red.IsSpecial == (hostCount >= 3),
                         "yyyrr reveals back to two regular reds; yyyrrr keeps three special reds without phantom support");
                 }
+                cases++;
+            }
+            foreach (int rate in new[] { 30, 60, 120 })
+            foreach (bool shieldActive in new[] { false, true })
+            using (var board = new Board(prefabs, missile, shield))
+            {
+                var lower = board.Add(EnemyColor.Yellow, 2, 3, true);
+                var upper = board.Add(EnemyColor.Yellow, 2, 2, true);
+                var lowerHost = board.Add(EnemyColor.Blue, 3, 3);
+                var upperHost = board.Add(EnemyColor.Blue, 3, 2);
+                board.Copy(lower, lowerHost, rate, finishShields: false);
+                board.Copy(upper, upperHost, rate, finishShields: false);
+                foreach (var mimic in new[] { lower, upper })
+                {
+                    TickAbility(mimic, EnemyAbilities.DefaultShieldTraceSeconds * (shieldActive ? 1 : .5f));
+                    var ability = mimic.GetComponent<EnemyAbilities>();
+                    Require(ability.IsDisguised && ability.ShieldActive == shieldActive &&
+                        ability.IsTracingShield != shieldActive, "Blue mimics have the intended shield state before firing");
+                }
+                board.Grid.GroupShield.Refresh(board.Grid);
+                var player = board.Player(lower.transform.position.x);
+                var tongue = player.Tongue;
+                Require(tongue.TryFire(EnemyColor.Blue, 10), "Fire a Blue shot at two special Blue mimics");
+                for (int frame = 0; tongue.Active && !tongue.Retracting && frame < rate * 2; frame++)
+                    tongue.Tick(1f / rate, board.Grid);
+                Require(tongue.Active && tongue.Retracting && tongue.IsDeflected == shieldActive && player.Stunned == shieldActive,
+                    "Only fully active shields cause a deflected, stunned return");
+                Require(tongue.RevealedYellow != shieldActive &&
+                    board.Grid.Model.IsAttached(lower.Id) == shieldActive && board.Grid.Model.IsAttached(upper.Id) == shieldActive,
+                    "Charging mimics reveal on contact; protected mimics retain their disguises");
+                if (!shieldActive)
+                    Require(tongue.Length > upper.HitBounds.max.y - tongue.transform.position.y,
+                        "The Blue tongue passes beyond both charging mimics");
+                Require(board.Grid.View(lower.Id) == lower && board.Grid.View(upper.Id) == upper &&
+                    board.Grid.View(lowerHost.Id) == lowerHost && board.Grid.View(upperHost.Id) == upperHost,
+                    "Both shield states preserve the mimics and their hosts");
+                tongue.Tick(100, board.Grid);
+                Require(!tongue.Active && !player.Stunned, "The return completes and releases any stun");
                 cases++;
             }
             foreach (int rate in new[] { 30, 60, 120 })

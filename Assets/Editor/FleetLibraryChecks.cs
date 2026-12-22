@@ -70,6 +70,7 @@ namespace CandyCruisers.Editor
                 CheckSpawner(catalog);
                 CheckSpecialFleets();
                 CheckSpecialLoop();
+                CheckRandomSlots();
                 CheckValidation();
                 CheckSavedMap();
                 Debug.Log("Fleet library checks passed: mixed exact/random sequences, subset unions, repeat policy, rerolls, reservations, progress, migration and validation.");
@@ -116,6 +117,38 @@ namespace CandyCruisers.Editor
                 Check(visit[4].Columns < 4 && visit[9].Columns == 4,
                     "A special replaces only its selected slot when the base sequence cycles");
             });
+        }
+
+        private static void CheckRandomSlots()
+        {
+            var root = Fixture();
+            var rules = new JArray();
+            root["specialFleets"] = rules;
+            foreach (int level in new[] { 1, 2 })
+            {
+                rules.Add(new JObject { ["relativeLevel"] = level, ["slot"] = "random",
+                    ["fromSubset"] = "second", ["chancePercent"] = 100 });
+                rules.Add(new JObject { ["relativeLevel"] = level, ["slot"] = 2,
+                    ["fromSubset"] = "first", ["chancePercent"] = 100 });
+            }
+            var catalog = LevelCatalog.Parse(root.ToString());
+            var run = new RunProgress { LevelCatalog = catalog };
+            run.Reset(9);
+            var replacements = new Dictionary<int, FleetDefinition>();
+            UnityEngine.Random.InitState(421);
+            for (int level = 1; level <= 2; level++)
+            {
+                int count = run.FleetsToClear;
+                var seen = new HashSet<int>();
+                for (int visit = 0; visit < 500; visit++)
+                {
+                    catalog.ResolveSpecialFleets(run, replacements);
+                    Check(replacements.Count == 2 && replacements.ContainsKey(2), "Random slots preserve fixed reservations");
+                    seen.UnionWith(replacements.Keys);
+                }
+                Check(seen.SetEquals(Enumerable.Range(1, count)), "Random slots span the full current target");
+                for (int i = 0; i < count; i++) run.RegisterClear(1, true);
+            }
         }
 
         private static void CheckSpecialLoop()
@@ -210,6 +243,7 @@ namespace CandyCruisers.Editor
                 ["backgroundImage"] = "", ["possibleSoundtrackTracks"] = new JArray()
             }, "Level S needs at least one map");
             InvalidSpecial("chancePercent", 101, "between 0 and 100");
+            InvalidSpecial("slot", "middle", "must be an integer");
             InvalidSpecial("slot", 9, "exceeds the fleet count");
             InvalidSpecial("fromSubset", "absent", "existing subset");
             InvalidSpecial("beforeSeconds", 0, "must be positive");

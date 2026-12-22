@@ -88,6 +88,7 @@ namespace CandyCruisers.Editor
         }
         private static void CheckShotTuning()
         {
+            using var settings = new MetronomeCheckSettings();
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 var sounds = grid.gameObject.AddComponent<SoundEffects>();

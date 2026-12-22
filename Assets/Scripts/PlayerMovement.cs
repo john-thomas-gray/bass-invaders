@@ -16,6 +16,15 @@ namespace CandyCruisers
         [SerializeField] private EnemyGrid grid;
         [SerializeField] private TongueShot tongue;
         [SerializeField] private SpriteRenderer body;
+        [SerializeField] private Sprite edgeWarpArrow;
+        private const int EdgeWarpReminderFleets = 25;
+        private const float EdgeWarpHelperRange = .9f;
+        private const float EdgeWarpHelperLoopSeconds = .8f;
+        private const float EdgeWarpHelperFadeSeconds = .25f;
+        private SpriteRenderer edgeWarpHelper;
+        private long edgeWarpReminderAt;
+        private float edgeWarpHelperElapsed;
+        private int edgeWarpHelperSide;
         private const float HitboxScale = 0.72f;
         private float horizontalDirection;
         private int horizontalMovementFrame = -10;
@@ -141,7 +150,7 @@ namespace CandyCruisers
         public event System.Action<float> HorizontalTravelled;
         public bool AutonomousControl { get; internal set; }
         private void OnEnable() => SubscribeToGrid();
-        private void OnDisable() { UnsubscribeFromGrid(); ClearRecoveryCue(); }
+        private void OnDisable() { UnsubscribeFromGrid(); ClearRecoveryCue(); HideEdgeWarpHelper(); }
         private void OnDestroy() { UnsubscribeFromGrid(); ClearRecoveryCue(); LifeIcons.Dispose(); }
         private void SubscribeToGrid()
         {
@@ -315,6 +324,8 @@ namespace CandyCruisers
         {
             GetComponent<PlayerShockVisual>()?.ResetEffect();
             CharacterVisuals.Ensure(gameObject).ResetJumpPose();
+            edgeWarpReminderAt = 0;
+            HideEdgeWarpHelper();
             horizontalDirection = 0;
             horizontalMovementFrame = -10;
             if (replacementJump) transform.position = new Vector3(transform.position.x, replacementLandingY, transform.position.z);
@@ -762,7 +773,13 @@ namespace CandyCruisers
                     var position = transform.position;
                     position.x = -edge;
                     transform.position = position;
-                    if (session != null && session.CheckPlayerContact()) return;
+                    if (session != null)
+                    {
+                        // The fleet containing this warp does not count as a fleet without a warp.
+                        edgeWarpReminderAt = (long)session.Progress.TotalFleetsCleared + 1 + EdgeWarpReminderFleets;
+                        HideEdgeWarpHelper();
+                        if (session.CheckPlayerContact()) return;
+                    }
                 }
             }
         }
@@ -895,6 +912,51 @@ namespace CandyCruisers
             if (!fireOnArrival) return;
             fireOnArrival = false;
             Fire();
+        }
+
+        private void HideEdgeWarpHelper()
+        {
+            edgeWarpHelperSide = 0;
+            edgeWarpHelperElapsed = 0;
+            if (edgeWarpHelper != null) edgeWarpHelper.gameObject.SetActive(false);
+        }
+
+        private void LateUpdate() => TickEdgeWarpHelper(Time.deltaTime);
+
+        private void TickEdgeWarpHelper(float seconds)
+        {
+            var session = grid != null ? grid.GetComponent<GameSession>() : null;
+            float x = transform.position.x;
+            if (edgeWarpArrow == null || session == null || session.BlocksGameplayInput ||
+                session.SongSelection.IsOpen || ControlsLocked || Stunned || !Alive || ReplacementFalling ||
+                session.Progress.Level < RunProgress.MinLevel || session.Progress.Level > RunProgress.TutorialCount ||
+                session.Progress.TotalFleetsCleared < edgeWarpReminderAt || Mathf.Abs(x) < HalfWidth - EdgeWarpHelperRange)
+            {
+                HideEdgeWarpHelper();
+                return;
+            }
+
+            int side = x < 0 ? -1 : 1;
+            if (edgeWarpHelperSide != side) HideEdgeWarpHelper();
+            edgeWarpHelperSide = side;
+            if (edgeWarpHelper == null)
+            {
+                var arrow = new GameObject("Edge warp helper", typeof(SpriteRenderer));
+                arrow.transform.SetParent(transform, false);
+                edgeWarpHelper = arrow.GetComponent<SpriteRenderer>();
+                edgeWarpHelper.sprite = edgeWarpArrow;
+                edgeWarpHelper.sortingOrder = 23;
+            }
+            edgeWarpHelper.gameObject.SetActive(true);
+            edgeWarpHelper.enabled = true;
+            edgeWarpHelper.flipX = side < 0;
+            edgeWarpHelperElapsed += Mathf.Max(0, seconds);
+            float phase = Mathf.Repeat(edgeWarpHelperElapsed, EdgeWarpHelperLoopSeconds) / EdgeWarpHelperLoopSeconds;
+            float arrowX = side * Mathf.Lerp(HalfWidth - .84f, HalfWidth - .24f, phase);
+            edgeWarpHelper.transform.position = new Vector3(arrowX, transform.position.y + .48f, transform.position.z);
+            Color tint = AccentColor;
+            tint.a = Mathf.Clamp01(edgeWarpHelperElapsed / EdgeWarpHelperFadeSeconds);
+            edgeWarpHelper.color = tint;
         }
 
         private void Update()

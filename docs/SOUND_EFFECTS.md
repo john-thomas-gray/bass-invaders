@@ -1,6 +1,7 @@
 # Sound effects
 
-The tongue plays one continuous chiptune whistle throughout its movement.
+Tongue sound defaults to off and can be enabled in the pause menu's Settings.
+When enabled, the tongue plays one continuous chiptune whistle throughout its movement.
 Its pitch follows its visible length on every animation update: extending raises
 the pitch and retracting lowers it. Hits and shields do not restart the sound or
 jump to a preset return pitch. Slow deflections stretch out the downward slide;
@@ -73,7 +74,10 @@ Skanska, The Third Kind, Down To Earth Part 1, Until I Collapse, War On Activism
 Intergalactic Emotional Breakdown, Shooting Robots in Space, Vertex Stage 1, and
 the 55.380-288.206-second gameplay edit of Contact, For Whom the Knell Tolls
 (Dead Ringer), A Cold Sweat (3-3 Cold), Heart of the Crypt (4-2), Styx and Stones
-(4-1). The spoken counting metronome is excluded from this playlist. Contact's edit begins and ends on analyzed transition beats, with a
+(4-1), Leave Home (Underworld Mix I) by The Chemical Brothers, Tin There by
+Underworld, and V Six by Fluke. The spoken counting metronome is excluded from
+this playlist. Contact's edit begins and
+ends on analyzed transition beats, with a
 five-millisecond input and 20-millisecond output ramp preventing cut clicks. The
 carried menu song counts as the first entry
 in the shuffle bag. Each song finishes before the next
@@ -125,6 +129,13 @@ The four added Crypt of the Necrodancer recordings use the resource names
 Each has a map generated from the full, unchanged supplied recording and a
 measured loudness gain. Their fallback tempos are 140, 155, 145, and 130 beats per
 minute, respectively.
+Leave Home (Underworld Mix I) uses the full 8:52 recording, its generated beat
+map, a 140 beats-per-minute fallback tempo, and F-sharp minor (relative A major)
+for sound-effect tuning.
+Tin There uses the full 8:16 remastered recording, its generated beat map, a
+150 beats-per-minute fallback tempo, and estimated A-major sound-effect tuning.
+V Six uses the full 5:22 soundtrack-album recording, its generated beat map, a
+135 beats-per-minute fallback tempo, and estimated C-minor sound-effect tuning.
 Restoring a recording and its soundtrack entry enables its matching map again.
 These are machine estimates: syncopation, sparse introductions, fills and fading
 outros can still produce misplaced or half/double-time beats.

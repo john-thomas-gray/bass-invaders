@@ -74,6 +74,13 @@
       "gainDb": -6.75
     },
     {
+      "resourceName": "LeaveHomeUnderworldMix1",
+      "sourceSha256": "b9865b54625d73b2f803a6ff2fbb33abd9d17428aa27e612586e38fe36831dca",
+      "integratedLufs": -11.35,
+      "truePeakDbtp": 1.29,
+      "gainDb": -4.44
+    },
+    {
       "resourceName": "PotentialForAnything",
       "sourceSha256": "fe6b46cda24c0ec4f9efaa0257c99ca567f4a72d8f819ad338c1875ff156f675",
       "integratedLufs": -8.71,
@@ -109,11 +116,25 @@
       "gainDb": -6.29
     },
     {
+      "resourceName": "TinThere",
+      "sourceSha256": "08f4a79f31dc1c400e4b1ec87bbf926907d99bc22fb9eb86e58e56b04ac3bdeb",
+      "integratedLufs": -10.81,
+      "truePeakDbtp": 1.44,
+      "gainDb": -4.98
+    },
+    {
       "resourceName": "UntilICollapse",
       "sourceSha256": "698ce981fcd19255c04c2eb7d59d22db92c3fc80e6de6a49e1ac8d5da8086c03",
       "integratedLufs": -8.37,
       "truePeakDbtp": 3.12,
       "gainDb": -7.42
+    },
+    {
+      "resourceName": "VSix",
+      "sourceSha256": "a8eb8c7004b4681c31fe119845182ecb55b216e2fba3166b4a09eccdc4bdc072",
+      "integratedLufs": -9.79,
+      "truePeakDbtp": 2.5,
+      "gainDb": -6.0
     },
     {
       "resourceName": "VertexStage1",

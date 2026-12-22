@@ -47,6 +47,7 @@ namespace CandyCruisers.Editor
             CheckReturnPreview();
             CheckCelebrationFrame();
             CheckPlayerClip(frame);
+            CheckExteriorCover(frame);
             Debug.Log("Playfield frame checks passed: geometry, player colors, earned-color magic flashes, increasing speed and player clipping at every rim edge.");
         }
 
@@ -64,6 +65,10 @@ namespace CandyCruisers.Editor
             var previousActive = RenderTexture.active;
             var cover = GameOverBlackout.Create(frame.transform, null);
             frame.RefreshPlayerClip();
+            // Exercise the independent, actor-local clip without the new world cover hiding the difference.
+            var rim = frame.transform.Find("Black playfield rim").GetComponent<MeshRenderer>();
+            var exterior = frame.transform.Find("Black playfield exterior").GetComponent<MeshRenderer>();
+            rim.enabled = exterior.enabled = false;
             try
             {
                 foreach (var size in new[] { new Vector2Int(320, 480), new Vector2Int(540, 960), new Vector2Int(960, 540) })
@@ -148,6 +153,8 @@ namespace CandyCruisers.Editor
             }
             finally
             {
+                if (rim != null) rim.enabled = true;
+                if (exterior != null) exterior.enabled = true;
                 cover.ShowDeath(null);
                 UnityEngine.Object.DestroyImmediate(cover.gameObject);
                 player.transform.position = originalPosition;
@@ -161,6 +168,71 @@ namespace CandyCruisers.Editor
                     frame.enabled = false;
                     frame.enabled = true;
                 }
+            }
+        }
+
+        private static void CheckExteriorCover(PlayfieldFrame frame)
+        {
+            var camera = Camera.main;
+            var framing = camera.GetComponent<GameplayFraming>();
+            var previousTarget = camera.targetTexture;
+            var previousActive = RenderTexture.active;
+            float previousAspect = camera.aspect;
+            var probe = new GameObject("Exterior rendering probe", typeof(SpriteRenderer));
+            var sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, Texture2D.whiteTexture.width,
+                Texture2D.whiteTexture.height), Vector2.one / 2, 1);
+            var renderer = probe.GetComponent<SpriteRenderer>();
+            renderer.sprite = sprite;
+            renderer.color = Color.red;
+            probe.transform.localScale = new Vector3(100, 100, 1);
+            try
+            {
+                foreach (var size in new[] { new Vector2Int(960, 540), new Vector2Int(540, 960), new Vector2Int(1206, 2622) })
+                {
+                    var target = new RenderTexture(size.x, size.y, 24);
+                    var pixels = new Texture2D(size.x, size.y, TextureFormat.RGB24, false);
+                    try
+                    {
+                        camera.targetTexture = target;
+                        camera.aspect = size.x / (float)size.y;
+                        framing.Refresh();
+                        foreach (int order in new[] { GameOverBlackout.CoverOrder - 3, GameOverBlackout.CoverOrder + 2 })
+                        {
+                            renderer.sortingOrder = order;
+                            ReadFrame(camera, target, pixels);
+                            Color Sample(Vector3 point)
+                            {
+                                var viewport = camera.WorldToViewportPoint(point);
+                                Check(viewport.x > 0 && viewport.x < 1 && viewport.y > 0 && viewport.y < 1,
+                                    "Test point is visible on the camera");
+                                return pixels.GetPixel(Mathf.FloorToInt(viewport.x * size.x), Mathf.FloorToInt(viewport.y * size.y));
+                            }
+                            Check(Sample(Vector3.zero).r > .9f, "The cover leaves the gameplay area visible");
+                            foreach (var point in new[] { new Vector3(-3.17f, 0), new Vector3(3.17f, 0),
+                                new Vector3(0, 5.7f), new Vector3(0, -5.7f) })
+                            {
+                                Color pixel = Sample(point);
+                                Check(pixel.r < .02f && pixel.g < .02f && pixel.b < .02f,
+                                    "The exterior is solid black even over high-order world visuals at " + size + ", " + point);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        camera.targetTexture = previousTarget;
+                        RenderTexture.active = previousActive;
+                        UnityEngine.Object.DestroyImmediate(pixels);
+                        target.Release();
+                        UnityEngine.Object.DestroyImmediate(target);
+                    }
+                }
+            }
+            finally
+            {
+                camera.aspect = previousAspect;
+                framing.Refresh();
+                UnityEngine.Object.DestroyImmediate(probe);
+                UnityEngine.Object.DestroyImmediate(sprite);
             }
         }
 

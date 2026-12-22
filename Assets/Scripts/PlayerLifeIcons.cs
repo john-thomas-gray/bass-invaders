@@ -329,7 +329,8 @@ namespace CandyCruisers
             {
                 var clip = PlayerLifeGainAnimation.StageClip(bars, screenHeight);
                 var rect = Gain.DisplayRect(artwork.Fit(IconRect(row, Gain.Slot)), bars, destination.size, screenWidth,
-                    LossPlayfieldRect(Camera.main, screenWidth, screenHeight), growth);
+                    LossPlayfieldRect(Camera.main, screenWidth, screenHeight), growth,
+                    GameSession.ColorClearBarPeakScale(Camera.main, player, screenHeight));
                 rect.position -= clip.position;
                 GUI.BeginGroup(clip);
                 try { DrawGrowing(travelingArtwork, rect, color, opacity, growth, rotation: Gain.Rotation); }

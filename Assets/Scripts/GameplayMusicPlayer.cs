@@ -41,7 +41,10 @@ namespace CandyCruisers
             new Song("ForWhomTheKnellTolls", 140f, .09288f, 11),
             new Song("AColdSweat", 155f, .09288f, 0),
             new Song("HeartOfTheCrypt", 145f, .09288f, 3),
-            new Song("StyxAndStones", 130f, .09288f, 4)
+            new Song("StyxAndStones", 130f, .09288f, 4),
+            new Song("LeaveHomeUnderworldMix1", 140f, .09288f, 9, 0),
+            new Song("TinThere", 150f, .06966f, 9, 0),
+            new Song("VSix", 135f, 2.612245f, 3, 1)
         };
         private static readonly Song CountingSong = new Song(CountingResourceName, DefaultBeatsPerMinute, .08f, 0, 0);
         private AudioClip countingTrack;
@@ -357,7 +360,7 @@ namespace CandyCruisers
                 return;
             }
             bool inMenu = session != null && session.State == GameSession.RunState.MainMenu;
-            if (wasInMainMenu && InGameplayRun && source.clip != null && TrackAllowed(source.clip.name))
+            if (wasInMainMenu && InGameplayRun && source.clip != null)
             {
                 // Adopt the menu song without stopping, seeking or replaying its AudioSource.
                 carriedMenuTrack = source.clip;

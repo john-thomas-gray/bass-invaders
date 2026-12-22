@@ -136,9 +136,9 @@ per-fleet rules below. Parsing and validation do not consume random draws.
 
 The active map preserves the fleet sequences for levels 1–4. Regular fleets from level 5 onward use
 full rows generated independently from row-shape pools: five rows on levels 5 and 7,
-six on levels 6, 8 and 9, and seven from level 10 onward. Levels 5–6 remain
-five columns wide; levels 7 onward remain six columns wide. Tutorials require 5, 5, 6 and 6 fleets respectively. Level 9 adds Orange; level 10 adds a seven-row fleet with the same
-row-generation settings, which later levels reuse and continue advancing.
+six on level 6 and from level 8 onward. Levels 5–6 remain
+five columns wide; levels 7 onward remain six columns wide. Tutorials require 5, 5, 6 and 6 fleets respectively. Level 9 adds Orange; level 10 retains the same six-row
+settings, which later levels reuse and continue advancing.
 T1 through T4 use the slowest soundtrack pool, DiscoDescent and Contact.
 The first numbered level played uses the level 1 pool regardless of starting difficulty.
 The next pools cover relative levels 2 through 4, 5 through 8, and 9 onward.
@@ -153,20 +153,14 @@ parser sources and documentation are preserved separately in
 Add a map to `fleetLibrary` and list its name in a `fleetSubsets` group.
 Keep specials out of ordinary pools if they should appear only through these rules.
 Put `specialFleets` at the top of the version 4 map alongside `fleetLibrary`.
-The first eligible level is the higher of level 5 and the player's starting level.
-Levels 1 through 4 never roll specials.
-
-| Start | `relativeLevel` 1 | `relativeLevel` 2 | `relativeLevel` 3 |
-| --- | --- | --- | --- |
-| 1 through 5 | 5 | 6 | 7 |
-| 6 | 6 | 7 | 8 |
-| 9 | 9 | 10 | 11 |
+The first numbered level played counts as relative level 1. T1 through T4
+never roll specials. Starting on level 9 makes level 10 relative level 2.
 
 ```json
 "specialFleets": [
   {
     "relativeLevel": 1,
-    "slot": 1,
+    "slot": "random",
     "fromSubset": "speed-run",
     "chancePercent": 25,
     "beforeSeconds": 180
@@ -174,16 +168,19 @@ Levels 1 through 4 never roll specials.
 ]
 ```
 
-This rule rolls on the first eligible level if the run clock is under three minutes.
-Starts at level 5 or higher qualify immediately. For earlier starts, time spent on
-levels 1 through 4 counts toward the deadline. At exactly 180 seconds the regular
-fleet stays in place. Eligible runs have a 12.5% chance of Diamond, a 12.5% chance
-of Crown and a 75% chance of the regular opening.
+This rule rolls once on entry to the first numbered level if the run clock
+is under three minutes. Tutorial time counts. The 25% chance is shared equally
+among Mushroom, Ghost, USA and Brazil. Mushroom and Ghost are five columns
+wide. Both flags have six enemies per row.
+USA uses yellow for the light stripes and star because the game has no white enemy.
 
-- `relativeLevel` counts eligible levels from 1, including levels beyond the last authored entry.
-- `slot` counts from 1 after expanding random blocks. Each slot must exist on
-  every possible target level. The first eligible level supports slots 1–8
-  and later levels support slots 1–4. Each relative level can use a given slot once.
+- `relativeLevel` counts numbered levels played from 1.
+- `slot` can be `"random"` to sample uniformly across the full fleet target,
+  including the opening, middle and final fleets. Successful fixed slots are
+  reserved first. Random rules draw without replacement.
+- For a fixed position, use an integer from 1 through 8 on the first eligible
+  level or 1 through 4 afterward. Fixed positions must be unique within a level.
+  The same limits apply to the total number of rules per relative level.
 - `fromSubset` names a pool. A successful roll picks one map uniformly. Use a
   one-map subset for a specific fleet.
 - `chancePercent` accepts decimals from 0 through 100. Use 0 to disable a rule
@@ -362,7 +359,7 @@ row generators now drive regular numbered progression, using each level's normal
 movement speed, ability timing, scoring and leaderboard behavior.
 
 Regular opening and replacement fleets have five full rows on levels 5 and 7, six on
-levels 6, 8 and 9, and seven from level 10 onward. Every regular row-generated fleet contains
+level 6 and from level 8 onward. Every regular row-generated fleet contains
 Red, Blue, Green, Purple and Yellow. Orange first appears at level 9, exactly
 once in each opening and replacement fleet; later lines and summons retain
 the one-live-Orange limit. A row independently

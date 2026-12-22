@@ -19,6 +19,9 @@ namespace CandyCruisers
         private float arrivalEndSeconds, arrivalMusicSeconds;
         private EnemyColor phaseColor;
         private bool warpArrival;
+        private bool summonArrival;
+        private EnemyGrid.FormationMotion formationArrival;
+        internal bool IsFleetWarping => IsWarping && summonArrival;
         private bool growing;
         private bool beatLanding;
         private Vector3 restingBodyScale;
@@ -29,6 +32,7 @@ namespace CandyCruisers
             growing = true;
             beatLanding = false;
             warpArrival = false;
+            formationArrival = null;
             arrivalMusic = null;
             phaseDuration = SpawnSeconds;
             phaseRemaining = SpawnSeconds;
@@ -43,6 +47,19 @@ namespace CandyCruisers
             arrivalEndSeconds = finishSeconds;
             arrivalMusicSeconds = music.PlaybackSeconds;
             Tick(0, GetComponent<GridEnemy>().Color, 0);
+        }
+        internal void SynchronizeFormationArrival(EnemyGrid.FormationMotion motion, float durationSeconds)
+        {
+            formationArrival = motion;
+            arrivalMusic = null;
+            phaseDuration = Mathf.Max(.0001f, durationSeconds);
+            phaseRemaining = phaseDuration * (1 - motion.Progress);
+            Tick(0, GetComponent<GridEnemy>().Color, 0);
+        }
+        internal void RefreshFormationArrival()
+        {
+            if (formationArrival != null && (!formationArrival.Active || phaseRemaining != phaseDuration * (1 - formationArrival.Progress)))
+                Tick(0, GetComponent<EnemyAbilities>()?.AbilityColor ?? GetComponent<GridEnemy>().Color, 0);
         }
         private int shiftDirection;
         private GridEnemy target;
@@ -66,6 +83,7 @@ namespace CandyCruisers
         private bool movementPulsePreview;
         private float movementPulseEndSeconds, movementPulseMusicSeconds;
         private bool tempoArrow, tempoMovementPulse;
+        private EnemyGrid.FormationMotion descentPulse, descentCloak;
         private bool greenCloakActive, greenCloakPermanent, cloakAlphaApplied;
         private float greenCloakElapsed, greenCloakReturnDelay, greenCloakFadeSeconds, uncloakedBodyAlpha;
         private GameplayMusicPlayer greenCloakMusic;
@@ -115,6 +133,7 @@ namespace CandyCruisers
         {
             if (body == null) return;
             EnsureMovementArrow();
+            descentPulse = null;
             movementArrowDirection = direction < 0 ? -1 : 1;
             arrowFleetDirection = arrowFleet != null ? arrowFleet.Direction : movementArrowDirection;
             var music = GetComponentInParent<GameplayMusicPlayer>();
@@ -131,6 +150,27 @@ namespace CandyCruisers
             movementPulseRemaining = movementPulseDuration;
             tempoMovementPulse = tempoArrow;
             BeginGreenCloak(tempoArrow, movementPulseDuration);
+            Tick(0, EnemyColor.Green, 0);
+        }
+        internal void BeginDescentPulse(EnemyGrid.FormationMotion motion)
+        {
+            if (body == null) return;
+            EnsureMovementArrow();
+            if (GetComponent<EnemyAbilities>()?.GreenTempoActive == true) TempoUp();
+            descentPulse = motion;
+            movementPulseMusic = null;
+            movementPulseDuration = motion.Duration;
+            movementPulseRemaining = motion.Remaining;
+            tempoMovementPulse = tempoArrow;
+            BeginGreenCloak(tempoArrow, motion.Duration);
+            descentCloak = motion;
+            greenCloakMusic = null;
+            if (!tempoArrow)
+            {
+                // Restore the ordinary Green during the arrow's fade, by the landing frame.
+                greenCloakReturnDelay = motion.Duration * (.8f / 1.45f);
+                greenCloakFadeSeconds = motion.Duration - greenCloakReturnDelay;
+            }
             Tick(0, EnemyColor.Green, 0);
         }
         public void TempoUp()
@@ -246,6 +286,8 @@ namespace CandyCruisers
         {
             imitationRemaining = EnemyAbilities.DefaultImitationSeconds * (1 - Mathf.Clamp01(progress));
         }
+        public void FreezeImitationTarget() => target = null;
+
         public void DetachImitation()
         {
             linkedImitation = false;
@@ -305,11 +347,16 @@ namespace CandyCruisers
         }
         public bool IsPhasing => phaseRemaining > 0;
         public float SpawnOpacity => 1 - phaseRemaining / phaseDuration;
-        public void PhaseIn(EnemyColor color, EnemyColor? effectColor = null)
+        public void PhaseIn(EnemyColor color, EnemyColor? effectColor = null, bool useSummonPortal = false)
         {
             if (growing) body.transform.localScale = restingBodyScale;
             growing = false;
+            beatLanding = false;
+            restingBodyScale = body.transform.localScale;
             warpArrival = true;
+            summonArrival = useSummonPortal;
+            formationArrival = null;
+            portal.positionCount = summonArrival ? SummonPortal.RiftPointCount : 33;
             phaseColor = effectColor ?? color;
             arrivalMusic = null;
             phaseDuration = SpawnSeconds;
@@ -330,7 +377,12 @@ namespace CandyCruisers
                     greenRestingRotation * Quaternion.Euler(0, 0, -360 * turn) : greenRestingRotation;
             }
             clock += seconds;
-            if (arrivalMusic != null && arrivalMusic.TryAdvancePlayback(arrivalClip, ref arrivalMusicSeconds, out _))
+            if (formationArrival != null)
+            {
+                phaseRemaining = phaseDuration * (1 - formationArrival.Progress);
+                if (!formationArrival.Active) formationArrival = null;
+            }
+            else if (arrivalMusic != null && arrivalMusic.TryAdvancePlayback(arrivalClip, ref arrivalMusicSeconds, out _))
             {
                 phaseRemaining = Mathf.Clamp(arrivalEndSeconds - arrivalMusicSeconds, 0, phaseDuration);
             }
@@ -368,7 +420,13 @@ namespace CandyCruisers
                 if (phaseRemaining <= 0) { body.transform.localScale = restingBodyScale; growing = false; }
             }
             portal.enabled = phaseRemaining > 0 && warpArrival;
-            if (portal.enabled)
+            if (portal.enabled && summonArrival)
+            {
+                Color initialTint = Color.Lerp(EnemyPalette.Get(phaseColor), Color.white, .25f);
+                SummonPortal.DrawRift(portal, SpawnOpacity, SummonPortal.ArrivalTint(initialTint, color, SpawnOpacity),
+                    gridSpace: transform.parent, worldCenter: transform.position);
+            }
+            else if (portal.enabled)
             {
                 Color riftColor = Color.Lerp(EnemyPalette.Get(phaseColor), Color.white, .25f);
                 riftColor.a = Mathf.Min(1, phaseRemaining * 3);
@@ -408,7 +466,8 @@ namespace CandyCruisers
                 {
                     float t = (float)i / (tendril.positionCount - 1);
                     float reach = Mathf.Min(1, assimilation * 4);
-                    float ripple = Mathf.Sin(t * 24 - clock * 9) * Mathf.Sin(t * Mathf.PI) * .06f;
+                    float ripple = Mathf.Sin(t * 24 - assimilation * EnemyAbilities.DefaultImitationSeconds * 9) *
+                        Mathf.Sin(t * Mathf.PI) * .06f * reach;
                     tendril.SetPosition(i, transform.position + delta * t * reach + side * ripple);
                 }
             }
@@ -597,13 +656,14 @@ namespace CandyCruisers
             // Follow a reversal during the pulse while retaining explicit preview directions.
             if (arrowFleet != null && arrowFleet.Direction != arrowFleetDirection)
                 movementArrowDirection = arrowFleetDirection = arrowFleet.Direction;
-            float horizontal = movementArrowDirection < 0 ? 180 : 0;
-            movementArrow.rotation = Quaternion.Euler(0, 0, tempoArrow ? Mathf.Lerp(90, horizontal, tempoTurn) : horizontal);
+            float direction = descentPulse != null ? -90 : movementArrowDirection < 0 ? 180 : 0;
+            movementArrow.rotation = Quaternion.Euler(0, 0, tempoArrow ? Mathf.Lerp(90, direction, tempoTurn) : direction);
         }
 
         private void BeginGreenCloak(bool permanent, float? secondsToNextBeat = null)
         {
             RestoreCloakAlpha();
+            descentCloak = null;
             greenCloakActive = true;
             greenCloakPermanent = permanent;
             greenCloakElapsed = 0;
@@ -621,7 +681,12 @@ namespace CandyCruisers
         private void TickGreenCloak(float seconds)
         {
             if (!greenCloakActive) return;
-            if (greenCloakMusic != null)
+            if (descentCloak != null)
+            {
+                greenCloakElapsed = descentCloak.Elapsed;
+                if (!descentCloak.Active) descentCloak = null;
+            }
+            else if (greenCloakMusic != null)
             {
                 float now = greenCloakMusic.PlaybackSeconds;
                 if (greenCloakMusic.Source.clip == greenCloakClip &&
@@ -632,7 +697,7 @@ namespace CandyCruisers
                 }
                 else greenCloakMusic = null;
             }
-            if (greenCloakMusic == null) greenCloakElapsed += Mathf.Max(0, seconds);
+            if (greenCloakMusic == null && descentCloak == null) greenCloakElapsed += Mathf.Max(0, seconds);
             if (!greenCloakPermanent && greenCloakElapsed + .00001f >= greenCloakReturnDelay + greenCloakFadeSeconds)
             {
                 greenCloakActive = false;
@@ -668,6 +733,12 @@ namespace CandyCruisers
 
         private void TickMovementPulse(float seconds)
         {
+            if (descentPulse != null)
+            {
+                movementPulseRemaining = descentPulse.Remaining;
+                if (!descentPulse.Active) descentPulse = null;
+                return;
+            }
             if (movementPulseMusic != null)
             {
                 float now = movementPulseMusic.PlaybackSeconds;
@@ -688,6 +759,9 @@ namespace CandyCruisers
 
         private void LateUpdate()
         {
+            if (descentPulse != null)
+                Tick(0, GetComponent<EnemyAbilities>()?.AbilityColor ?? GetComponent<GridEnemy>().Color, 0);
+            else RefreshFormationArrival();
             RestoreCloakAlpha();
             TickGreenCloak(0);
             // Resolve placement after fleet movement and the actor's beat-scale animation.
@@ -811,6 +885,7 @@ namespace CandyCruisers
             RestoreCloakAlpha();
             greenCloakActive = greenCloakPermanent = false;
             greenCloakMusic = null;
+            descentCloak = descentPulse = formationArrival = null;
             if (growing && body != null) body.transform.localScale = restingBodyScale;
             growing = false;
             if (greenSpinRemaining > 0 && body != null) body.transform.localRotation = greenRestingRotation;

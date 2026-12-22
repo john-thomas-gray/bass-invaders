@@ -193,8 +193,8 @@ namespace CandyCruisers.Editor
                 wave.Tick(.001f); gain.Tick(gain.LaunchAt - gain.Age);
                 var contact = gain.DisplayRect(resting, bars, new Vector2(40, 32), screen.x);
                 var rising = wave.Present(wave.LastColor.Value, slot);
-                Check(rising.yMin < before.yMin && rising.height > slot.height && wave.Visible(wave.LastColor.Value),
-                    "The final reward bar is visible and rising at launch in both wave and random order");
+                Check(rising.yMin < before.yMin && rising.height >= slot.height * 9.99f && wave.Visible(wave.LastColor.Value),
+                    "The final reward bar is at its apex at launch in both wave and random order");
                 Near(contact.yMax, rising.yMin, "The extra life's feet contact the actual final bar at takeoff");
                 Check(contact.center.x >= slot.xMin && contact.center.x <= slot.xMax,
                     "Shuffling cannot move the reward onto a different bar's display slot");

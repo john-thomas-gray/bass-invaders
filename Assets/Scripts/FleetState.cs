@@ -19,11 +19,12 @@ namespace CandyCruisers
         public IReadOnlyDictionary<char, EnemyColor> Bindings { get; }
         public IReadOnlyList<string> LineSpawns { get; }
         public bool IsScripted { get; }
+        public bool IsSpecialFleet { get; }
         public IReadOnlyList<string> RowShapes { get; }
         public FleetPlan(EnemyColor[] cells, int columns) : this(cells == null ? null :
             Array.ConvertAll(cells, cell => (EnemyColor?)cell), columns) { }
         public FleetPlan(EnemyColor?[] cells, int columns,
-            IDictionary<char, EnemyColor> bindings = null, string[] lineSpawns = null, string[] rowShapes = null)
+            IDictionary<char, EnemyColor> bindings = null, string[] lineSpawns = null, string[] rowShapes = null, bool isSpecialFleet = false)
         {
             if (cells == null || cells.Length == 0 || columns < 1 || columns > GridModel.Columns ||
                 cells.Length % columns != 0 || cells.Length / columns > GridModel.Rows)
@@ -37,6 +38,7 @@ namespace CandyCruisers
                 new Dictionary<char, EnemyColor>(bindings));
             LineSpawns = Array.AsReadOnly(lineSpawns == null ? Array.Empty<string>() : (string[])lineSpawns.Clone());
             IsScripted = lineSpawns != null;
+            IsSpecialFleet = isSpecialFleet;
             RowShapes = Array.AsReadOnly(rowShapes == null ? Array.Empty<string>() : (string[])rowShapes.Clone());
         }
         public EnemyColor?[] CopyCells() => (EnemyColor?[])cells.Clone();

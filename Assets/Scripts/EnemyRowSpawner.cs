@@ -241,9 +241,9 @@ namespace CandyCruisers
         {
             if (movement != null) movement.SweepEnded -= OnSweepEnded;
         }
-        private void OnSweepEnded() => TryAdvance();
+        private void OnSweepEnded() => TryAdvance(Application.isPlaying);
 
-        public bool TryAdvance()
+        public bool TryAdvance(bool animateDescent = false)
         {
             var session = GetComponent<GameSession>();
             if (session != null && (session.State != GameSession.RunState.Playing || session.IsPaused)) return false;
@@ -255,13 +255,14 @@ namespace CandyCruisers
                 return false;
             }
             if (!grid.Model.CanDescend) { BottomReached?.Invoke(); return false; }
+            grid.FinishFormationMotion();
             int rowWidth = CurrentRowWidth;
             if (!grid.AlignForNewRow(rowWidth))
             {
                 Debug.LogError("Cannot fit the new row within the playfield.", this);
                 return false;
             }
-            if (!grid.TryDescend()) return false;
+            if (!grid.TryDescend(animateDescent)) return false;
             if (Fleet.ActivePlan != null && Fleet.ActivePlan.IsScripted) SpawnScriptedLine();
             else if (colors.Count > 0) SpawnRow(0, colors, rowWidth);
             session?.CheckPlayerContact();
@@ -299,9 +300,10 @@ namespace CandyCruisers
                 levelSequence = definition.ResolveFleets();
                 nextFleet = 0;
             }
-            if (!specialFleets.TryGetValue(nextFleet + 1, out var fleet))
+            bool replacement = specialFleets.TryGetValue(nextFleet + 1, out var fleet);
+            if (!replacement)
                 fleet = levelSequence[nextFleet % levelSequence.Length];
-            var plan = SpawnScript.Plan(fleet);
+            var plan = SpawnScript.Plan(fleet, isSpecialFleet: replacement || Level == RunProgress.SpecialLoopLevel);
             if (plan == null) { Debug.LogError("Cannot resolve the scripted fleet for level " + Level, this); return null; }
             foreach (var color in plan.SpawnPalette)
                 if (Prefab(color) == null || Prefab(color).GetComponentInChildren<SpriteRenderer>() == null)
@@ -464,14 +466,21 @@ namespace CandyCruisers
             {
                 nextLine = 0;
                 for (int i = 0; i < cells.Length; i++)
-                    if (cells[i].HasValue) Spawn(cells[i].Value, i % rowWidth, i / rowWidth);
+                    if (cells[i].HasValue) Spawn(cells[i].Value, i % rowWidth, i / rowWidth, materialized: plan.IsSpecialFleet);
             }
             else for (int start = 0; start < cells.Length; start += rowWidth)
             {
                 var row = new EnemyColor[rowWidth];
                 for (int column = 0; column < rowWidth; column++) row[column] = cells[start + column].Value;
-                SpawnPlannedRow(row, start / rowWidth);
+                SpawnPlannedRow(row, start / rowWidth, plan.IsSpecialFleet);
             }
+            if (plan.IsSpecialFleet)
+            {
+                movement = GetComponent<EnemyGridMovement>();
+                movement.RandomizeDirection();
+                grid.BeginSideEntrance();
+            }
+            else grid.BeginWarpEntrance();
             return true;
         }
 
@@ -505,7 +514,7 @@ namespace CandyCruisers
             (Fleet.SpawnPalette == null || Fleet.SpawnPalette.Contains(color)) &&
             (color != EnemyColor.Orange || grid.Fleet.ColorCount(EnemyColor.Orange) == 0 && !grid.Model.HasOrangeNeighbor(column, row));
 
-        private void SpawnPlannedRow(EnemyColor[] plan, int row)
+        private void SpawnPlannedRow(EnemyColor[] plan, int row, bool materialized = false)
         {
             for (int column = 0; column < plan.Length; column++)
             {
@@ -516,11 +525,11 @@ namespace CandyCruisers
                     else if (column + 1 < plan.Length && plan[column + 1] != EnemyColor.Orange) plan[column] = plan[column + 1];
                     else continue; // Orange-only overrides intentionally leave gaps.
                 }
-                Spawn(plan[column], column, row);
+                Spawn(plan[column], column, row, materialized: materialized);
             }
         }
 
-        private GridEnemy Spawn(EnemyColor color, int column, int row, EnemyColor? effectColor = null, bool warp = false, bool materialized = false)
+        private GridEnemy Spawn(EnemyColor color, int column, int row, EnemyColor? effectColor = null, bool warp = true, bool materialized = false)
         {
                 if (!CanSpawn(color, column, row)) return null;
                 // Configure while inactive and outside the grid, before OnEnable can register it.
@@ -538,7 +547,12 @@ namespace CandyCruisers
                     Destroy(instance);
                     return null;
                 }
-                if (!materialized) instance.GetComponent<EnemyAbilities>()?.BeginSpawnEffect(effectColor, warp);
+                if (!materialized)
+                {
+                    instance.GetComponent<EnemyAbilities>()?.BeginSpawnEffect(effectColor ?? EnemyColor.Purple, warp, useSummonPortal: !effectColor.HasValue);
+                    if (warp && !effectColor.HasValue && grid.ActiveDescent != null)
+                        instance.GetComponent<EnemyPresentation>()?.SynchronizeFormationArrival(grid.ActiveDescent, grid.ActiveDescent.Duration);
+                }
                 return enemy;
         }
     }

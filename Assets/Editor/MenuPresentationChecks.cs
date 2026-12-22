@@ -12,6 +12,9 @@ namespace CandyCruisers.Editor
         private static int stage;
         private static double since;
         private static EditorWindow window;
+        private static AudioClip departureClip;
+        private static float departureSeconds;
+        private static EnemyColor? departureColor;
         static MenuPresentationChecks() => EditorApplication.update += Poll;
 
         public static void Run()
@@ -78,7 +81,13 @@ namespace CandyCruisers.Editor
                 }
                 else if (stage == 1)
                 {
+                    var music = session.GetComponent<GameplayMusicPlayer>();
+                    departureClip = music.Source.clip;
+                    departureSeconds = music.PlaybackSeconds;
                     session.BeginMenuArrival();
+                    departureColor = player.ReadyColor;
+                    Require(departureColor.HasValue && session.Fleet.PendingPlan.Contains(departureColor.Value) &&
+                        session.MenuGameplayOpacity == 0, "Player has an eligible opening color before the gameplay fade");
                     Require(session.BlocksGameplayInput && !player.Fire(), "Arrival cannot fire a shot");
                     stage++;
                 }
@@ -86,6 +95,8 @@ namespace CandyCruisers.Editor
                 {
                     Require(session.MenuArriving && session.State == GameSession.RunState.MainMenu,
                         "Character floats down before gameplay");
+                    Require(session.MenuGameplayOpacity > 0 && session.MenuGameplayOpacity < 1,
+                        "The gameplay frame and interface fade in during the arrival");
                     ScreenCapture.CaptureScreenshot("TestResults/slime-arrival.png");
                     stage++;
                 }
@@ -94,6 +105,11 @@ namespace CandyCruisers.Editor
                     if (session.State != GameSession.RunState.Playing) return;
                     Require(!session.MenuArriving && player.GetComponent<PlayerSlimeVisual>() != null,
                         "Arrival hands over to gameplay with slime visuals intact");
+                    var music = session.GetComponent<GameplayMusicPlayer>();
+                    Require(departureClip == music.Source.clip && music.Source.isPlaying &&
+                        (music.PlaybackSeconds >= departureSeconds || departureSeconds > departureClip.length - 5),
+                        "The menu recording and playback position carry through to gameplay");
+                    Require(session.MenuGameplayOpacity == 1, "Gameplay is fully visible after the arrival");
                     ScreenCapture.CaptureScreenshot("TestResults/slime-playing.png");
                     stage++;
                 }

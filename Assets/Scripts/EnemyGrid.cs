@@ -224,6 +224,12 @@ namespace CandyCruisers
                 retreatClock.Advance(seconds, music.BeatPosition, music.Source.clip != null ? music.Source.clip.GetInstanceID() : 0);
             else retreatClock.Advance(seconds);
             int currentBeat = Mathf.FloorToInt(retreatClock.Position + .00001f);
+            if (FormationMoving)
+            {
+                // Formation motion owns the cells until landing; do not replay skipped retreat beats afterward.
+                lastRetreatBeat = currentBeat;
+                return;
+            }
             while (lastRetreatBeat < currentBeat)
             {
                 lastRetreatBeat++;
@@ -282,15 +288,171 @@ namespace CandyCruisers
             }
             return true;
         }
-        public bool TryDescend()
+        private readonly Dictionary<int, Vector3> formationOffsets = new Dictionary<int, Vector3>();
+        internal sealed class FormationMotion
         {
+            internal float Duration { get; }
+            internal float Elapsed { get; private set; }
+            internal float Remaining => Duration - Elapsed;
+            internal float Progress => Elapsed / Duration;
+            internal bool Active => Elapsed < Duration;
+            internal FormationMotion(float duration) { Duration = Mathf.Max(.01f, duration); }
+            internal void Advance(float amount)
+            {
+                Elapsed = Mathf.Min(Duration, Elapsed + Mathf.Max(0, amount));
+                if (Duration - Elapsed < .00001f) Elapsed = Duration;
+            }
+        }
+        private FormationMotion formationMotion;
+        private bool fleetEntrance, sideEntrance;
+        private GameplayMusicPlayer entranceMusic;
+        private AudioClip entranceClip;
+        private bool entranceUsesMusic, entrancePreview;
+        private float entrancePlaybackSeconds;
+        public bool FormationMoving => formationMotion?.Active == true;
+        internal FormationMotion ActiveDescent => FormationMoving && !fleetEntrance ? formationMotion : null;
+        internal Vector3 DescentOffset => ActiveDescent != null ? Vector3.up * spacing * (1 - formationMotion.Progress) : Vector3.zero;
+        internal bool IsDescendingEnemy(int id) => ActiveDescent != null && formationOffsets.ContainsKey(id);
+        public const float DescentSeconds = EnemyPresentation.SpawnSeconds;
+        public const int FleetEntranceBeats = 4;
+
+        private void BeginFleetMotion(bool fromSides)
+        {
+            FinishFormationMotion();
+            fleetEntrance = true;
+            sideEntrance = fromSides;
+            formationMotion = new FormationMotion(FleetEntranceBeats);
+            entranceMusic = GetComponent<GameplayMusicPlayer>();
+            entranceUsesMusic = false;
+            EntranceBeatDelta(0);
+        }
+
+        public void BeginWarpEntrance()
+        {
+            BeginFleetMotion(false);
+            float duration = entranceMusic != null ? entranceMusic.SecondsForBeats(FleetEntranceBeats) :
+                FleetEntranceBeats * AbilityBeatClock.DefaultBeatSeconds;
+            foreach (var enemy in views.Values)
+                enemy.GetComponent<EnemyPresentation>()?.SynchronizeFormationArrival(formationMotion, duration);
+        }
+
+        public void BeginSideEntrance()
+        {
+            BeginFleetMotion(true);
+            // Center the occupied span, including formations with empty edge columns.
+            if (OccupiedHorizontalBounds(out float left, out float right))
+                transform.position -= Vector3.right * ((left + right) * .5f);
+            // Stage each occupied row immediately beyond the visible playfield rim.
+            float rim = PlayerMovement.HalfWidth + PlayfieldFrame.BoundaryLineWidth * .5f;
+            for (int row = 0; row < GridModel.Rows; row++)
+            {
+                int first = GridModel.Columns, last = -1;
+                for (int column = 0; column < GridModel.Columns; column++)
+                {
+                    if (Model.At(column, row) == null) continue;
+                    first = Mathf.Min(first, column);
+                    last = column;
+                }
+                if (last < 0) continue;
+                bool fromLeft = row % 2 == 0;
+                int leadingColumn = fromLeft ? last : first;
+                Vector3 leadingEdge = CellPosition(leadingColumn, row) + Vector3.right * (fromLeft ? spacing : -spacing) * .5f;
+                float edgeX = transform.TransformPoint(leadingEdge).x;
+                float travel = (fromLeft ? -rim : rim) - edgeX;
+                Vector3 offset = transform.InverseTransformVector(Vector3.right * travel);
+                for (int column = first; column <= last; column++)
+                {
+                    var cell = Model.At(column, row);
+                    var enemy = cell != null ? View(cell.Id) : null;
+                    if (enemy == null) continue;
+                    formationOffsets[enemy.Id] = offset;
+                    enemy.transform.localPosition = CellPosition(column, row) + offset;
+                }
+            }
+        }
+
+        private float EntranceBeatDelta(float seconds)
+        {
+            float beatDuration = entranceMusic != null ? entranceMusic.BeatDuration : AbilityBeatClock.DefaultBeatSeconds;
+            float fallback = Mathf.Max(0, seconds) / Mathf.Max(.0001f, beatDuration);
+            if (entranceMusic == null || !entranceMusic.BeatClockRunning)
+            {
+                entranceUsesMusic = false;
+                return fallback;
+            }
+            float now = entranceMusic.PlaybackSeconds;
+            bool sameClock = entranceUsesMusic && entranceClip == entranceMusic.Source.clip &&
+                entrancePreview == entranceMusic.PreviewTime.HasValue && now >= entrancePlaybackSeconds - .05f;
+            if (sameClock) now = Mathf.Max(now, entrancePlaybackSeconds);
+            float beats = sameClock ? Mathf.Max(0, entranceMusic.BeatPositionAtTime(now) -
+                entranceMusic.BeatPositionAtTime(entrancePlaybackSeconds)) : fallback;
+            entrancePlaybackSeconds = now;
+            entranceClip = entranceMusic.Source.clip;
+            entrancePreview = entranceMusic.PreviewTime.HasValue;
+            entranceUsesMusic = true;
+            return beats;
+        }
+
+        public void TickFormationMotion(float seconds)
+        {
+            if (!FormationMoving) return;
+            formationMotion.Advance(fleetEntrance ? EntranceBeatDelta(seconds) : seconds);
+            ApplyFormationMotion();
+        }
+
+        private void ApplyFormationMotion()
+        {
+            float progress = formationMotion.Progress;
+            float remaining = 1 - progress;
+            if (sideEntrance) remaining *= remaining; // Ease out to a complete stop at the center.
+            foreach (var pair in formationOffsets)
+            {
+                var enemy = View(pair.Key);
+                if (enemy != null)
+                    enemy.transform.localPosition = CellPosition(enemy.Column, enemy.Row) + pair.Value * remaining;
+            }
+            if (fleetEntrance && !sideEntrance)
+                foreach (var enemy in views.Values)
+                    enemy.GetComponent<EnemyPresentation>()?.RefreshFormationArrival();
+            else if (!fleetEntrance) groupShield?.UpdateDescentPose();
+            if (progress >= 1)
+            {
+                formationOffsets.Clear();
+                foreach (var enemy in views.Values)
+                    enemy.GetComponent<EnemyAbilities>()?.OnFormationLanded();
+                groupShield?.Refresh(this);
+            }
+        }
+
+        public void FinishFormationMotion()
+        {
+            if (!FormationMoving) return;
+            formationMotion.Advance(formationMotion.Remaining);
+            ApplyFormationMotion();
+        }
+
+        public bool TryDescend(bool animate = false)
+        {
+            FinishFormationMotion();
             if (!Model.TryDescend()) return false;
+            fleetEntrance = sideEntrance = false;
+            formationMotion = animate ? new FormationMotion(DescentSeconds) : null;
             foreach (var enemy in views.Values)
             {
                 var cell = Model.Find(enemy.Id);
                 enemy.SetCell(cell.Column, cell.Row);
-                enemy.transform.localPosition = CellPosition(enemy.Column, enemy.Row);
+                var target = CellPosition(enemy.Column, enemy.Row);
+                if (animate)
+                {
+                    formationOffsets[enemy.Id] = Vector3.up * spacing;
+                    enemy.transform.localPosition = target + Vector3.up * spacing;
+                    var ability = enemy.GetComponent<EnemyAbilities>();
+                    if ((ability?.AbilityColor ?? enemy.Color) == EnemyColor.Green)
+                        enemy.GetComponent<EnemyPresentation>()?.BeginDescentPulse(formationMotion);
+                }
+                else enemy.transform.localPosition = target;
             }
+            if (animate) groupShield?.Refresh(this);
             return true;
         }
         public bool Register(GridEnemy enemy)
@@ -317,6 +479,7 @@ namespace CandyCruisers
         {
             Model.Remove(enemy.Id);
             views.Remove(enemy.Id);
+            formationOffsets.Remove(enemy.Id);
             enemy.Bind(null);
         }
         public bool TryMove(int id, int column, int row)
@@ -355,11 +518,21 @@ namespace CandyCruisers
         }
         public bool SetColor(int id, EnemyColor color)
         {
-            if (!views.TryGetValue(id, out var enemy) || !Model.SetColor(id, color)) return false;
+            if (!views.TryGetValue(id, out var enemy)) return false;
+            var previousColor = enemy.Color;
+            if (!Model.SetColor(id, color)) return false;
             enemy.SetColor(color);
             var spawner = GetComponent<EnemyRowSpawner>();
             if (spawner != null) spawner.ApplyAppearance(enemy);
+            if (previousColor == EnemyColor.Yellow && color != previousColor) AwardYellowConversionClear();
             return true;
+        }
+
+        private void AwardYellowConversionClear()
+        {
+            if (Fleet.ColorCount(EnemyColor.Yellow) != 0 || Fleet.IsCleared(EnemyColor.Yellow)) return;
+            Fleet.MarkCleared(EnemyColor.Yellow);
+            ColorCleared?.Invoke(EnemyColor.Yellow);
         }
 
         // Return the depth added to the shot's running peak, not the number killed.
@@ -381,6 +554,25 @@ namespace CandyCruisers
         {
             var depths = Model.MatchingDepths(id, color, magicMimic);
             var reverting = new List<GridEnemy>();
+            var revealing = new HashSet<int>();
+            var pendingReveals = new Queue<int>();
+            void QueueAdjacentMimics(GridModel.Occupant enemy, EnemyColor copiedColor)
+            {
+                foreach (var neighbor in Model.Neighbors(enemy.Column, enemy.Row))
+                    if (!depths.ContainsKey(neighbor.Id) && Model.IsSpecialImitation(neighbor.Id) &&
+                        Model.CopiedColor(neighbor.Id) == copiedColor && revealing.Add(neighbor.Id))
+                        pendingReveals.Enqueue(neighbor.Id);
+            }
+            foreach (int clearedId in depths.Keys)
+            {
+                var removed = Model.Find(clearedId);
+                QueueAdjacentMimics(removed, removed.Color);
+            }
+            while (pendingReveals.Count > 0)
+            {
+                int mimicId = pendingReveals.Dequeue();
+                QueueAdjacentMimics(Model.Find(mimicId), Model.CopiedColor(mimicId).Value);
+            }
             var affectedHosts = new HashSet<int>();
             foreach (var view in views.Values)
             {
@@ -429,6 +621,8 @@ namespace CandyCruisers
             foreach (var survivor in reverting)
                 survivor.GetComponent<EnemyAbilities>()?.OnHostKilled();
             DemoteUnsupportedHostGroups(affectedHosts);
+            foreach (int survivorId in revealing)
+                RevealImitation(survivorId);
             if (cleared.Count > 0)
             {
                 if (groupShield != null) groupShield.Refresh(this);
@@ -510,6 +704,7 @@ namespace CandyCruisers
                     view.SetColor(Model.Find(view.Id).Color);
                     view.GetComponent<EnemyAbilities>()?.RefreshIdentity();
                     RefreshSpecials();
+                    AwardYellowConversionClear();
                 }
             }
             if (groupShield != null) groupShield.Refresh(this);

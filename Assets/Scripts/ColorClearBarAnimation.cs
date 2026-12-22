@@ -14,17 +14,18 @@ namespace CandyCruisers
         public const float ColorTransitionSeconds = .2f;
         public const float JumpIntervalBeats = 2;
         public const float Duration = StepDuration * MaxRewardBars;
-        public const float SpikePhase = .22f;
-        public static float SpikeScale(float phase)
+        public const float SpikePhase = .5f;
+        public const float DefaultPeakScale = 10;
+        public static float SpikeScale(float phase, float peakScale = DefaultPeakScale)
         {
             float spike = Mathf.Sin(Mathf.Clamp01(phase) * Mathf.PI);
-            return 1 + 9 * spike * spike;
+            return 1 + (peakScale - 1) * spike * spike;
         }
-        public static float WaveScale(float phase, bool overlap)
+        public static float WaveScale(float phase, bool overlap, float peakScale = DefaultPeakScale)
         {
             float riseStart = overlap ? -.35f : 0;
-            float envelope = phase < .5f ? .5f * Mathf.InverseLerp(riseStart, .5f, phase) : phase;
-            return SpikeScale(envelope);
+            float envelope = phase < SpikePhase ? SpikePhase * Mathf.InverseLerp(riseStart, SpikePhase, phase) : phase;
+            return SpikeScale(envelope, peakScale);
         }
         public float FinalSpikeTime
         {
@@ -202,7 +203,7 @@ namespace CandyCruisers
             int index = colors.IndexOf(color);
             return !Active || index >= 0 && age < stepEnds[index];
         }
-        public Rect Present(EnemyColor color, Rect resting)
+        public Rect Present(EnemyColor color, Rect resting, float peakScale = DefaultPeakScale)
         {
             int index = colors.IndexOf(color);
             if (!Active || index < 0) return resting;
@@ -219,7 +220,7 @@ namespace CandyCruisers
             float end = stepEnds[index];
             // Anticipate the next rise without moving any beat-counted removal or reward.
             float phase = (age - start) / Mathf.Max(.0001f, end - start);
-            float height = resting.height * WaveScale(phase, !randomOrder && index > 0);
+            float height = resting.height * WaveScale(phase, !randomOrder && index > 0, peakScale);
             return new Rect(resting.x, resting.yMax - height, resting.width, height);
         }
     }
@@ -321,11 +322,11 @@ namespace CandyCruisers
         }
         private static readonly int[] MajorScale = { 0, 2, 4, 5, 7, 9 };
         public static float TonePitch(int bars) => Mathf.Pow(2, MajorScale[Mathf.Clamp(bars - 1, 0, 5)] / 12f);
-        public Rect Present(EnemyColor color, Rect resting)
+        public Rect Present(EnemyColor color, Rect resting, float peakScale = FullSetCelebration.DefaultPeakScale)
         {
             if (!ages.TryGetValue(color, out float age) || age >= Duration) return resting;
             float t = age / Duration;
-            float height = resting.height * FullSetCelebration.WaveScale(t, false);
+            float height = resting.height * FullSetCelebration.WaveScale(t, false, peakScale);
             return new Rect(resting.x, resting.yMax - height, resting.width, height);
         }
     }

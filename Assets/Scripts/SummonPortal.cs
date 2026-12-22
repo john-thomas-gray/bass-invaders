@@ -12,6 +12,7 @@ namespace CandyCruisers
         private float progress, disperseAge, tintStartProgress;
         public const float ColorCompletionProgress = .95f;
         private const float ColorFadeStartProgress = .5f;
+        internal const int RiftPointCount = 65;
         public EnemyColor SpawnColor { get; private set; }
         public float Progress => progress;
         public Vector2Int Cell { get; private set; }
@@ -36,7 +37,7 @@ namespace CandyCruisers
             portal.rift = go.GetComponent<LineRenderer>();
             portal.rift.sharedMaterial = EnemyPresentation.StableEffectMaterial(source.Visuals.Body);
             portal.rift.useWorldSpace = false;
-            portal.rift.positionCount = 65;
+            portal.rift.positionCount = RiftPointCount;
             portal.rift.sortingLayerID = source.Visuals.Body.sortingLayerID;
             portal.rift.sortingOrder = source.Visuals.Body.sortingOrder + 2;
             grid.Model.Updated += portal.Validate;
@@ -63,8 +64,11 @@ namespace CandyCruisers
             if (grid.GetComponent<GameSession>()?.IsPaused != true)
                 grid.GetComponent<EnemyRowSpawner>()?.RefreshSummonColor(this);
         }
-        private Color CurrentTint => Color.Lerp(tint, EnemyPalette.Get(SpawnColor),
-            Mathf.SmoothStep(0, 1, Mathf.InverseLerp(Mathf.Max(ColorFadeStartProgress, tintStartProgress), ColorCompletionProgress, progress)));
+        private Color CurrentTint => ArrivalTint(tint, SpawnColor, progress, tintStartProgress);
+
+        internal static Color ArrivalTint(Color initialTint, EnemyColor spawnColor, float progress, float tintStartProgress = 0) =>
+            Color.Lerp(initialTint, EnemyPalette.Get(spawnColor), Mathf.SmoothStep(0, 1,
+                Mathf.InverseLerp(Mathf.Max(ColorFadeStartProgress, tintStartProgress), ColorCompletionProgress, progress)));
         internal void Retarget(EnemyColor color)
         {
             tint = CurrentTint;
@@ -106,9 +110,13 @@ namespace CandyCruisers
         }
         private void Draw()
         {
-            float fade = Mathf.Clamp01(disperseAge / .35f);
+            DrawRift(rift, progress, CurrentTint, Mathf.Clamp01(disperseAge / .35f));
+        }
+
+        internal static void DrawRift(LineRenderer rift, float progress, Color color, float fade = 0,
+            Transform gridSpace = null, Vector3 worldCenter = default)
+        {
             float radius = Mathf.Lerp(.08f, .38f, progress) + fade * .4f;
-            var color = CurrentTint;
             color.a = Mathf.Lerp(.2f, 1, progress) * (1 - fade);
             rift.startColor = rift.endColor = color;
             rift.startWidth = rift.endWidth = Mathf.Lerp(.018f, .055f, progress) * (1 - fade);
@@ -116,7 +124,8 @@ namespace CandyCruisers
             {
                 float angle = i * Mathf.PI * 2 / (rift.positionCount - 1);
                 float ripple = 1 + .10f * Mathf.Sin(i * 7 + progress * 90 + fade * 12);
-                rift.SetPosition(i, new Vector3(Mathf.Cos(angle) * .7f, Mathf.Sin(angle), 0) * (radius * ripple));
+                var point = new Vector3(Mathf.Cos(angle) * .7f, Mathf.Sin(angle), 0) * (radius * ripple);
+                rift.SetPosition(i, gridSpace != null ? worldCenter + gridSpace.TransformVector(point) : point);
             }
         }
         private void OnDestroy() => Unsubscribe();

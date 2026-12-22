@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace CandyCruisers
 {
-    [RequireComponent(typeof(EnemyGrid))]
+    [DefaultExecutionOrder(10), RequireComponent(typeof(EnemyGrid))]
     public sealed class EnemyGridMovement : MonoBehaviour
     {
         [SerializeField, Min(0f)] private float speed = 0.3f;
@@ -43,6 +43,7 @@ namespace CandyCruisers
         public void ResetSweep()
         {
             Initialize();
+            grid.FinishFormationMotion();
             Direction = 1;
             bankedDistance = 0;
             beatPosition = 0;
@@ -57,12 +58,27 @@ namespace CandyCruisers
             resetVersion++;
         }
 
+        public void RandomizeDirection()
+        {
+            Initialize();
+            Direction = Random.Range(0, 2) == 0 ? -1 : 1;
+        }
+
         private void Update() => Tick(Time.deltaTime);
 
         public void Tick(double seconds)
         {
             Initialize();
-            if (!enabled || speed <= 0 || seconds <= 0 || double.IsNaN(seconds) || double.IsInfinity(seconds)) return;
+            if (!enabled || seconds <= 0 || double.IsNaN(seconds) || double.IsInfinity(seconds)) return;
+            if (grid.FormationMoving)
+            {
+                grid.TickFormationMotion((float)seconds);
+                if (!useLegacyMovement)
+                    lastMovementBeat = (int)System.Math.Floor(AdvanceBeatClock(seconds, CurrentBeatDuration, out _));
+                GetComponent<GameSession>()?.CheckPlayerContact();
+                return;
+            }
+            if (speed <= 0) return;
             if (!useLegacyMovement) { TickGreenBeatMovement(seconds); return; }
             TickLegacyMovement(seconds);
         }
@@ -89,6 +105,7 @@ namespace CandyCruisers
                 seconds = System.Math.Max(0, seconds - untilStep);
                 if (step > 0) PulseNextGreen();
                 AdvanceDistance(step);
+                if (grid.FormationMoving) return;
             }
         }
 
@@ -124,6 +141,7 @@ namespace CandyCruisers
                 // Spend one completed beat of travel on every beat.
                 float elapsedBeat = beatClockUsesMusic && music != null ? music.CompletedBeatDuration(lastMovementBeat) : beatDuration;
                 AdvanceDistance(currentSpeed * elapsedBeat);
+                if (grid.FormationMoving) return;
             }
         }
 
@@ -205,7 +223,7 @@ namespace CandyCruisers
         public void AdvanceDistance(double remaining)
         {
             Initialize();
-            if (!enabled || remaining < 0 || double.IsNaN(remaining) || double.IsInfinity(remaining)) return;
+            if (!enabled || grid.FormationMoving || remaining < 0 || double.IsNaN(remaining) || double.IsInfinity(remaining)) return;
             if (!useLegacyMovement && grid.MovementGreenCount == 0) return;
             int version = resetVersion;
             while (remaining >= 0 && enabled && version == resetVersion)
@@ -224,7 +242,7 @@ namespace CandyCruisers
                 remaining = System.Math.Max(0, remaining - distance);
                 Direction = -Direction;
                 SweepEnded?.Invoke();
-                if (remaining <= 0) return;
+                if (remaining <= 0 || grid.FormationMoving) return;
                 // A callback may spawn, reindex, end the run, or reset the fleet.
                 // Re-read occupancy before spending the frame's remaining movement.
                 if (!useLegacyMovement && grid.MovementGreenCount == 0) return;

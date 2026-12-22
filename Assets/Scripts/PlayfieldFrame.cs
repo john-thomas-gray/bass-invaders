@@ -21,6 +21,9 @@ namespace CandyCruisers
         private GameSession subscribedSession;
         private float spawnPulseDuration = SpawnPulseSeconds;
         private float spawnPulseRemaining;
+        private MeshRenderer rimCover, exteriorCover;
+        private Material coverMaterial;
+        private int originalOutlineOrder;
         private SpriteMask playerClip;
         private Sprite clipSprite;
         private SpriteRenderer[] clippedSprites;
@@ -56,6 +59,7 @@ namespace CandyCruisers
                     new Vector3(side * 2.93f, end * 5.02f)
                 });
             }
+            RefreshExteriorCover();
             Refresh();
         }
 
@@ -85,6 +89,7 @@ namespace CandyCruisers
             outline = transform.Find("Cabinet outline")?.GetComponent<LineRenderer>();
             for (int i = 0; i < corners.Length; i++)
                 corners[i] = transform.Find("Cabinet corner " + i)?.GetComponent<LineRenderer>();
+            RefreshExteriorCover();
             Refresh();
         }
 
@@ -95,9 +100,90 @@ namespace CandyCruisers
             spawnPulseRemaining = 0;
             Refresh();
             ReleasePlayerClip(true);
+            ReleaseExteriorCover();
         }
 
-        private void OnDestroy() => ReleasePlayerClip();
+        private void OnDestroy()
+        {
+            ReleaseExteriorCover();
+            ReleasePlayerClip();
+        }
+
+        private void RefreshExteriorCover()
+        {
+            if (!isActiveAndEnabled || boundary == null || boundary.positionCount != 4 || outline == null) return;
+            if (rimCover != null)
+            {
+                outline.sortingOrder = GameOverBlackout.CoverOrder - 1;
+                return;
+            }
+            coverMaterial = new Material(Shader.Find("Sprites/Default")) { name = "Opaque playfield cover", hideFlags = HideFlags.DontSave };
+            coverMaterial.mainTexture = Texture2D.whiteTexture;
+            // Keep the cabinet outline visible over the inner cover, and below the game's death fade.
+            originalOutlineOrder = outline.sortingOrder;
+            outline.sortingOrder = GameOverBlackout.CoverOrder - 1;
+            var bounds = new Bounds(boundary.GetPosition(0), Vector3.zero);
+            for (int i = 1; i < boundary.positionCount; i++) bounds.Encapsulate(boundary.GetPosition(i));
+            float halfStroke = BoundaryLineWidth / 2;
+            float left = bounds.min.x - halfStroke, right = bounds.max.x + halfStroke;
+            float bottom = bounds.min.y - halfStroke, top = bounds.max.y + halfStroke;
+            rimCover = CreateCover("Black playfield rim", new[] {
+                new Vector3(left, bottom), new Vector3(right, bottom),
+                new Vector3(right, top), new Vector3(left, top)
+            }, GameOverBlackout.CoverOrder - 2);
+            // The topmost world layer follows the beveled outside edge of the cabinet.
+            // Screen-space controls and menus are drawn by Unity after the world.
+            var outer = new Vector3[outline.positionCount];
+            outline.GetPositions(outer);
+            for (int i = 0; i < outer.Length; i++)
+                outer[i] += outer[i].normalized * OutlineLineWidth;
+            exteriorCover = CreateCover("Black playfield exterior", outer, short.MaxValue);
+        }
+
+        private MeshRenderer CreateCover(string name, Vector3[] opening, int order)
+        {
+            var cover = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer)) { hideFlags = HideFlags.DontSave };
+            cover.transform.SetParent(transform, false);
+            var mesh = new Mesh { name = name, hideFlags = HideFlags.DontSave };
+            int count = opening.Length;
+            var vertices = new Vector3[count * 2];
+            var colors = new Color[vertices.Length];
+            var triangles = new int[count * 6];
+            for (int i = 0; i < count; i++)
+            {
+                vertices[i] = opening[i];
+                // Extend well beyond the largest supported view, independent of its aspect ratio or camera zoom.
+                vertices[i + count] = opening[i] * 1000;
+                colors[i] = colors[i + count] = Color.black;
+                int next = (i + 1) % count, start = i * 6;
+                triangles[start] = i; triangles[start + 1] = i + count; triangles[start + 2] = next;
+                triangles[start + 3] = next; triangles[start + 4] = i + count; triangles[start + 5] = next + count;
+            }
+            mesh.vertices = vertices;
+            mesh.colors = colors;
+            mesh.triangles = triangles;
+            cover.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = cover.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = coverMaterial;
+            renderer.sortingLayerID = boundary.sortingLayerID;
+            renderer.sortingOrder = order;
+            return renderer;
+        }
+
+        private void ReleaseExteriorCover()
+        {
+            if (rimCover != null && outline != null) outline.sortingOrder = originalOutlineOrder;
+            foreach (var cover in new[] { rimCover, exteriorCover })
+            {
+                if (cover == null) continue;
+                cover.enabled = false;
+                Release(cover.GetComponent<MeshFilter>().sharedMesh);
+                Release(cover.gameObject);
+            }
+            rimCover = exteriorCover = null;
+            if (coverMaterial != null) Release(coverMaterial);
+            coverMaterial = null;
+        }
 
         private void BindSession()
         {
@@ -126,7 +212,7 @@ namespace CandyCruisers
         public void Refresh()
         {
             var music = player != null ? player.Music : null;
-            if (music != null && music.InGameplayRun && !player.CelebrationColor.HasValue)
+            if (music != null && (music.InGameplayRun || subscribedSession != null && subscribedSession.MenuArriving) && !player.CelebrationColor.HasValue)
                 RefreshBeat(music.BeatPosition);
             else Refresh(Time.time);
         }

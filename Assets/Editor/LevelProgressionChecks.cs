@@ -142,7 +142,7 @@ namespace CandyCruisers.Editor
                 for (int fleet = 0; fleet < session.Progress.FleetsToClear; fleet++)
                 {
                     var plan = spawner.PlanNextFleet();
-                    Check(plan != null && plan.Rows == 7 && plan.Columns == 6,
+                    Check(plan != null && plan.Rows == 6 && plan.Columns == 6,
                         "Inherited fleet generators keep producing full-sized fleets through the extra progress slots");
                 }
             });
@@ -158,6 +158,7 @@ namespace CandyCruisers.Editor
                 UnityEngine.Random.InitState(673091);
                 var catalog = LevelCatalog.Parse(FixtureJson);
                 Check(catalog.ForLevel(1) == catalog.levels[0] && catalog.ForLevel(99) == catalog.levels[1], "Numbered map and final-level inheritance");
+                RunBackgroundArtworkChecks();
                 CheckLevelTargets();
                 CheckSpecialLoopLevel();
                 CheckFleetRows(catalog);
@@ -221,9 +222,10 @@ namespace CandyCruisers.Editor
                 var expectedFleets = archivedLevel["fleets"].DeepClone();
                 expectedFleets[0]["random"]["count"] = 5 + (number - 1) / 2;
                 expectedFleets[0]["random"]["allowRepeats"] = number >= 7;
-                Check(JToken.DeepEquals(currentLevel["backgroundImage"], archivedLevel["backgroundImage"]) &&
+                var expectedBackground = number == 6 ? new JValue("bg-level-6") : archivedLevel["backgroundImage"];
+                Check(JToken.DeepEquals(currentLevel["backgroundImage"], expectedBackground) &&
                     JToken.DeepEquals(currentLevel["fleets"], expectedFleets),
-                    "Later level backgrounds and fleet pools stay the same while completion counts follow the paired pattern");
+                    "Later level backgrounds and fleet pools match the current authored progression");
             }
             // The previous authored mappings remain independently readable with the existing format.
             ((JObject)archived["levels"]).Remove("t");
@@ -237,10 +239,10 @@ namespace CandyCruisers.Editor
         {
             var pools = new[] {
                 new { First = 1, Last = 4, Tracks = new[] { "DiscoDescent", "Contact" } },
-                new { First = 5, Last = 5, Tracks = new[] { "Skanska", "ShootingRobotsInSpace", "StyxAndStones" } },
-                new { First = 6, Last = 8, Tracks = new[] { "TheThirdKind", "UntilICollapse", "AnotherJoe", "ForWhomTheKnellTolls", "GameplayMusic" } },
+                new { First = 5, Last = 5, Tracks = new[] { "Skanska", "ShootingRobotsInSpace", "StyxAndStones", "VSix" } },
+                new { First = 6, Last = 8, Tracks = new[] { "TheThirdKind", "UntilICollapse", "AnotherJoe", "ForWhomTheKnellTolls", "GameplayMusic", "LeaveHomeUnderworldMix1" } },
                 new { First = 9, Last = 12, Tracks = new[] { "IntergalacticEmotionalBreakdown", "VertexStage1", "WarOnActivism" } },
-                new { First = 13, Last = 14, Tracks = new[] { "HeartOfTheCrypt", "AColdSweat" } }
+                new { First = 13, Last = 14, Tracks = new[] { "HeartOfTheCrypt", "AColdSweat", "TinThere" } }
             };
             var soundtrack = GameplayMusicPlayer.DefaultSoundtrackNames;
             foreach (var pool in pools)
@@ -353,7 +355,7 @@ namespace CandyCruisers.Editor
                 Check(level != null && RunProgress.LevelLabel(number) == (number - 4).ToString(), "Numbered shape level loads and labels correctly");
                 var progress = new RunProgress { LevelCatalog = catalog };
                 progress.Reset(number);
-                int rows = number == 5 || number == 7 ? 5 : number >= 6 && number <= 9 ? 6 : 7;
+                int rows = number == 5 || number == 7 ? 5 : 6;
                 Check(level.fleets.All(fleet => fleet.initialFleet.Length == rows),
                     "Every fleet in the level pool uses the requested row count");
                 int fleets = progress.FleetsToClear;
@@ -908,6 +910,80 @@ namespace CandyCruisers.Editor
             progress.LevelCatalog = null; progress.Reset(2);
             Check(!progress.UsesScriptedProgression && progress.Defeated == 20 && progress.NextThreshold == 60,
                 "Procedural development fixtures retain their independent progression");
+        }
+
+        public static void RunBackgroundArtworkChecks()
+        {
+            var catalog = LevelCatalog.Parse(File.ReadAllText(LevelCatalog.FilePath));
+            for (int level = 1; level <= 6; level++)
+            {
+                var image = catalog.ForLevel(level).backgroundImage;
+                Check(image != null && image.name == $"bg-level-{level}" && image.rect.size == new Vector2(1080, 1920),
+                    $"Background {level} uses the centered portrait screen");
+                if (level < 3 || level > 5) continue;
+                var zoom = Resources.Load<Sprite>(image.name + "-transition");
+                Check(zoom != null && zoom.rect.size == new Vector2(2160, 3000) &&
+                    zoom.pivot == zoom.rect.size * .5f && zoom.pixelsPerUnit == image.pixelsPerUnit,
+                    $"Background {level} has aligned transition margins");
+            }
+            foreach (var screen in new[] { new Vector2(1920, 1080), new Vector2(1206, 2622) })
+            {
+                var root = new GameObject("Authored background camera", typeof(Camera), typeof(GameplayFraming));
+                var sessionRoot = new GameObject("Authored background session", typeof(EnemyGrid),
+                    typeof(EnemyGridMovement), typeof(EnemyRowSpawner));
+                var background = new GameObject("Authored background screen", typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
+                try
+                {
+                    var camera = root.GetComponent<Camera>();
+                    camera.orthographic = true;
+                    camera.aspect = screen.x / screen.y;
+                    GameplayFraming.ForceIphoneNotchOffsetForTests = screen.x == 1206;
+                    var session = sessionRoot.AddComponent<GameSession>();
+                    session.LevelCatalog = catalog;
+                    typeof(GameSession).GetProperty("State").SetValue(session, GameSession.RunState.Playing);
+                    session.Progress.Reset(1);
+                    var framing = root.GetComponent<GameplayFraming>();
+                    framing.SetSession(session);
+                    framing.SetBackground(background);
+                    for (int runLevel = 1; runLevel <= 13; runLevel++)
+                    {
+                        int level = (runLevel - 1) % 6 + 1;
+                        framing.TickBackground(0);
+                        Check(framing.DisplayedBackgroundIndex == level - 1 &&
+                            (runLevel == 1 || framing.LevelTransitionRemaining > 0),
+                            "Each background change, including the wrap, starts its transition");
+                        if (level == 4 || level == 5)
+                        {
+                            framing.TickBackground(GameplayFraming.BackgroundScrollSeconds * .5f);
+                            Check(background.sprite.name == $"bg-level-{level}-transition" && background.enabled,
+                                "Planet zoom uses the expanded artwork");
+                        }
+                        framing.TickBackground(GameplayFraming.BackgroundScrollSeconds);
+                        var image = catalog.ForLevel(level).backgroundImage;
+                        Check(background.enabled && background.sprite == image &&
+                            Vector2.Distance(background.bounds.center, camera.transform.position) < .0001f,
+                            $"Background {level} settles on the centered portrait screen");
+                        Check(background.bounds.size.x <= 2 * PlayerMovement.HalfWidth &&
+                            background.bounds.size.y <= 2 * PlayfieldFrame.OuterTopY,
+                            "Resting art retains the gameplay frame dimensions");
+                        for (int remaining = session.Progress.FleetsToClear; remaining > 0; remaining--)
+                            session.Progress.RegisterClear(1, true);
+                    }
+                    session.Progress.Reset(99);
+                    framing.TickBackground(0);
+                    Check(background.sprite == catalog.ForLevel(1).backgroundImage &&
+                        framing.DisplayedBackgroundIndex == 0 && framing.LevelTransitionRemaining == 0,
+                        "Restarting at a later gameplay level begins with the first background");
+                }
+                finally
+                {
+                    GameplayFraming.ForceIphoneNotchOffsetForTests = false;
+                    UnityEngine.Object.DestroyImmediate(root);
+                    UnityEngine.Object.DestroyImmediate(background.gameObject);
+                    UnityEngine.Object.DestroyImmediate(sessionRoot);
+                }
+            }
+            Debug.Log("Looping authored screens and planet zoom margins passed desktop and simulated phone framing checks.");
         }
 
         private static void CheckBackground(LevelCatalog catalog, LevelDefinition first, LevelDefinition second)

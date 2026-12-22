@@ -444,7 +444,7 @@ namespace CandyCruisers
                         copiedColors[neighbor.Id] == connectionColor && HasHostConnection(neighbor.Id))
                         Visit(neighbor, depths[enemy.Id] + 1);
             }
-            // Regular Yellows and their hosts die together, including during copying.
+            // Completed regular Yellows die with their hosts. Windups can reverse.
             // Expand after color traversal so dependent deaths never spread into unrelated Yellow neighbors.
             bool expanded;
             do
@@ -453,7 +453,7 @@ namespace CandyCruisers
                 foreach (var link in imitationLinks)
                 {
                     if (specialImitations.Contains(link.Key)) continue;
-                    if (!depths.ContainsKey(link.Key) && depths.TryGetValue(link.Value, out int hostDepth))
+                    if (IsAttached(link.Key) && !depths.ContainsKey(link.Key) && depths.TryGetValue(link.Value, out int hostDepth))
                     {
                         depths.Add(link.Key, hostDepth + 1);
                         expanded = true;
@@ -479,10 +479,10 @@ namespace CandyCruisers
             return cleared;
         }
 
-        public List<Occupant> ColorGroup(int id)
+        public List<Occupant> ColorGroup(int id, System.Predicate<Occupant> include = null)
         {
             var result = new List<Occupant>();
-            if (!enemies.TryGetValue(id, out var first)) return result;
+            if (!enemies.TryGetValue(id, out var first) || include != null && !include(first)) return result;
             var seen = new HashSet<int> { id };
             var pending = new Queue<Occupant>();
             pending.Enqueue(first);
@@ -491,7 +491,7 @@ namespace CandyCruisers
                 var enemy = pending.Dequeue();
                 result.Add(enemy);
                 foreach (var neighbor in Neighbors(enemy.Column, enemy.Row))
-                    if (neighbor.Color == first.Color && seen.Add(neighbor.Id)) pending.Enqueue(neighbor);
+                    if (neighbor.Color == first.Color && (include == null || include(neighbor)) && seen.Add(neighbor.Id)) pending.Enqueue(neighbor);
             }
             return result;
         }

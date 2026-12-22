@@ -18,6 +18,11 @@ namespace CandyCruisers
             core = CreateLine(parent, material, sortingOrder + 1, name + " core", .028f);
         }
 
+        public void SetOffset(Vector3 offset)
+        {
+            glow.transform.localPosition = core.transform.localPosition = offset;
+        }
+
         public void SetPath(Vector3[] points)
         {
             path = points;

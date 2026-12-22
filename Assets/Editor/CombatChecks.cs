@@ -139,9 +139,9 @@ namespace CandyCruisers.Editor
                 player.TickSurvival(4);
                 var yellow = ProgressionChecks.Add(grid, EnemyColor.Yellow, 2, 0);
                 grid.SetColor(yellow.Id, EnemyColor.Blue);
-                Check(player.MagicCharges == 0, "Color conversion alone does not earn magic");
+                Check(player.MagicCharges == 1 && grid.HasColorClearBar(EnemyColor.Yellow), "Final Yellow conversion earns magic and its clear bar");
                 grid.ClearMatchingChain(yellow.Id, EnemyColor.Blue);
-                Check(player.MagicCharges == 1, "Subsequent genuine color clear earns magic");
+                Check(player.MagicCharges == 2, "Subsequent Blue clear earns another magic charge");
                 grid.ClearMatchingChain(survivor.Id, EnemyColor.Red);
                 Check(player.MagicCharges == 0 && !player.Fire(), "Fleet clear resets magic and empty field cannot fire");
                 ProgressionChecks.Add(grid, EnemyColor.Blue, 1, 0);

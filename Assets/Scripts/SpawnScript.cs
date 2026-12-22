@@ -21,7 +21,7 @@ namespace CandyCruisers
         }
 
         // The small, bounded search guarantees valid assignments without random retry failures.
-        public static FleetPlan Plan(FleetDefinition definition, bool randomize = true)
+        public static FleetPlan Plan(FleetDefinition definition, bool randomize = true, bool isSpecialFleet = false)
         {
             if (definition == null || definition.initialFleet == null || definition.initialFleet.Length == 0 ||
                 definition.lineSpawns == null || definition.requiredColors == null) return null;
@@ -74,7 +74,7 @@ namespace CandyCruisers
                     if (!assigned) return null;
                 }
                 return new FleetPlan(generated.ToArray(), width,
-                    lineSpawns: definition.lineSpawns, rowShapes: definition.rowShapes);
+                    lineSpawns: definition.lineSpawns, rowShapes: definition.rowShapes, isSpecialFleet: isSpecialFleet);
             }
             string pattern = string.Join("/", definition.initialFleet);
             var mandatory = new HashSet<EnemyColor>(definition.requiredColors);
@@ -119,7 +119,7 @@ namespace CandyCruisers
                         }
                         if (lineOrange > 1) return false;
                     }
-                    result = new FleetPlan(cells, definition.initialFleet[0].Length, bindings, definition.lineSpawns);
+                    result = new FleetPlan(cells, definition.initialFleet[0].Length, bindings, definition.lineSpawns, isSpecialFleet: isSpecialFleet);
                     return true;
                 }
                 foreach (var color in pool)

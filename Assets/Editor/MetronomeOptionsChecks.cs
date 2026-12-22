@@ -16,7 +16,7 @@ namespace CandyCruisers.Editor
             PlayerPrefs.DeleteKey(MetronomeSettings.RoundClockKey);
             Check(!MetronomeSettings.VoiceEnabled && !MetronomeSettings.VisualEnabled, "Both metronomes default off");
             PlayerPrefs.DeleteKey(TongueSoundSettings.EnabledKey);
-            Check(TongueSoundSettings.Enabled, "Tongue sound defaults on");
+            Check(!TongueSoundSettings.Enabled, "Tongue sound defaults off");
             Check(!MetronomeSettings.RoundClockEnabled, "The round clock defaults off");
             Check(!GameplayMusicPlayer.DefaultSoundtrackNames.Contains(GameplayMusicPlayer.CountingResourceName),
                 "The spoken metronome is not a regular soundtrack entry");
@@ -67,12 +67,12 @@ namespace CandyCruisers.Editor
                         MetronomeSettings.VisualEnabled && MetronomeSettings.VoiceEnabled,
                         "The saved round clock switch leaves both metronomes enabled");
                     Activate(session, GameSession.MetronomeMenuRowRect(panel, 3).center, screen, safe, mobile);
-                    Check(!TongueSoundSettings.Enabled && PlayerPrefs.GetInt(TongueSoundSettings.EnabledKey) == 0 &&
+                    Check(TongueSoundSettings.Enabled && PlayerPrefs.GetInt(TongueSoundSettings.EnabledKey) == 1 &&
                         session.IsPaused && session.MetronomeMenuOpen && MetronomeSettings.VoiceEnabled,
-                        "Tongue sound saves OFF independently and leaves settings open and gameplay paused");
+                        "Tongue sound saves ON independently and leaves settings open and gameplay paused");
                     Activate(session, GameSession.MetronomeMenuRowRect(panel, 3).center, screen, safe, mobile);
-                    Check(TongueSoundSettings.Enabled && PlayerPrefs.GetInt(TongueSoundSettings.EnabledKey) == 1,
-                        "Tongue sound saves ON again");
+                    Check(!TongueSoundSettings.Enabled && PlayerPrefs.GetInt(TongueSoundSettings.EnabledKey) == 0,
+                        "Tongue sound saves OFF again");
                     Activate(session, GameSession.MetronomeMenuRowRect(panel, 4).center, screen, safe, mobile);
                     Check(!session.MetronomeMenuOpen && session.IsPaused, "Back returns to the pause menu");
                     session.Resume();

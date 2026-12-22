@@ -17,8 +17,7 @@ descent and draws over him, so he appears inside it. On landing it fans shut
 to a bright narrow line, then retracts upward into space. All three land at the
 original perch, at normal gameplay size.
 `MenuIntroAnimation` owns these paths and stage durations; the title keeps its
-live soundtrack pulse throughout. Tap or click outside menu controls, or
-press Enter or Space, to fade the title and float the slime down to its gameplay position
+live soundtrack pulse throughout. Click or tap Start beneath the level selector to fade the title and float the slime down to its gameplay position
 over 1.2 seconds. The opening fleet starts afterward; input and enemy activity
 remain locked throughout the arrival. Repeated taps do not restart it. THE
 RHYTHM IS OUT THERE sits beneath the title, changes color on the beat, and fades
@@ -26,8 +25,7 @@ with it on arrival. Once the intro settles, **Song Selection (S)** opens in the
 upper-right corner. The rest of the menu has no previews or leaderboard.
 The soundtrack continues uninterrupted through the arrival. During the intro,
 a tap, click, Space or Enter skips directly to the settled menu without starting
-gameplay. The next activation starts the normal departure. Once the intro has
-finished naturally, the first activation starts gameplay as usual.
+gameplay. Once the intro has settled, clicking or tapping Start or pressing Space or Enter begins the normal departure.
 On the first launch, the tractor-beam version is mandatory and all skip/start
 inputs are consumed until its beam has zipped away. Completion is saved under
 `CandyCruisers.MenuIntro.Seen`; quitting early leaves it unseen. Subsequent

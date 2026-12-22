@@ -17,6 +17,7 @@ namespace CandyCruisers.Editor
                 SpawnOverride.Enabled = true;
                 foreach (int level in new[] { 1, 8, 9, 10 })
                 foreach (int rate in new[] { 30, 60, 120 })
+                foreach (bool orangeIntroduced in new[] { false, true })
                 foreach (var next in new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green })
                 SpecialEnemyChecks.Fixture((grid, player, tongue) =>
                 {
@@ -26,18 +27,19 @@ namespace CandyCruisers.Editor
                         System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(session, null);
                     session.LevelCatalog = null; session.Progress.Reset(level);
                     var music = session.GetComponent<GameplayMusicPlayer>(); music.StopPlayback(); music.Source.clip = null;
-                    var clearOrder = new[] { EnemyColor.Green, EnemyColor.Blue, EnemyColor.Red };
+                    var firstColor = orangeIntroduced ? EnemyColor.Orange : EnemyColor.Green;
+                    var clearOrder = new[] { firstColor, EnemyColor.Blue, EnemyColor.Red };
                     var enemies = clearOrder.Select((color, index) => ProgressionChecks.Add(grid, color, index * 2, 0)).ToArray();
                     foreach (var enemy in enemies) grid.ClearMatchingChain(enemy.Id, enemy.Color);
-                    Check(session.ClearCelebration.LastColor == EnemyColor.Red && session.ClearCelebration.NextBarColor == EnemyColor.Green,
+                    Check(session.ClearCelebration.LastColor == EnemyColor.Red && session.ClearCelebration.NextBarColor == firstColor,
                         "Celebrations follow the original kill order rather than left-to-right slot order or the next fleet");
                     Check(session.Progress.EnemiesCleared == 3 && session.Progress.TotalFleetsCleared == 1 &&
                         session.GameOverEnemiesText == "ENEMIES CLEARED 3" && session.GameOverFleetsText == "FLEETS CLEARED 1",
                         "Actual chain clears feed the run totals and game-over labels");
-                    float interval = 2;
+                    float interval = orangeIntroduced ? 1.5f : 2;
                     float expected = (FullSetCelebration.FirstJumpDelayBeats + 3 * interval) * music.BeatDuration;
                     Check(Mathf.Abs(session.ClearCelebration.PlaybackDuration - expected) < .001f,
-                        "Every level keeps two beats between jumps and the three-beat opening wait");
+                        "Bar spacing changes on Orange’s first appearance while keeping the three-beat opening wait");
                     var started = new List<float>();
                     float elapsed = 0;
                     session.ClearCelebration.BarStarted += _ => started.Add(elapsed);
@@ -53,12 +55,18 @@ namespace CandyCruisers.Editor
                     Check(player.ReadyColor == next && player.Fire() && tongue.ShotColor == next,
                         "The final color remains stable until the player shoots");
                     tongue.Cancel();
+                    // The next fleet contains no Orange; the faster cadence persists within the run.
+                    foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
+                        if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                    Check(Mathf.Abs(session.ClearCelebration.PlaybackDuration -
+                        (FullSetCelebration.FirstJumpDelayBeats + interval) * music.BeatDuration) < .001f,
+                        "Bar cadence persists after Orange leaves the fleet");
                 });
 
             }
             finally { SpawnOverride.Enabled = enabled; SpawnOverride.Types = types; UnityEngine.Random.state = random; }
             CheckAuthoredFleetTransitions();
-            Debug.Log("Celebration fleet checks passed: restored clear order, matching next-fleet colors, fixed two-beat spacing, run totals and frame rates.");
+            Debug.Log("Celebration fleet checks passed: restored clear order, matching next-fleet colors, Orange-dependent beat spacing, run totals and frame rates.");
         }
         private static void CheckAuthoredFleetTransitions()
         {
