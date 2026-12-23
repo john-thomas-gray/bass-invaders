@@ -307,6 +307,7 @@ namespace CandyCruisers
         {
             body = renderer;
             if (tendril != null) return;
+            restingBodyScale = body.transform.localScale;
             tendril = Line("Assimilation tendril", 17, .035f);
             portal = Line("Summoning rift", 33, .045f);
             streak = Line("Speed wake", 7, .055f);

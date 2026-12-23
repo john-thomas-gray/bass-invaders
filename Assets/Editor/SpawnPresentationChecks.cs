@@ -27,7 +27,7 @@ namespace CandyCruisers.Editor
                     if (color == EnemyColor.Orange) continue; // Orange isolation needs a sparse fixture; summon tint tests still cover it.
                     SpawnOverride.Types = 1 << (int)color;
                     Check(spawner.SpawnBatch(1), "Batch created");
-                    float duration = SummonPortal.WarpBeats * AbilityBeatClock.DefaultBeatSeconds;
+                    float duration = EnemyGrid.FleetEntranceBeats * AbilityBeatClock.DefaultBeatSeconds;
                     var portals = grid.GetComponentsInChildren<SummonPortal>();
                     Check(portals.Length == RunProgress.StandardRowWidth && grid.Model.Count == 0 &&
                         grid.GetComponentsInChildren<GridEnemy>().Length == 0, "Opening creates portals without enemies");
@@ -343,8 +343,8 @@ namespace CandyCruisers.Editor
 
         private static void CheckMusicWarpCountdowns()
         {
-            Check(SummonPortal.WarpBeats == 3 && EnemyGrid.FleetEntranceBeats == SummonPortal.WarpBeats,
-                "Fleet and Purple summoning warps share the three-beat duration");
+            Check(SummonPortal.WarpBeats == 3 && EnemyGrid.FleetEntranceBeats == 1 && EnemyGrid.DescentBeats == 1,
+                "Fleet and row warps take one beat while Purple summons take three");
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 var music = grid.gameObject.AddComponent<GameplayMusicPlayer>();
@@ -364,13 +364,13 @@ namespace CandyCruisers.Editor
                     {
                         music.PreviewTime = start + step * half;
                         movement.AdvanceDistance(100);
-                        Check(grid.transform.position == origin, "Fleet cannot sweep during the three-beat warp");
+                        Check(grid.transform.position == origin, "Fleet cannot sweep during the one-beat warp");
                         grid.TickFormationMotion(0);
                         foreach (var portal in portals)
-                            Check(Mathf.Abs(portal.Progress - step * .5f) < .001f, "Every fleet uses all three beats");
+                            Check(Mathf.Abs(portal.Progress - step * .5f) < .001f, "Every fleet uses the whole beat");
                         if (step == 1) Check(grid.Model.Count == 0, "Enemies have not materialized halfway through");
                     }
-                    Check(!grid.FormationMoving, "Movement unlocks only after three beats");
+                    Check(!grid.FormationMoving, "Movement unlocks only after one beat");
                     var enemies = grid.GetComponentsInChildren<GridEnemy>();
                     var ability = enemies[0].GetComponent<EnemyAbilities>();
                     float countdown = ability.CooldownRemaining;

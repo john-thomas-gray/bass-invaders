@@ -23,6 +23,7 @@ namespace CandyCruisers
             public AudioSource source;
             public float volume = 1;
             public float gain = 1;
+            public SoundEffect effect;
         }
 
         [SerializeField, Range(0, 1)] private float volume = .65f;
@@ -72,7 +73,7 @@ namespace CandyCruisers
 
         public bool PlayCue(SoundEffect effect, float pitch = 1)
         {
-            if (!isActiveAndEnabled || Paused || !IsPlayableEffect(effect)) return false;
+            if (!isActiveAndEnabled || Paused || !IsPlayableEffect(effect) || !SoundEffectSettings.IsEnabled(effect)) return false;
             AudioSource source = NextOneShotVoice();
             if (!Play(effect, source, pitch)) return false;
             CuePlayed?.Invoke(effect, Mathf.Clamp(pitch, .5f, 3));
@@ -81,7 +82,7 @@ namespace CandyCruisers
 
         public bool PlayCueForDuration(SoundEffect effect, float seconds, float pitch = 1)
         {
-            if (!isActiveAndEnabled || Paused || !IsPlayableEffect(effect)) return false;
+            if (!isActiveAndEnabled || Paused || !IsPlayableEffect(effect) || !SoundEffectSettings.IsEnabled(effect)) return false;
             AudioSource source = NextOneShotVoice();
             if (!Play(effect, source, pitch)) return false;
             if (source.clip != null && seconds > .0001f)
@@ -100,6 +101,7 @@ namespace CandyCruisers
 
         private void OnEnable()
         {
+            SoundEffectSettings.Changed += ApplyEffectSetting;
             var configured = new List<Cue>(cues ?? Array.Empty<Cue>());
             configured.RemoveAll(cue => cue == null || !IsPlayableEffect(cue.effect));
             foreach (SoundEffect effect in Enum.GetValues(typeof(SoundEffect)))
@@ -199,10 +201,11 @@ namespace CandyCruisers
 
         public bool Play(SoundEffect effect, AudioSource source, float pitch = 1, bool loop = false)
         {
-            if (!isActiveAndEnabled || source == null) return false;
+            if (!isActiveAndEnabled || source == null || !SoundEffectSettings.IsEnabled(effect)) return false;
             var voice = voices.Find(item => item.source == source);
             var clip = GetClip(effect, pitch);
             if (voice == null || clip == null) return false;
+            voice.effect = effect;
             voice.volume = FindCue(effect)?.volume ?? 1;
             source.Stop();
             source.clip = clip;
@@ -269,8 +272,16 @@ namespace CandyCruisers
         }
 
         private void OnValidate() => RefreshVolumes();
+        private void ApplyEffectSetting(SoundEffect effect)
+        {
+            if (SoundEffectSettings.IsEnabled(effect)) return;
+            foreach (var voice in voices)
+                if (voice.effect == effect) Stop(voice.source);
+        }
+
         private void OnDisable()
         {
+            SoundEffectSettings.Changed -= ApplyEffectSetting;
             foreach (var voice in voices) Stop(voice.source);
             Paused = false;
         }

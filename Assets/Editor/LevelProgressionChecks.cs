@@ -166,13 +166,14 @@ namespace CandyCruisers.Editor
                 FleetLibraryChecks.Run();
                 CheckArchivedProgression();
                 RunIncomingSpawnChecks();
+                RunOrangeRowChecks();
                 CheckShapeLevel(6, 5, new[] { "12233", "33221", "12221", "11222", "22211", "11211", "12121" });
-                CheckShapeLevel(8, 6, new[] { "111222", "222111", "112233", "332211", "122221", "122333", "333221", "121121" });
-                CheckShapeLevel(9, 6, new[] { "111222", "222111", "112233", "332211", "122221", "122333", "333221", "121121" });
-                CheckShapeLevel(10, 6, new[] { "111222", "222111", "112233", "332211", "122221", "122333", "333221", "121121" });
-                CheckShapeLevel(99, 6, new[] { "111222", "222111", "112233", "332211", "122221", "122333", "333221", "121121" });
+                CheckShapeLevel(8, 6, new[] { "111222", "222111", "112233", "332211", "122221", "122333", "333221", "121121", "212322", "223212" });
+                CheckShapeLevel(9, 6, new[] { "111222", "222111", "112233", "332211", "122221", "122333", "333221", "121121", "212322", "223212" });
+                CheckShapeLevel(10, 6, new[] { "111222", "222111", "112233", "332211", "122221", "122333", "333221", "121121", "212322", "223212" });
+                CheckShapeLevel(99, 6, new[] { "111222", "222111", "112233", "332211", "122221", "122333", "333221", "121121", "212322", "223212" });
                 CheckShapeLevel(5, 5, new[] { "12233", "33221", "12221", "11222", "22211", "11211", "12121" });
-                CheckShapeLevel(7, 6, new[] { "111222", "222111", "112233", "332211", "122221", "122333", "333221", "121121" });
+                CheckShapeLevel(7, 6, new[] { "111222", "222111", "112233", "332211", "122221", "122333", "333221", "121121", "212322", "223212" });
                 CheckFleetProgression(catalog);
                 CheckScripts();
                 CheckWildcards();
@@ -286,6 +287,38 @@ namespace CandyCruisers.Editor
                 Debug.Log("Incoming spawn checks passed: one-color full rows, compatible two-color shapes, clear locks, repeated descents and Orange limits.");
             }
             finally { SpawnOverride.Enabled = previous; UnityEngine.Random.state = random; }
+        }
+
+        public static void RunOrangeRowChecks()
+        {
+            var random = UnityEngine.Random.state;
+            try
+            {
+                var catalog = LevelCatalog.Parse(File.ReadAllText(LevelCatalog.FilePath));
+                UnityEngine.Random.InitState(7201);
+                foreach (int level in new[] { 9, 10 })
+                {
+                    var definition = catalog.ForLevel(level).fleets[0];
+                    var deterministic = SpawnScript.Plan(definition, false).CopyCells();
+                    Check(deterministic.Count(color => color == EnemyColor.Orange) == 1 &&
+                        deterministic.SequenceEqual(SpawnScript.Plan(definition, false).CopyCells()),
+                        "Deterministic planning guarantees exactly one Orange");
+                    var positions = new System.Collections.Generic.HashSet<int>();
+                    for (int sample = 0; sample < 1000; sample++)
+                    {
+                        var plan = SpawnScript.Plan(definition);
+                        var cells = plan.CopyCells();
+                        Check(cells.Count(color => color == EnemyColor.Orange) == 1 &&
+                            definition.requiredColors.All(plan.Contains),
+                            "Every fleet guarantees one Orange and all required colors");
+                        positions.Add(Array.IndexOf(cells, (EnemyColor?)EnemyColor.Orange));
+                    }
+                    Check(positions.SetEquals(Enumerable.Range(0, deterministic.Length)),
+                        "Orange can start in every cell of the opening fleet");
+                }
+                Debug.Log("Orange row checks passed: exactly one Orange, complete palettes, deterministic planning and every opening cell.");
+            }
+            finally { UnityEngine.Random.state = random; }
         }
 
         private static void CheckIncomingShapeRows()

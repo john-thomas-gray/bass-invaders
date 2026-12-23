@@ -66,7 +66,7 @@ namespace CandyCruisers.Editor
                         if (presentation.IsPhasing) return;
                     openingLandingBeat = openingStartedBeat + EnemyGrid.FleetEntranceBeats;
                     Require(Mathf.Abs(music.BeatPosition - openingLandingBeat) < .12f,
-                        "The opening fleet finishes after three beats");
+                        "The opening fleet finishes after one beat");
                     Debug.Log($"Real opening arrival: warp started at {openingStartedBeat:F3}; full fleet at {music.BeatPosition:F3}; landing beat {openingLandingBeat:F3}.");
                     Require(music.Source.clip.name == GameplayMusicPlayer.CountingResourceName || music.PlayCountingMetronome(),
                         "Real playback uses the spoken 1-2-3-4 track");
@@ -128,15 +128,15 @@ namespace CandyCruisers.Editor
                     {
                         firstFullBeat = beat;
                         Require(firstFullBeat >= landingBeat - .02f && firstFullBeat <= landingBeat + .12f,
-                            $"The first complete pose is on the three-beat landing frame (first={firstFullBeat}, one={landingBeat})");
+                            $"The first complete pose is on the one-beat landing frame (first={firstFullBeat}, one={landingBeat})");
                     }
                     if (beat < landingBeat - .08f)
                     {
-                        Require(grid.FormationMoving, "The fleet cannot sweep before all three beats finish");
+                        Require(grid.FormationMoving, "The fleet cannot sweep before the full beat finishes");
                         Require(grid.Model.Count == 0 && presentations.Length == 0 && grid.Fleet.PendingSpawnCount > 0, "Only portals exist during the fleet entrance");
                         if (!capturedBefore && beat >= landingBeat - .45f)
                         {
-                            Require(music.BeatPosition < landingBeat, "Fleet warp precedes its three-beat arrival");
+                            Require(music.BeatPosition < landingBeat, "Fleet warp precedes its one-beat arrival");
                             ScreenCapture.CaptureScreenshot("TestResults/beat-arrival-before-one.png");
                             capturedBefore = true;
                         }
@@ -146,7 +146,7 @@ namespace CandyCruisers.Editor
                         Require(beat < landingBeat + .3f,
                             "The warp finishes at its scheduled landing beat");
                         foreach (var presentation in presentations)
-                            Require(!presentation.IsPhasing && AtFullSize(presentation), "The whole fleet has landed after three beats");
+                            Require(!presentation.IsPhasing && AtFullSize(presentation), "The whole fleet has landed after one beat");
                         Require(capturedBefore, "Real frames show the build-up before landing");
                         ScreenCapture.CaptureScreenshot("TestResults/beat-arrival-on-one.png");
                         Debug.Log($"Real beat arrival: warp started at {startedBeat:F3}; first full fleet at {firstFullBeat:F3}; landing beat {landingBeat:F3}.");
@@ -156,7 +156,7 @@ namespace CandyCruisers.Editor
                     {
                         foreach (var presentation in presentations)
                             Require(AtFullSize(presentation), "The fleet stays at full size after the impact, without settling");
-                        Debug.Log("Beat arrival runtime checks passed: three-beat hold, consecutive bar pulses, three-beat arrivals and stable final pose.");
+                        Debug.Log("Beat arrival runtime checks passed: three-beat hold, consecutive bar pulses, one-beat arrivals and stable final pose.");
                         SessionState.SetBool(Pending, false);
                         MetronomeCheckSettings.EndRuntime(Pending);
                         EditorApplication.Exit(0);

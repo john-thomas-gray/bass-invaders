@@ -247,7 +247,7 @@ namespace CandyCruisers.Editor
                     Check(grid.Fleet.ActivePlan.Colors.Count == colorCount &&
                         grid.Model.AvailableColors().Count == colorCount && grid.Model.ColorCount(EnemyColor.Orange) == (rowLevel >= 9 ? 1 : 0),
                         "Live shaped fleets first add one Orange at level nine and keep it on later refills");
-                    Check(grid.Fleet.ActivePlan.RowShapes.Count == (rowLevel <= 6 ? 7 : 8), "Live fleet retains all unique shapes and mirrors");
+                    Check(grid.Fleet.ActivePlan.RowShapes.Count == (rowLevel <= 6 ? 7 : 10), "Live fleet retains all unique shapes and mirrors");
                     if (stage == 10 || stage == 12 || stage == 14)
                     {
                         if (stage != 10)

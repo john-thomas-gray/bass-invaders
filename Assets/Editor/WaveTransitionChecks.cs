@@ -422,7 +422,7 @@ namespace CandyCruisers.Editor
                         }
                         Check(removals == bars && arrivals == 1 && session.State == GameSession.RunState.Playing,
                             "The next wave starts once the removal and any player handoff finish");
-                        Check(grid.Model.Count == 0 && grid.Fleet.PendingSpawnCount > 0, "A crossing frame starts the three-beat warp without creating enemies early");
+                        Check(grid.Model.Count == 0 && grid.Fleet.PendingSpawnCount > 0, "A crossing frame starts the one-beat warp without creating enemies early");
                         session.Tick(100); Check(arrivals == 1, "Long-frame arrival occurs once");
                         return;
                     }
@@ -516,7 +516,7 @@ namespace CandyCruisers.Editor
             var portals = Array.FindAll(grid.GetComponentsInChildren<SummonPortal>(), portal => !portal.Dispersing);
             float startBeat = music.BeatPosition;
             float landingBeat = startBeat + EnemyGrid.FleetEntranceBeats;
-            Check(grid.FormationMoving && grid.Model.Count == 0 && portals.Length > 0, "Every fleet holds movement during its three-beat warp");
+            Check(grid.FormationMoving && grid.Model.Count == 0 && portals.Length > 0, "Every fleet holds movement during its one-beat warp");
             SeekBeat(music, startBeat + EnemyGrid.FleetEntranceBeats / 2f);
             grid.TickFormationMotion(0);
             foreach (var portal in portals)
@@ -528,7 +528,7 @@ namespace CandyCruisers.Editor
             SeekBeat(music, landingBeat + .01f);
             grid.TickFormationMotion(0);
             var presentations = grid.GetComponentsInChildren<EnemyPresentation>();
-            Check(presentations.Length == portals.Length && !grid.FormationMoving, "Enemies materialize after three soundtrack beats");
+            Check(presentations.Length == portals.Length && !grid.FormationMoving, "Enemies materialize after one soundtrack beat");
             foreach (var presentation in presentations)
                 Check(!presentation.IsPhasing && presentation.SpawnOpacity == 1, "Every enemy materializes fully visible");
             foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>())

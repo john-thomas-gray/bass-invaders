@@ -8,6 +8,7 @@ namespace CandyCruisers.Editor
     {
         public static void Run()
         {
+            using var soundSettings = new MetronomeCheckSettings();
             var celebration = new FullSetCelebration();
             var colors = ((EnemyColor[])Enum.GetValues(typeof(EnemyColor))).ToList();
             celebration.Begin(colors);

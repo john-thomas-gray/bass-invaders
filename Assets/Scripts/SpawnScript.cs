@@ -29,13 +29,17 @@ namespace CandyCruisers
             {
                 var generated = new List<EnemyColor?>();
                 var palette = LevelDefinition.UniqueColors(definition.possibleColors);
+                // Reserve a random row for required Orange, or the first row during validation.
+                int orangeRow = definition.requiredColors.Contains(EnemyColor.Orange)
+                    ? (randomize ? UnityEngine.Random.Range(0, definition.initialFleet.Length) : 0) : -1;
                 for (int row = 0; row < definition.initialFleet.Length; row++)
                 {
                     var available = new List<EnemyColor>(palette);
-                    if (generated.Contains(EnemyColor.Orange)) available.Remove(EnemyColor.Orange);
                     // A required Orange needs one singleton group. Reserve it before
                     // repairing other required colors so a deterministic plan cannot miss it.
-                    bool reserveOrange = row == 0 && definition.requiredColors.Contains(EnemyColor.Orange);
+                    bool reserveOrange = row == orangeRow;
+                    if (generated.Contains(EnemyColor.Orange) || (orangeRow >= 0 && !reserveOrange))
+                        available.Remove(EnemyColor.Orange);
                     var shapes = reserveOrange ? definition.rowShapes.Where(shape =>
                         shape.Any(symbol => shape.Count(other => other == symbol) == 1)).ToArray() : definition.rowShapes;
                     var cells = ShapeRow(shapes, available, randomize);

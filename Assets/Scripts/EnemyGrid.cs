@@ -321,8 +321,8 @@ namespace CandyCruisers
             ? (int)Mathf.Sign(offset.y) : 0;
         internal Vector3 DescentOffset(int id) => ActiveDescent != null && formationOffsets.TryGetValue(id, out var offset)
             ? offset * (1 - formationMotion.Progress) : Vector3.zero;
-        public const int DescentBeats = SummonPortal.WarpBeats;
-        public const int FleetEntranceBeats = SummonPortal.WarpBeats;
+        public const int FleetEntranceBeats = 1;
+        public const int DescentBeats = FleetEntranceBeats;
 
         private void BeginFleetMotion(bool fromSides)
         {

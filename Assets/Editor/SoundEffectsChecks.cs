@@ -29,6 +29,7 @@ namespace CandyCruisers.Editor
             using var songs = new SongSelectionCheckSettings();
             using var metronomes = new MetronomeCheckSettings();
             CheckClips();
+            CheckEffectToggles();
             CheckTongue();
             CheckTongueToggle();
             foreach (bool magic in new[] { false, true }) CheckEarlyReturn(magic);
@@ -40,6 +41,31 @@ namespace CandyCruisers.Editor
             CheckDeathMusic();
             MusicLoudnessChecks.Run();
             Debug.Log("Sound effects checks passed: oscillator continuity, animation-driven pitch, early and slow returns, cancellation, music, volume, mute and pause.");
+        }
+
+        private static void CheckEffectToggles()
+        {
+            var root = new GameObject("Effect toggle checks", typeof(SoundEffects));
+            try
+            {
+                var sounds = root.GetComponent<SoundEffects>();
+                var voice = sounds.CreateVoice(root.transform);
+                foreach (SoundEffect effect in Enum.GetValues(typeof(SoundEffect)))
+                {
+                    if (!SoundEffects.IsPlayableEffect(effect)) continue;
+                    PlayerPrefs.DeleteKey(SoundEffectSettings.Key(effect));
+                    Check(!SoundEffectSettings.IsEnabled(effect) && !sounds.Play(effect, voice) &&
+                        !sounds.PlayCue(effect) && !sounds.PlayCueForDuration(effect, 1), "Every effect defaults off: " + effect);
+                    SoundEffectSettings.SetEnabled(effect, true);
+                    Check(sounds.Play(effect, voice) && voice.clip != null, "Enabling permits playback: " + effect);
+                    sounds.SetPaused(true);
+                    SoundEffectSettings.SetEnabled(effect, false);
+                    Check(voice.clip == null && !sounds.Play(effect, voice), "Disabling stops playback even while paused: " + effect);
+                    sounds.SetPaused(false);
+                    SoundEffectSettings.SetEnabled(effect, true);
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
         private static void CheckClips()

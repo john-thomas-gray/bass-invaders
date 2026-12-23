@@ -10,6 +10,7 @@ namespace CandyCruisers.Editor
     {
         public static void Run()
         {
+            using var soundSettings = new MetronomeCheckSettings();
             DecisionCacheChecks.Run();
             CheckShieldCache();
             CheckPreparedSounds();

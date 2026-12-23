@@ -58,6 +58,10 @@ namespace CandyCruisers
         private SongSelectionMenu.Layout SongMenuLayout => new SongSelectionMenu.Layout(
             new Vector2(Screen.width, Screen.height), Screen.safeArea, GuiScale, MobileMenuActive);
         public bool MetronomeMenuOpen { get; private set; }
+        public bool SoundEffectsMenuOpen { get; private set; }
+        private int soundEffectPage;
+        private static readonly SoundEffect[] MenuSoundEffects = System.Enum.GetValues(typeof(SoundEffect))
+            .Cast<SoundEffect>().Where(SoundEffects.IsPlayableEffect).ToArray();
         public bool MetronomeMenuAvailable => IsPaused && !OpeningWarningActive;
         public bool VisualMetronomeVisible => MetronomeSettings.VisualEnabled && !OpeningWarningActive &&
             (State == RunState.Playing || State == RunState.Refilling || MenuArriving) && !IsPaused;
@@ -571,6 +575,7 @@ namespace CandyCruisers
             greenTempoElapsed = 0;
             RefreshGameplayTempo();
             MetronomeMenuOpen = false;
+            SoundEffectsMenuOpen = false;
             SongSelection.Close();
             LoadLevelMap();
             if (levelMapError != null) { Debug.LogError(levelMapError, this); return false; }
@@ -670,6 +675,7 @@ namespace CandyCruisers
         public void Resume()
         {
             MetronomeMenuOpen = false;
+            SoundEffectsMenuOpen = false;
             SongSelection.Close();
             if (!IsPaused) return;
             RefreshGameplayTempo();
@@ -864,7 +870,13 @@ namespace CandyCruisers
             }
             if (MetronomeMenuOpen)
             {
-                if (key == KeyCode.Escape || key == KeyCode.P) MetronomeMenuOpen = false;
+                if (key == KeyCode.Escape || key == KeyCode.P)
+                {
+                    if (SoundEffectsMenuOpen) SoundEffectsMenuOpen = false;
+                    else MetronomeMenuOpen = false;
+                }
+                else if (SoundEffectsMenuOpen && (key == KeyCode.LeftArrow || key == KeyCode.RightArrow))
+                    ChangeSoundEffectPage(key == KeyCode.LeftArrow ? -1 : 1, SongMenuLayout.Rows);
                 return true;
             }
             if (DeveloperOptions.Available && key == KeyCode.I)
@@ -1047,6 +1059,11 @@ namespace CandyCruisers
             float scale = GuiScaleFor(mobile, screen.x, screen.y);
             if (MetronomeMenuOpen)
             {
+                if (SoundEffectsMenuOpen)
+                {
+                    ActivateSoundEffectsMenu(point, new SongSelectionMenu.Layout(screen, safe, scale, mobile));
+                    return true;
+                }
                 var panel = MetronomeMenuRect(screen, safe, scale, mobile);
                 if (MetronomeMenuRowRect(panel, 0).Contains(point))
                     musicPlayer?.SetVoiceMetronome(!MetronomeSettings.VoiceEnabled);
@@ -1055,13 +1072,34 @@ namespace CandyCruisers
                 else if (MetronomeMenuRowRect(panel, 2).Contains(point))
                     MetronomeSettings.RoundClockEnabled = !MetronomeSettings.RoundClockEnabled;
                 else if (MetronomeMenuRowRect(panel, 3).Contains(point))
-                    TongueSoundSettings.Enabled = !TongueSoundSettings.Enabled;
+                    { SoundEffectsMenuOpen = true; soundEffectPage = 0; }
                 else if (MetronomeMenuRowRect(panel, 4).Contains(point)) MetronomeMenuOpen = false;
                 return true;
             }
             if (!MetronomeMenuButtonRect(screen, safe, scale, mobile).Contains(point)) return false;
             MetronomeMenuOpen = true;
             return true;
+        }
+
+        private void ChangeSoundEffectPage(int direction, int rows)
+        {
+            soundEffectPage = Mathf.Clamp(soundEffectPage + direction, 0, (MenuSoundEffects.Length - 1) / rows);
+        }
+
+        private void ActivateSoundEffectsMenu(Vector2 point, SongSelectionMenu.Layout layout)
+        {
+            ChangeSoundEffectPage(0, layout.Rows);
+            int start = soundEffectPage * layout.Rows;
+            for (int row = 0; row < layout.Rows && start + row < MenuSoundEffects.Length; row++)
+            {
+                if (!layout.Row(row).Contains(point)) continue;
+                var effect = MenuSoundEffects[start + row];
+                SoundEffectSettings.SetEnabled(effect, !SoundEffectSettings.IsEnabled(effect));
+                return;
+            }
+            if (layout.Previous.Contains(point)) ChangeSoundEffectPage(-1, layout.Rows);
+            else if (layout.Next.Contains(point)) ChangeSoundEffectPage(1, layout.Rows);
+            else if (layout.Back.Contains(point)) SoundEffectsMenuOpen = false;
         }
 
         private void DismissOpeningWarning()
@@ -1623,6 +1661,7 @@ namespace CandyCruisers
 
         private void DrawMetronomeMenu()
         {
+            if (SoundEffectsMenuOpen) { DrawSoundEffectsMenu(); return; }
             var previous = GUI.color;
             GUI.color = new Color(0, 0, 0, .94f);
             GUI.DrawTexture(new Rect(0, 0, GuiWidth, GuiHeight), Texture2D.whiteTexture);
@@ -1636,7 +1675,7 @@ namespace CandyCruisers
             string[] labels = { "Voice metronome: " + (MetronomeSettings.VoiceEnabled ? "ON" : "OFF"),
                 "Visual metronome: " + (MetronomeSettings.VisualEnabled ? "ON" : "OFF"),
                 "Round clock: " + (MetronomeSettings.RoundClockEnabled ? "ON" : "OFF"),
-                "Tongue sound: " + (TongueSoundSettings.Enabled ? "ON" : "OFF"), "Back" };
+                "SFX", "Back" };
             for (int row = 0; row < labels.Length; row++)
             {
                 var rect = MetronomeMenuRowRect(panel, row);
@@ -1645,6 +1684,38 @@ namespace CandyCruisers
                 GUI.Box(rect, labels[row], style);
             }
             GUI.color = previous;
+        }
+
+        private void DrawSoundEffectsMenu()
+        {
+            var previous = GUI.color;
+            GUI.color = new Color(0, 0, 0, .94f);
+            GUI.DrawTexture(new Rect(0, 0, GuiWidth, GuiHeight), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            var layout = SongMenuLayout;
+            ChangeSoundEffectPage(0, layout.Rows);
+            GUI.Box(layout.Panel, "");
+            var heading = new GUIStyle(GUI.skin.label) { font = ComboFont, fontSize = 20, alignment = TextAnchor.MiddleCenter };
+            GUI.Label(new Rect(layout.Panel.x, layout.Panel.y + 10, layout.Panel.width, 30), "SFX", heading);
+            int start = soundEffectPage * layout.Rows;
+            for (int row = 0; row < layout.Rows && start + row < MenuSoundEffects.Length; row++)
+            {
+                var effect = MenuSoundEffects[start + row];
+                string name = System.Text.RegularExpressions.Regex.Replace(effect.ToString(), "([a-z])([A-Z])", "$1 $2");
+                DrawSoundEffectControl(layout.Row(row), name + ": " + (SoundEffectSettings.IsEnabled(effect) ? "ON" : "OFF"));
+            }
+            int pages = (MenuSoundEffects.Length + layout.Rows - 1) / layout.Rows;
+            DrawSoundEffectControl(layout.Previous, "< Previous");
+            DrawSoundEffectControl(layout.Next, "Next > " + (soundEffectPage + 1) + "/" + pages);
+            DrawSoundEffectControl(layout.Back, "Back");
+            GUI.color = previous;
+        }
+
+        private static void DrawSoundEffectControl(Rect rect, string label)
+        {
+            var style = new GUIStyle(GUI.skin.button) { fontSize = 18 };
+            while (style.fontSize > 10 && style.CalcSize(new GUIContent(label)).x > rect.width - 12) style.fontSize--;
+            GUI.Box(rect, label, style);
         }
 
         public static Rect DevelopmentMetronomeRect(Vector2 screen, Rect safeArea, float scale, bool showClock = false,

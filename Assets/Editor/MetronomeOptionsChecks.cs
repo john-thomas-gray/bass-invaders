@@ -67,12 +67,28 @@ namespace CandyCruisers.Editor
                         MetronomeSettings.VisualEnabled && MetronomeSettings.VoiceEnabled,
                         "The saved round clock switch leaves both metronomes enabled");
                     Activate(session, GameSession.MetronomeMenuRowRect(panel, 3).center, screen, safe, mobile);
+                    var sfxLayout = new SongSelectionMenu.Layout(screen, safe, scale, mobile);
+                    Check(session.SoundEffectsMenuOpen, "Settings opens the sound effects submenu");
+                    Activate(session, sfxLayout.Row(0).center, screen, safe, mobile);
                     Check(TongueSoundSettings.Enabled && PlayerPrefs.GetInt(TongueSoundSettings.EnabledKey) == 1 &&
                         session.IsPaused && session.MetronomeMenuOpen && MetronomeSettings.VoiceEnabled,
                         "Tongue sound saves ON independently and leaves settings open and gameplay paused");
-                    Activate(session, GameSession.MetronomeMenuRowRect(panel, 3).center, screen, safe, mobile);
+                    Activate(session, sfxLayout.Row(0).center, screen, safe, mobile);
                     Check(!TongueSoundSettings.Enabled && PlayerPrefs.GetInt(TongueSoundSettings.EnabledKey) == 0,
                         "Tongue sound saves OFF again");
+                    var effects = ((SoundEffect[])Enum.GetValues(typeof(SoundEffect))).Where(SoundEffects.IsPlayableEffect).ToArray();
+                    for (int index = 0; index < effects.Length; index++)
+                    {
+                        if (index > 0 && index % sfxLayout.Rows == 0)
+                            Activate(session, sfxLayout.Next.center, screen, safe, mobile);
+                        bool enabled = SoundEffectSettings.IsEnabled(effects[index]);
+                        Activate(session, sfxLayout.Row(index % sfxLayout.Rows).center, screen, safe, mobile);
+                        Check(SoundEffectSettings.IsEnabled(effects[index]) != enabled, "Each effect has its own toggle");
+                        Activate(session, sfxLayout.Row(index % sfxLayout.Rows).center, screen, safe, mobile);
+                        Check(SoundEffectSettings.IsEnabled(effects[index]) == enabled, "Each toggle is reversible");
+                    }
+                    Activate(session, sfxLayout.Back.center, screen, safe, mobile);
+                    Check(!session.SoundEffectsMenuOpen && session.MetronomeMenuOpen, "Back returns to settings");
                     Activate(session, GameSession.MetronomeMenuRowRect(panel, 4).center, screen, safe, mobile);
                     Check(!session.MetronomeMenuOpen && session.IsPaused, "Back returns to the pause menu");
                     session.Resume();
@@ -194,6 +210,12 @@ namespace CandyCruisers.Editor
                         (i == 0 || row.yMin > GameSession.MetronomeMenuRowRect(panel, i - 1).yMax),
                         "Each metronome switch has a distinct touch target inside the panel");
                 }
+                var sfxLayout = new SongSelectionMenu.Layout(screen, safe, scale, mobile);
+                Check(bounds.Contains(sfxLayout.Panel.min) && bounds.Contains(sfxLayout.Panel.max) &&
+                    sfxLayout.Panel.Contains(sfxLayout.Back.center), "Sound effects pages fit the safe area");
+                for (int row = 0; row < sfxLayout.Rows; row++)
+                    Check(sfxLayout.Panel.Contains(sfxLayout.Row(row).min) &&
+                        sfxLayout.Row(row).yMax <= sfxLayout.Previous.yMin, "Effect rows fit above navigation");
                 foreach (bool beatVisible in new[] { false, true })
                 {
                     var clock = GameSession.RoundClockRect(screen, safe, scale, beatVisible);

@@ -10,6 +10,7 @@ namespace CandyCruisers.Editor
     {
         public static void Run()
         {
+            using var soundSettings = new MetronomeCheckSettings();
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 var sounds = grid.gameObject.AddComponent<SoundEffects>();

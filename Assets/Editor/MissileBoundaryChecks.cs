@@ -8,6 +8,7 @@ namespace CandyCruisers.Editor
     {
         public static void Run()
         {
+            using var soundSettings = new MetronomeCheckSettings();
             foreach (float side in new[] { -1f, 1f }) CheckEdge(side);
             foreach (bool aimed in new[] { false, true }) CheckDespawn(aimed);
             CheckCollision();

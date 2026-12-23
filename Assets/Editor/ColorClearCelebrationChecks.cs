@@ -9,6 +9,7 @@ namespace CandyCruisers.Editor
     {
         public static void Run()
         {
+            using var soundSettings = new MetronomeCheckSettings();
             CheckOverlappingWave();
             CheckCelebrationIllumination();
             CheckCelebrationColorEasing();

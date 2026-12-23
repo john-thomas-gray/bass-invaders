@@ -72,8 +72,7 @@ namespace CandyCruisers
             }
             if (beeps > 0 && gain > 0)
             {
-                sounds.Play(SoundEffect.MissileFlight, voice);
-                playedBeeps += beeps;
+                if (sounds.Play(SoundEffect.MissileFlight, voice)) playedBeeps += beeps;
             }
         }
 

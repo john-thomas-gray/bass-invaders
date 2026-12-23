@@ -31,6 +31,7 @@ namespace CandyCruisers.Editor
 
         public static void Run()
         {
+            using var soundSettings = new MetronomeCheckSettings();
             Near(MissileFlightSound.StereoPan(Vector2.left), -.95f, "A direct left flyby reaches the left headphone");
             Near(MissileFlightSound.StereoPan(Vector2.right), .95f, "A direct right flyby reaches the right headphone");
             Near(MissileFlightSound.StereoPan(Vector2.up), 0, "A missile directly ahead stays centered");
