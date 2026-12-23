@@ -6,6 +6,81 @@ namespace CandyCruisers
 {
     public static class SpawnScript
     {
+        // Development fixtures and Spawn Overrides use the same row-shape decoder
+        // as the level map, with their own palette and dimensions.
+        public static bool IsDevelopmentColorUnlocked(EnemyColor color, int level) =>
+            level >= (color == EnemyColor.Green ? 2 : color == EnemyColor.Yellow ? 4 :
+                color == EnemyColor.Purple ? 6 : color == EnemyColor.Orange ? 9 : 1);
+
+        public static int DevelopmentRowWidth(int level) =>
+            level >= RunProgress.WideRowsStartLevel ? RunProgress.WideRowWidth : RunProgress.StandardRowWidth;
+
+        public static int DevelopmentBatchRows(int level) =>
+            level >= 5 ? level == 5 || level == 7 ? 5 : 6 :
+            level <= 2 ? 2 : level == 3 ? 3 : 5;
+
+        public static int DevelopmentBatchSize(int level) =>
+            DevelopmentBatchRows(level) * DevelopmentRowWidth(level);
+
+        internal static EnemyColor[] DevelopmentOpening(List<EnemyColor> colors)
+        {
+            if (colors.Count == 2 && colors.Contains(EnemyColor.Red) && colors.Contains(EnemyColor.Blue))
+                return Decode("bbrbb/rrbrr", null).Select(cell => cell.Value).ToArray();
+            return DevelopmentBatch(colors, 2, RunProgress.StandardRowWidth);
+        }
+
+        internal static EnemyColor[] DevelopmentBatch(List<EnemyColor> colors, int rows, int width)
+        {
+            if (rows < 1 || rows > GridModel.Rows || colors.Count == 0) return null;
+            var ordinary = colors.Where(color => color != EnemyColor.Orange).ToList();
+            if (ordinary.Count == 0)
+                return Enumerable.Repeat(EnemyColor.Orange, rows * width).ToArray();
+            int orangeRow = colors.Contains(EnemyColor.Orange) ? UnityEngine.Random.Range(0, rows) : -1;
+            var cells = new EnemyColor[rows * width];
+            for (int row = 0; row < rows; row++)
+                Array.Copy(DevelopmentRow(ordinary, width, row == orangeRow), 0, cells, row * width, width);
+            return cells;
+        }
+
+        internal static EnemyColor[] DevelopmentRow(List<EnemyColor> ordinary, int width, bool orange)
+        {
+            int maxRun = width < RunProgress.WideRowWidth ? 2 : width;
+            if (!orange)
+                return DecodeDevelopmentShape(ordinary, width, 3, maxRun);
+            if (ordinary.Count == 1 && width == RunProgress.StandardRowWidth)
+                return Decode("11o11", new Dictionary<char, EnemyColor> { ['1'] = ordinary[0] })
+                    .Select(cell => cell.Value).ToArray();
+            var otherCells = DecodeDevelopmentShape(ordinary, width - 1, 2, maxRun);
+            var row = new EnemyColor[width];
+            bool left = UnityEngine.Random.Range(0, 2) == 0;
+            row[left ? 0 : width - 1] = EnemyColor.Orange;
+            Array.Copy(otherCells, 0, row, left ? 1 : 0, otherCells.Length);
+            return row;
+        }
+
+        private static EnemyColor[] DecodeDevelopmentShape(List<EnemyColor> colors, int width, int maxGroups, int maxRun)
+        {
+            if (width == 0) return Array.Empty<EnemyColor>();
+            if (colors.Count == 1) maxRun = width;
+            int groups = Math.Min(maxGroups, Math.Min(colors.Count, width));
+            bool repeatFirst = groups * maxRun < width;
+            if (repeatFirst) groups++;
+            var shapes = new List<string>();
+            void Build(string shape, int group, int remaining)
+            {
+                if (group == groups)
+                {
+                    if (remaining == 0) shapes.Add(shape);
+                    return;
+                }
+                char symbol = repeatFirst && group == groups - 1 ? '1' : (char)('1' + group);
+                for (int size = 1; size <= Math.Min(maxRun, remaining); size++)
+                    Build(shape + new string(symbol, size), group + 1, remaining - size);
+            }
+            Build("", 0, width);
+            return ShapeRow(shapes, colors).Select(cell => cell.Value).ToArray();
+        }
+
         public static bool TryColor(char symbol, out EnemyColor color)
         {
             switch (char.ToLowerInvariant(symbol))

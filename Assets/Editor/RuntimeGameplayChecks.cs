@@ -54,6 +54,10 @@ namespace CandyCruisers.Editor
         public static void Run()
         {
             MetronomeCheckSettings.BeginRuntime(PendingKey);
+            SessionState.SetInt(PendingKey + ".LastStart", PlayerPrefs.GetInt(GameSession.LastRunStartLevelKey, -1));
+            SessionState.SetInt(PendingKey + ".HighestLevel", PlayerPrefs.GetInt(GameSession.HighestReachedLevelKey, -1));
+            PlayerPrefs.SetInt(GameSession.LastRunStartLevelKey, RunProgress.MinLevel);
+            PlayerPrefs.DeleteKey(GameSession.HighestReachedLevelKey);
             SessionState.SetBool("CandyCruisers.Tests.PreviousSpawnOverride", SpawnOverride.Enabled);
             SpawnOverride.Enabled = false;
             EditorSceneManager.OpenScene(GameplaySetup.ScenePath);
@@ -173,13 +177,12 @@ namespace CandyCruisers.Editor
                     var openingPosition = grid.transform.position;
                     initialMovement.Tick(10);
                     Require(initialMovement.CurrentSpeed == 0 && grid.transform.position == openingPosition, "No Greens means a stationary opening fleet");
-                    // Continue the retained dash-mode integration coverage after checking the new default.
-                    initialMovement.UseLegacyMovement = true;
                     var enemy = grid.GetComponentInChildren<GridEnemy>();
                     enemy.gameObject.SetActive(false);
                     Require(grid.Model.Count == 2 * RunProgress.StandardRowWidth - 1, "Disabled enemy unregisters");
                     enemy.gameObject.SetActive(true);
                     Require(grid.Model.Count == 2 * RunProgress.StandardRowWidth, "Re-enabled enemy registers once");
+                    grid.SetColor(enemy.Id, EnemyColor.Green);
                     player.CancelPointer();
                     player.transform.position = new Vector3(2.9f, player.transform.position.y, 0);
                     Require(player.Fire() && !player.Fire(), "Runtime shot lock");
@@ -200,15 +203,12 @@ namespace CandyCruisers.Editor
                     var voice = tongue.GetComponentInChildren<AudioSource>();
                     Require(voice.isPlaying && voice.loop && voice.pitch > initialShotPitch && voice.volume > 0,
                         "Whistle remains audible and follows extension beyond the old clip duration");
-                    grid.GetComponent<EnemyGridMovement>().Tick(.5);
-                    Require(grid.transform.position != gridStart, "Fleet moves after a complete step interval");
-                    // Freeze after the movement assertion so slow rendered frames cannot
-                    // descend into extra rows before the separate matching assertion.
-                    grid.GetComponent<EnemyGridMovement>().enabled = false;
                     phase = 2;
                 }
-                else if (phase == 2 && !tongue.Active)
+                else if (phase == 2 && !tongue.Active && grid.transform.position != gridStart)
                 {
+                    // The opening Green must move the fleet through real frame updates.
+                    grid.GetComponent<EnemyGridMovement>().enabled = false;
                     Require(player.ReadyColor.HasValue && player.Fire(), "Update returns tongue and enables next shot");
                     tongue.Tick(10);
                     grid.GetComponent<EnemyGridMovement>().enabled = false;
@@ -228,14 +228,18 @@ namespace CandyCruisers.Editor
                         "Runtime hit clears the contiguous group from scene and model: remaining=" + grid.Model.Count +
                         " expected=" + (2 * RunProgress.StandardRowWidth - matchedCount) + " playerX=" + player.transform.position.x);
                     Require(grid.GetComponent<GameSession>().Progress.Score == 10 * matchedWeight &&
-                        grid.GetComponent<GameSession>().Progress.Defeated == matchedCount, "Real hits update score and progression once");
+                        grid.GetComponent<GameSession>().Progress.EnemiesCleared == matchedCount, "Real hits update score and progression once");
                     Require(player.ReadyColor.HasValue && player.Fire(), "Can refire after successful chain");
                     tongue.Tick(10);
                     player.enabled = false;
-                    grid.GetComponent<EnemyGridMovement>().enabled = true;
+                    var movement = grid.GetComponent<EnemyGridMovement>();
+                    movement.enabled = true;
+                    grid.SetColor(grid.GetComponentsInChildren<GridEnemy>().First().Id, EnemyColor.Green);
+                    grid.OccupiedHorizontalBounds(out _, out float right);
+                    movement.AdvanceDistance(PlayerMovement.HalfWidth - right);
                     phase = 4;
                 }
-                else if (phase == 4 && grid.Model.Count > 2 * RunProgress.StandardRowWidth - matchedCount)
+                else if (phase == 4 && !grid.FormationMoving && grid.Model.Count > 2 * RunProgress.StandardRowWidth - matchedCount)
                 {
                     Require(grid.Model.Count == 3 * RunProgress.StandardRowWidth - matchedCount && grid.GetComponentsInChildren<GridEnemy>().Length == 3 * RunProgress.StandardRowWidth - matchedCount,
                         "Right sweep end descends and creates exactly five enemies");
@@ -245,9 +249,11 @@ namespace CandyCruisers.Editor
                         Require(enemy.GetComponent<EnemyAbilities>() != null, "Spawned enemies receive abilities");
                     Require(grid.GetComponentsInChildren<GridEnemy>().Count(enemy => enemy.Row > 0) == 2 * RunProgress.StandardRowWidth - matchedCount,
                         "Survivors descend without duplication");
+                    grid.OccupiedHorizontalBounds(out float left, out _);
+                    grid.GetComponent<EnemyGridMovement>().AdvanceDistance(left + PlayerMovement.HalfWidth);
                     phase = 5;
                 }
-                else if (phase == 5 && grid.Model.Count > 3 * RunProgress.StandardRowWidth - matchedCount)
+                else if (phase == 5 && !grid.FormationMoving && grid.Model.Count > 3 * RunProgress.StandardRowWidth - matchedCount)
                 {
                     Require(grid.Model.Count == 4 * RunProgress.StandardRowWidth - matchedCount && grid.GetComponentsInChildren<GridEnemy>().Length == 4 * RunProgress.StandardRowWidth - matchedCount,
                         "Left sweep end adds exactly one more row");
@@ -352,8 +358,8 @@ namespace CandyCruisers.Editor
                 else if (phase == 10 && grid.GetComponent<GameSession>().State == GameSession.RunState.Playing && !grid.FormationMoving)
                 {
                     var session = grid.GetComponent<GameSession>();
-                    int batchRows = session.Progress.BatchRows;
-                    int batchEnemies = session.Progress.BatchEnemies;
+                    int batchRows = SpawnScript.DevelopmentBatchRows(session.Progress.Level);
+                    int batchEnemies = SpawnScript.DevelopmentBatchSize(session.Progress.Level);
                     Require(grid.Model.Count == batchEnemies &&
                         grid.GetComponentsInChildren<GridEnemy>().Length == batchEnemies,
                         "Delayed refill creates the configured number of enemies");
@@ -464,12 +470,14 @@ namespace CandyCruisers.Editor
                     foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
                         if (enemy.Column != 2) enemy.gameObject.SetActive(false);
                     var sparseMovement = grid.GetComponent<EnemyGridMovement>();
-                    sparseMovement.UseLegacyMovement = true;
+                    foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
+                        if (enemy.isActiveAndEnabled) grid.SetColor(enemy.Id, EnemyColor.Green);
                     sparseMovement.ResetSweep();
-                    sparseMovement.Tick(2.5);
+                    sparseMovement.AdvanceDistance(.75);
                     Require(grid.Model.Count == 2 && sparseMovement.Direction == 1,
                         "Empty leading columns cause no descent at former full-fleet boundary");
-                    sparseMovement.Tick(7.5);
+                    sparseMovement.AdvanceDistance(2.25);
+                    grid.FinishFormationMotion();
                     Require(grid.Model.Count == 2 + RunProgress.StandardRowWidth && sparseMovement.Direction == -1,
                         "Occupied column contact triggers exactly one live descent and row");
                     foreach (var survivor in grid.GetComponentsInChildren<GridEnemy>().Where(enemy => enemy.Row > 0))
@@ -550,7 +558,10 @@ namespace CandyCruisers.Editor
                 else if (phase == 16 && EditorApplication.timeSinceStartup - gameOverAt > .3)
                 {
                     Require(grid.Model.Count == 0, "Main menu does not start enemies in the background");
-                    grid.GetComponent<GameSession>().StartRun();
+                    var session = grid.GetComponent<GameSession>();
+                    // Nested progression fixtures can save a different menu selection.
+                    session.StartLevel = RunProgress.MinLevel;
+                    session.StartRun();
                     phase = 17;
                 }
                 else if (phase == 17 && grid.GetComponent<GameSession>().State == GameSession.RunState.Playing && !grid.FormationMoving)
@@ -595,7 +606,7 @@ namespace CandyCruisers.Editor
             }
             catch (Exception error)
             {
-                MetronomeCheckSettings.EndRuntime(PendingKey);
+                RestoreRuntimeSettings();
                 SessionState.SetBool(PendingKey, false);
                 SpawnOverride.Enabled = SessionState.GetBool("CandyCruisers.Tests.PreviousSpawnOverride", false);
                 Debug.LogException(error);
@@ -605,12 +616,24 @@ namespace CandyCruisers.Editor
 
         private static void CompleteRun()
         {
-                    MetronomeCheckSettings.EndRuntime(PendingKey);
+                    RestoreRuntimeSettings();
                     SessionState.SetBool(PendingKey, false);
                     SpawnOverride.Enabled = SessionState.GetBool("CandyCruisers.Tests.PreviousSpawnOverride", false);
                     Debug.Log(previewOnly ? "Ability preview captured." :
                         "Runtime gameplay checks passed: core gameplay, abilities, restart, score and occupied-column descent with safe row alignment.");
                     EditorApplication.Exit(0);
+        }
+
+        private static void RestoreRuntimeSettings()
+        {
+            MetronomeCheckSettings.EndRuntime(PendingKey);
+            int lastStart = SessionState.GetInt(PendingKey + ".LastStart", -1);
+            int highestLevel = SessionState.GetInt(PendingKey + ".HighestLevel", -1);
+            if (lastStart < 0) PlayerPrefs.DeleteKey(GameSession.LastRunStartLevelKey);
+            else PlayerPrefs.SetInt(GameSession.LastRunStartLevelKey, lastStart);
+            if (highestLevel < 0) PlayerPrefs.DeleteKey(GameSession.HighestReachedLevelKey);
+            else PlayerPrefs.SetInt(GameSession.HighestReachedLevelKey, highestLevel);
+            PlayerPrefs.Save();
         }
 
         internal static void ObserveOpening(GameSession session)
@@ -632,20 +655,19 @@ namespace CandyCruisers.Editor
             // The preview starts from a fresh player, just like its isolated entry point.
             player.ResetForRun();
             var session = grid.GetComponent<GameSession>();
-            movement.UseLegacyMovement = false;
             session.Progress.Reset(5);
-            session.Progress.RegisterClear(session.Progress.NextThreshold - session.Progress.Defeated - 1, true);
+            ProgressionChecks.PrepareFinalFleet(session.Progress);
             var colors = new[] { EnemyColor.Blue, EnemyColor.Blue, EnemyColor.Green, EnemyColor.Red, EnemyColor.Purple, EnemyColor.Yellow };
             for (int row = 0; row < 3; row++)
             for (int column = 0; column < GridModel.Columns; column++)
                 ProgressionChecks.Add(grid, colors[(column + row * 2) % 6], column, row);
             var single = grid.View(grid.Model.At(2, 0).Id);
             grid.ClearMatchingChain(single.Id, EnemyColor.Green);
-            Require(session.Progress.Level == 5 && session.Progress.EarnedLevel == 6,
-                "Live clear banks the next level without changing active wave tuning");
+            Require(session.Progress.Level == 5 && session.Progress.ClearedFleets == session.Progress.FleetsToClear - 1,
+                "Partial clear preserves the final-fleet progress and current wave tuning");
             Require(Mathf.Abs(movement.CurrentSpeed -
                 .024f * CombatBalance.FleetSpeedMultiplier(session.Progress.Level) * grid.Model.ColorCount(EnemyColor.Green)) < .001f,
-                "Banked level progress waits to scale live fleet speed");
+                "Fleet progression waits to scale live fleet speed");
             if (previewOnly) session.Progress.RegisterClear(30, false);
             var enemies = grid.GetComponentsInChildren<GridEnemy>();
             var yellow = enemies.First(e => e.Color == EnemyColor.Yellow && e.Row == 1);

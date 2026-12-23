@@ -536,7 +536,8 @@ namespace CandyCruisers.Editor
                 framing.TickBackground(1f);
                 float levelOneSpin = Mathf.Abs(framing.BackgroundSpinAngle - levelOneStart);
                 int levelOneDirection = framing.SpinDirection;
-                session.Progress.RegisterClear(session.Progress.NextThreshold - session.Progress.Defeated, true);
+                ProgressionChecks.PrepareFinalFleet(session.Progress);
+                session.Progress.RegisterClear(1, true);
                 framing.TickBackground(.2f);
                 Check(framing.DisplayedLevel == 2 && framing.LevelTransitionRemaining > 0 &&
                     framing.DisplayedBackgroundIndex == 1 && background.sprite != firstSprite &&
@@ -551,7 +552,8 @@ namespace CandyCruisers.Editor
                 Check(Vector3.Distance(start, background.transform.localPosition) > .001f,
                     "Background drifts over time");
                 framing.SolidBlackBackground = true;
-                session.Progress.RegisterClear(session.Progress.NextThreshold - session.Progress.Defeated, true);
+                ProgressionChecks.PrepareFinalFleet(session.Progress);
+                session.Progress.RegisterClear(1, true);
                 framing.TriggerWaveSpawnEffect(); framing.TickBackground(.1f);
                 var camera = cameraObject.GetComponent<Camera>();
                 Check(camera.clearFlags == CameraClearFlags.SolidColor && camera.backgroundColor == Color.black &&

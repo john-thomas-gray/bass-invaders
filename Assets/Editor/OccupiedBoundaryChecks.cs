@@ -15,25 +15,25 @@ namespace CandyCruisers.Editor
                 movement.Tick(100);
                 Check(turns == 0 && movement.Direction == 1 && grid.transform.position.x == 0, "Empty fleet never turns or moves");
                 Fill(grid);
-                movement.Tick(2.4);
+                movement.AdvanceDistance(.72);
                 Check(turns == 0, "No turn before occupied cell reaches edge");
                 grid.Model.Remove(GridModel.Columns - 1);
-                movement.Tick(0.1);
+                movement.AdvanceDistance(.03);
                 Check(turns == 0 && movement.Direction == 1, "Removing leading column postpones turnaround");
-                movement.Tick(2.5);
+                movement.AdvanceDistance(.75);
                 Near(grid.transform.position.x, 1.5f, "Extra travel equals one empty column");
                 Check(turns == 1 && movement.Direction == -1, "Turns when next occupied column touches border");
                 grid.Model.Remove(0);
-                movement.Tick(10);
+                movement.AdvanceDistance(3);
                 Near(grid.transform.position.x, -1.5f, "Empty left column extends leftward travel");
                 Check(turns == 2 && movement.Direction == 1, "Both sides use live occupancy");
             });
             WithFleet((grid, movement) =>
             {
-                grid.Model.TryAdd(1, EnemyColor.Red, GridModel.Columns - 1, 9);
+                grid.Model.TryAdd(1, EnemyColor.Green, GridModel.Columns - 1, 9);
                 int turns = 0;
                 movement.SweepEnded += () => turns++;
-                movement.Tick(2.5);
+                movement.AdvanceDistance(.75);
                 Check(turns == 1, "Enemy anywhere in the column counts");
             });
             foreach (int frames in new[] { 1, 600, 1200, 2400 })
@@ -42,7 +42,10 @@ namespace CandyCruisers.Editor
                     Fill(grid);
                     int turns = 0;
                     movement.SweepEnded += () => turns++;
-                    for (int i = 0; i < frames; i++) movement.Tick(20.0 / frames);
+                    var settings = new SerializedObject(movement);
+                    settings.FindProperty("speed").floatValue = .15f / (AbilityBeatClock.DefaultBeatSeconds * .08f * GridModel.Columns);
+                    settings.ApplyModifiedPropertiesWithoutUndo();
+                    for (int i = 0; i < frames; i++) movement.Tick(40.0 * AbilityBeatClock.DefaultBeatSeconds / frames);
                     Near(grid.transform.position.x, 0, "Large and small frames agree");
                     Check(turns == 4 && movement.Direction == 1, "Every real contact fires once");
                 });
@@ -91,13 +94,14 @@ namespace CandyCruisers.Editor
         {
             WithFleet((grid, movement) =>
             {
+                var green = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Green Enemy.prefab");
                 var blue = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Blue Enemy.prefab");
                 var red = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Red Enemy.prefab");
-                var obj = UnityEngine.Object.Instantiate(blue, grid.transform);
+                var obj = UnityEngine.Object.Instantiate(green, grid.transform);
                 var enemy = obj.AddComponent<GridEnemy>();
-                enemy.Configure(EnemyColor.Blue, left ? 3 : 2, 0);
+                enemy.Configure(EnemyColor.Green, left ? 3 : 2, 0);
                 grid.Register(enemy);
-                if (left) movement.Tick(7.5); // Column 3 touches the right edge, then heads left.
+                if (left) movement.AdvanceDistance(2.25); // Column 3 touches the right edge, then heads left.
                 var spawner = grid.gameObject.AddComponent<EnemyRowSpawner>();
                 spawner.Configure(blue, red);
                 int turns = 0;
@@ -108,22 +112,22 @@ namespace CandyCruisers.Editor
                     Near(enemy.transform.position.x, before, "Reindexing does not jump survivor sideways");
                     turns++;
                 };
-                movement.Tick(left ? 17.5 : 10);
+                movement.AdvanceDistance(left ? 5.25 : 3);
                 Check(turns == 1 && grid.Model.Count == 1 + RunProgress.StandardRowWidth && enemy.Row == 1, "Exactly one descent and five new enemies");
                 Check(enemy.Column == (left ? 0 : RunProgress.StandardRowWidth - 1), "Survivor labels align to contacted side");
                 grid.OccupiedHorizontalBounds(out float min, out float max);
                 Check(min >= -3.0001f && max <= 3.0001f, "Expanded row stays within playfield");
-                Check(grid.Model.At(enemy.Column, 1).Id == enemy.Id && grid.Model.ColorCount(EnemyColor.Blue) >= 1,
+                Check(grid.Model.At(enemy.Column, 1).Id == enemy.Id && grid.Model.ColorCount(EnemyColor.Green) == 1,
                     "Identity and occupancy survive reindexing");
             });
         }
 
         private static void Fill(EnemyGrid grid)
-        { for (int col = 0; col < GridModel.Columns; col++) grid.Model.TryAdd(col, EnemyColor.Blue, col, 0); }
+        { for (int col = 0; col < GridModel.Columns; col++) grid.Model.TryAdd(col, EnemyColor.Green, col, 0); }
         private static void WithFleet(Action<EnemyGrid, EnemyGridMovement> test)
         {
             var root = new GameObject("Occupied boundary fixture", typeof(EnemyGrid), typeof(EnemyGridMovement));
-            try { root.GetComponent<EnemyGridMovement>().UseLegacyMovement = true; test(root.GetComponent<EnemyGrid>(), root.GetComponent<EnemyGridMovement>()); }
+            try { test(root.GetComponent<EnemyGrid>(), root.GetComponent<EnemyGridMovement>()); }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
         private static void Near(float value, float expected, string message) => Check(Mathf.Abs(value - expected) < 0.001f, message);

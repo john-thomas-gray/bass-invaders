@@ -1148,8 +1148,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CandyCruisers.EnemyGridMovement
   speed: 0.3
-  useGreenDashes: 0
-  stepDistance: 0.15
 --- !u!4 &1463775469
 Transform:
   m_ObjectHideFlags: 0

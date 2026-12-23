@@ -46,7 +46,7 @@ namespace CandyCruisers
             special && color != EnemyColor.Orange ? SpecialSprite : Prefab(color)?.GetComponentInChildren<SpriteRenderer>()?.sprite;
         public int Level => GetComponent<GameSession>()?.Progress.Level ?? 1;
         public int CurrentRowWidth => Fleet.RemainingCount > 0 && Fleet.ActivePlan != null ?
-            Fleet.ActivePlan.Columns : RunProgress.RowWidthForLevel(Level);
+            Fleet.ActivePlan.Columns : SpawnScript.DevelopmentRowWidth(Level);
         public void ApplyAppearance(GridEnemy enemy)
         {
             var color = enemy.GetComponent<EnemyAbilities>()?.AbilityColor ?? enemy.Color;
@@ -66,7 +66,7 @@ namespace CandyCruisers
             var eligible = new System.Collections.Generic.List<EnemyColor>();
             foreach (EnemyColor color in System.Enum.GetValues(typeof(EnemyColor)))
             {
-                bool allowed = RunProgress.IsUnlocked(color, Level);
+                bool allowed = SpawnScript.IsDevelopmentColorUnlocked(color, Level);
 #if UNITY_EDITOR
                 if (SpawnOverride.Enabled) allowed = SpawnOverride.Allows(color);
 #endif
@@ -310,7 +310,7 @@ namespace CandyCruisers
         public FleetPlan PlanNextFleet()
         {
             if (!UsesLevelDefinition)
-                return SnapshotPlan(Level == RunProgress.MinLevel ? PlanOpening() : PlanBatch(GetComponent<GameSession>().Progress.BatchRows));
+                return SnapshotPlan(Level == RunProgress.MinLevel ? PlanOpening() : PlanBatch(SpawnScript.DevelopmentBatchRows(Level)));
             var definition = Definition;
             var errors = definition.ValidationErrors();
             if (errors.Count > 0) { Debug.LogError(string.Join(" ", errors), this); return null; }
@@ -353,112 +353,11 @@ namespace CandyCruisers
             return SpawnBatch(PlanBatch(rows));
         }
 
-        public EnemyColor[] PlanOpening()
-        {
-            var colors = SpawnColors(true);
-            if (colors.Count != 2 || !colors.Contains(EnemyColor.Red) || !colors.Contains(EnemyColor.Blue))
-                return PlanBatch(2, RunProgress.StandardRowWidth);
-            return RedBlueOpening();
-        }
+        public EnemyColor[] PlanOpening() =>
+            SpawnScript.DevelopmentOpening(SpawnColors(true));
 
-        private static EnemyColor[] RedBlueOpening()
-        {
-            int rowWidth = RunProgress.StandardRowWidth;
-            var plan = new EnemyColor[2 * rowWidth];
-            for (int i = 0; i < plan.Length; i++)
-                plan[i] = ((i % rowWidth != rowWidth / 2) == (i / rowWidth == 0))
-                    ? EnemyColor.Blue : EnemyColor.Red;
-            return plan;
-        }
-
-        public EnemyColor[] PlanBatch(int rows)
-        {
-            return PlanBatch(rows, RunProgress.RowWidthForLevel(Level));
-        }
-
-        private EnemyColor[] PlanBatch(int rows, int rowWidth)
-        {
-            var colors = SpawnColors(true);
-            if (rows < 1 || rows > GridModel.Rows || colors.Count == 0) return null;
-            rowWidth = Mathf.Clamp(rowWidth, 1, GridModel.Columns);
-            var plan = new EnemyColor[rows * rowWidth];
-            bool orange = colors.Remove(EnemyColor.Orange);
-            if (colors.Count == 0)
-            {
-                // The spawn cap leaves just one occupied slot for an Orange-only override.
-                for (int i = 0; i < plan.Length; i++) plan[i] = EnemyColor.Orange;
-                return plan;
-            }
-            int orangeRow = orange ? Random.Range(0, rows) : -1;
-            for (int row = 0; row < rows; row++)
-                System.Array.Copy(row == orangeRow ? PlanOrangeRow(colors, rowWidth) : PlanRow(colors, rowWidth),
-                    0, plan, row * rowWidth, rowWidth);
-            return plan;
-        }
-
-        private static EnemyColor[] PlanOrangeRow(System.Collections.Generic.List<EnemyColor> colors, int rowWidth)
-        {
-            var row = new EnemyColor[rowWidth];
-            if (rowWidth < RunProgress.WideRowWidth && colors.Count == 1)
-            {
-                // AAOAA keeps the unique Orange and caps both ordinary runs at two.
-                for (int column = 0; column < rowWidth; column++)
-                    row[column] = column == rowWidth / 2 ? EnemyColor.Orange : colors[0];
-                return row;
-            }
-            bool left = Random.Range(0, 2) == 0;
-            row[left ? 0 : rowWidth - 1] = EnemyColor.Orange;
-            if (rowWidth > 1) System.Array.Copy(PlanRow(colors, rowWidth - 1, 2, null,
-                MaxRunLengthForWidth(rowWidth)), 0, row, left ? 1 : 0, rowWidth - 1);
-            return row;
-        }
-
-        private static int MaxRunLengthForWidth(int rowWidth) => rowWidth < RunProgress.WideRowWidth ? 2 : rowWidth;
-
-        private static EnemyColor[] PlanRow(System.Collections.Generic.List<EnemyColor> eligible, int rowWidth, int maxGroups = 3,
-            System.Collections.Generic.List<EnemyColor> required = null, int maxRunLength = 0)
-        {
-            var colors = new System.Collections.Generic.List<EnemyColor>(eligible);
-            rowWidth = Mathf.Clamp(rowWidth, 1, GridModel.Columns);
-            if (maxRunLength == 0) maxRunLength = MaxRunLengthForWidth(rowWidth);
-            // A single eligible color cannot fill a row without exceeding the cap.
-            if (colors.Count == 1) maxRunLength = rowWidth;
-            int groups = Mathf.Min(maxGroups, colors.Count, rowWidth);
-            if (required != null)
-                for (int i = 0; i < required.Count; i++)
-                {
-                    int index = colors.IndexOf(required[i]);
-                    var swap = colors[i]; colors[i] = colors[index]; colors[index] = swap;
-                }
-            // Select distinct colors first so required colors retain their guaranteed appearance.
-            for (int i = 0; i < groups; i++)
-            {
-                int selected = required != null && i < required.Count ? i : Random.Range(i, colors.Count);
-                var swap = colors[i]; colors[i] = colors[selected]; colors[selected] = swap;
-            }
-            var runColors = colors.GetRange(0, groups);
-            // Five slots with two colors need three runs: ABA or BAB.
-            if (groups * maxRunLength < rowWidth)
-            {
-                if (Random.Range(0, 2) == 0) runColors.Reverse();
-                runColors.Add(runColors[0]);
-            }
-            groups = runColors.Count;
-            var sizes = new int[groups];
-            for (int i = 0; i < groups; i++) sizes[i] = 1;
-            var expandable = new System.Collections.Generic.List<int>();
-            for (int i = 0; i < groups; i++) if (runColors[i] != EnemyColor.Orange && maxRunLength > 1) expandable.Add(i);
-            for (int i = groups; i < rowWidth; i++)
-            {
-                int selected = expandable[Random.Range(0, expandable.Count)];
-                if (++sizes[selected] >= maxRunLength) expandable.Remove(selected);
-            }
-            var row = new EnemyColor[rowWidth];
-            int column = 0;
-            for (int group = 0; group < groups; group++)
-                for (int i = 0; i < sizes[group]; i++) row[column++] = runColors[group];
-            return row;
-        }
+        public EnemyColor[] PlanBatch(int rows) =>
+            SpawnScript.DevelopmentBatch(SpawnColors(true), rows, SpawnScript.DevelopmentRowWidth(Level));
 
         public bool SpawnBatch(EnemyColor[] plan)
         {
@@ -507,7 +406,7 @@ namespace CandyCruisers
         public int RowWidthForPlan(EnemyColor[] plan)
         {
             if (plan == null || plan.Length == 0) return 0;
-            int rowWidth = RunProgress.RowWidthForLevel(Level);
+            int rowWidth = SpawnScript.DevelopmentRowWidth(Level);
             if (plan.Length % rowWidth == 0 && plan.Length / rowWidth <= GridModel.Rows) return rowWidth;
             if (plan.Length % RunProgress.StandardRowWidth == 0 && plan.Length / RunProgress.StandardRowWidth <= GridModel.Rows)
                 return RunProgress.StandardRowWidth;
@@ -526,7 +425,7 @@ namespace CandyCruisers
                 if (orange) QueueSpawn(EnemyColor.Orange, Random.Range(0, rowWidth), row);
                 return;
             }
-            var plan = orange ? PlanOrangeRow(colors, rowWidth) : PlanRow(colors, rowWidth);
+            var plan = SpawnScript.DevelopmentRow(colors, rowWidth, orange);
             SpawnPlannedRow(plan, row);
         }
 

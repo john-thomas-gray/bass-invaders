@@ -49,7 +49,7 @@ namespace CandyCruisers.Editor
                 for (int sample = 0; sample < 80; sample++)
                     Verify(spawner.PlanBatch(2), SpawnOverride.Types, RunProgress.StandardRowWidth);
                 while (session.Progress.Level < RunProgress.WideRowsStartLevel)
-                    session.Progress.RegisterClear(session.Progress.NextThreshold - session.Progress.Defeated, true);
+                    session.Progress.RegisterClear(1, true);
                 SpawnOverride.Types = 31;
                 Check(spawner.CurrentRowWidth == RunProgress.WideRowWidth, "Level seven uses six-wide rows");
                 Verify(spawner.PlanBatch(2), SpawnOverride.Types, RunProgress.WideRowWidth);

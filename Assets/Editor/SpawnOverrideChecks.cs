@@ -49,6 +49,30 @@ namespace CandyCruisers.Editor
                 SpawnOverride.Types = 1 << (int)EnemyColor.Yellow;
                 spawner.ConfigureNewTypes(null, null, null);
                 Check(!spawner.SpawnBatchAndLand(3) && grid.Model.Count == 0, "Unavailable selection cannot spawn unintended colors");
+                spawner.ConfigureNewTypes(Prefab(EnemyColor.Green), Prefab(EnemyColor.Purple), Prefab(EnemyColor.Yellow), Prefab(EnemyColor.Orange));
+                var session = root.AddComponent<GameSession>();
+                session.LevelCatalog = LevelCatalog.Load(Resources.Load<TextAsset>("LevelMap"));
+                session.Progress.Reset();
+                var overridePlan = spawner.PlanNextFleet();
+                Check(overridePlan != null && overridePlan.Colors.Count == 1 && overridePlan.Contains(EnemyColor.Yellow),
+                    "Spawn Overrides replaces the authored opening palette");
+                Check(spawner.SpawnBatchAndLand(overridePlan) && grid.Model.ColorCount(EnemyColor.Yellow) == overridePlan.CellCount,
+                    "Override opening materializes only the requested color");
+                session.Progress.RegisterClear(1, false);
+                Check(session.Progress.ClearedFleets == 0, "Override partial clears use normal fleet progression");
+                session.Progress.RegisterClear(1, true);
+                Check(session.Progress.ClearedFleets == 1 && session.Progress.Level == 1, "Override full clears count toward the authored fleet target");
+                Empty(grid);
+                SpawnOverride.Types = 1 << (int)EnemyColor.Orange;
+                Check(spawner.SpawnBatchAndLand(spawner.PlanNextFleet()) && grid.Model.Count == 1 &&
+                    grid.Model.ColorCount(EnemyColor.Orange) == 1,
+                    "Orange-only override materializes exactly one Orange");
+                Empty(grid);
+                SpawnOverride.Enabled = false;
+                var authoredPlan = spawner.PlanNextFleet();
+                Check(authoredPlan != null && authoredPlan.Contains(EnemyColor.Red) && !authoredPlan.Contains(EnemyColor.Yellow),
+                    "Disabling Spawn Overrides restores authored fleet selection");
+
             }
             finally
             {

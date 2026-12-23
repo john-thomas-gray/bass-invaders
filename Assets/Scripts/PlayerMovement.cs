@@ -916,8 +916,9 @@ namespace CandyCruisers
             touchPointer = isTouch;
             pointerDragging = false;
             pointerMovedCharacter = false;
-            nearTouchStart = IsTouchShootPosition(position, view.WorldToScreenPoint(transform.position),
-                CurrentTouchFireRangePixels(), TouchShootUpperScreenY());
+            nearTouchStart = (grid == null || !grid.SpecialFleetEntering) &&
+                IsTouchShootPosition(position, view.WorldToScreenPoint(transform.position),
+                    CurrentTouchFireRangePixels(), TouchShootUpperScreenY());
             movingToTarget = false;
             fireOnArrival = false;
             pointerStart = position;

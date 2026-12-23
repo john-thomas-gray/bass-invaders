@@ -484,9 +484,6 @@ namespace CandyCruisers
                 }
                 soundEffects?.PlayCue(SoundEffect.LevelUp);
                 feedback += "  /  Level " + RunProgress.LevelLabel(Progress.Level);
-                foreach (EnemyColor color in System.Enum.GetValues(typeof(EnemyColor)))
-                    if (CurrentLevelDefinition == null && RunProgress.UnlockLevel(color) > before && RunProgress.UnlockLevel(color) <= Progress.Level)
-                        feedback += "  /  " + color + " unlocked";
             }
             feedbackRemaining = 3f;
         }
@@ -1194,7 +1191,7 @@ namespace CandyCruisers
                 return;
             }
             ElapsedRoundSeconds += Mathf.Max(0, seconds);
-            if (State == RunState.Playing) player.TickLifeRewardHandoff(seconds);
+            if (State == RunState.Playing) player?.TickLifeRewardHandoff(seconds);
             if (CheckPlayerContact()) return;
             feedbackRemaining = Mathf.Max(0, feedbackRemaining - Mathf.Max(0, seconds));
             if (State != RunState.Refilling) return;
@@ -2752,17 +2749,10 @@ namespace CandyCruisers
         public static bool ShouldDrawComboMultiplier(int multiplier) => multiplier > 1;
         public static Rect LevelProgressFillRect(Rect bar, float fraction) =>
             new Rect(bar.x, bar.y, bar.width * Mathf.Clamp01(fraction), bar.height);
-        public static Rect LevelProgressBankedRect(Rect bar, float fraction) =>
-            new Rect(bar.x, bar.y + bar.height * .55f, bar.width * Mathf.Clamp01(fraction), Mathf.Max(2, bar.height * .45f));
-        public static Rect LevelProgressSolidRect(Rect bar, bool pending, float pulse)
+        public static Rect LevelProgressSolidRect(Rect bar, float pulse)
         {
-            float expansion = (pending ? 3 : LevelProgressPulseExpansion) * Mathf.Clamp01(pulse);
+            float expansion = LevelProgressPulseExpansion * Mathf.Clamp01(pulse);
             return new Rect(bar.x, bar.y - expansion, bar.width, bar.height + expansion * 2);
-        }
-        public static Rect LevelProgressGlowRect(Rect bar, float pulse)
-        {
-            float expansion = Mathf.Lerp(3, 8, Mathf.Clamp01(pulse));
-            return new Rect(bar.x, bar.y - expansion * .55f, bar.width, bar.height + expansion * 1.1f);
         }
 
         public const float LevelProgressBaseHeight = 9f * 1.5f;
@@ -2801,28 +2791,13 @@ namespace CandyCruisers
             var progressBar = new Rect(x, progressY, width, LevelProgressBaseHeight);
             var progressMatrix = GUI.matrix;
             GUIUtility.ScaleAroundPivot(new Vector2(1, MagicTextGrowthScale), progressBar.center);
-            var solidBar = LevelProgressSolidRect(progressBar, Progress.LevelUpPending, pulse);
+            var solidBar = LevelProgressSolidRect(progressBar, pulse);
             GUI.color = new Color(.3f, .4f, .45f, .7f * opacity);
             GUI.DrawTexture(solidBar, Texture2D.whiteTexture);
             var progressColor = ProgressBarColor;
-            if (Progress.LevelUpPending)
-            {
-                var glowColor = progressColor;
-                glowColor.a = Mathf.Lerp(.16f, .46f, pulse) * opacity;
-                GUI.color = glowColor;
-                GUI.DrawTexture(LevelProgressGlowRect(progressBar, pulse), Texture2D.whiteTexture);
-                progressColor = Color.Lerp(progressColor, Color.white, Mathf.Lerp(.2f, .48f, pulse));
-            }
             progressColor.a *= opacity;
             GUI.color = progressColor;
             GUI.DrawTexture(LevelProgressFillRect(solidBar, Progress.ActiveLevelProgressFraction), Texture2D.whiteTexture);
-            if (Progress.LevelUpPending && Progress.BankedLevelProgressFraction > 0)
-            {
-                var banked = Color.Lerp(progressColor, Color.white, .45f);
-                banked.a = Mathf.Lerp(.65f, 1f, pulse) * opacity;
-                GUI.color = banked;
-                GUI.DrawTexture(LevelProgressBankedRect(solidBar, Progress.BankedLevelProgressFraction), Texture2D.whiteTexture);
-            }
             GUI.matrix = progressMatrix;
             var activeColors = DisplayedColorClearBarColors;
             IReadOnlyList<EnemyColor> colors = barLayoutAnimation.Active ? barLayoutAnimation.Colors : activeColors;

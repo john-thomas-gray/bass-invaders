@@ -489,6 +489,8 @@ namespace CandyCruisers
                 var abilities = enemy.GetComponent<EnemyAbilities>();
                 if (abilities == null) abilities = enemy.gameObject.AddComponent<EnemyAbilities>();
                 abilities.Configure(enemy, missilePrefab, shieldSprite);
+                var session = GetComponent<GameSession>();
+                abilities.Suspended = session != null && (session.IsPaused || session.State != GameSession.RunState.Playing);
             }
             return true;
         }

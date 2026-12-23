@@ -591,7 +591,6 @@ namespace CandyCruisers
             spawner.enabled = false;
             var movement = Grid.GetComponent<EnemyGridMovement>();
             movement.ResetSweep();
-            movement.UseLegacyMovement = false;
             Grid.OccupiedHorizontalBounds(out _, out float right);
             // The first active special reaches the right edge on beat five.
             // The second active special starts the next beat moving left.

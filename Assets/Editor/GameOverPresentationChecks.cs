@@ -477,6 +477,13 @@ namespace CandyCruisers.Editor
                 var framing = camera.GetComponent<GameplayFraming>();
                 var previousTarget = camera.targetTexture;
                 var previousActive = RenderTexture.active;
+                // The cabinet is drawn above the world cover and fades through its session.
+                var frame = UnityEngine.Object.FindFirstObjectByType<PlayfieldFrame>();
+                var sceneSession = frame != null ? UnityEngine.Object.FindFirstObjectByType<GameSession>() : null;
+                var stateProperty = typeof(GameSession).GetProperty("State");
+                var deathElapsedField = typeof(GameSession).GetField("deathElapsed", BindingFlags.Instance | BindingFlags.NonPublic);
+                var previousState = sceneSession != null ? sceneSession.State : default;
+                var previousDeathElapsed = sceneSession != null ? deathElapsedField.GetValue(sceneSession) : null;
                 try
                 {
                     foreach (var size in new[] { new Vector2Int(320, 480), new Vector2Int(540, 960), new Vector2Int(960, 540) })
@@ -502,6 +509,12 @@ namespace CandyCruisers.Editor
                                 foreach (float opacity in new[] { 0f, .5f, 1f })
                                 {
                                     cover.Present(opacity);
+                                    if (sceneSession != null)
+                                    {
+                                        stateProperty.SetValue(sceneSession, GameSession.RunState.Dying);
+                                        deathElapsedField.SetValue(sceneSession, opacity * sceneSession.GameOverBlackoutSeconds);
+                                        frame.Refresh(0);
+                                    }
                                     var position = holdingPlayer ? playerArt.position : cue.transform.position;
                                     var center = camera.WorldToViewportPoint(position);
                                     var edge = camera.WorldToViewportPoint(position + new Vector3(1.2f, 1.2f));
@@ -543,6 +556,12 @@ namespace CandyCruisers.Editor
                 }
                 finally
                 {
+                    if (sceneSession != null)
+                    {
+                        stateProperty.SetValue(sceneSession, previousState);
+                        deathElapsedField.SetValue(sceneSession, previousDeathElapsed);
+                        frame.Refresh(0);
+                    }
                     cover.HoldPlayer(playerArt);
                     framing.SetWaveCrunch(0);
                     framing.Refresh();

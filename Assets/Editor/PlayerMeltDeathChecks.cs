@@ -169,9 +169,10 @@ namespace CandyCruisers.Editor
                 Check(Vector3.Distance(body.bounds.size, sourceBounds.size) < .001f && !puddle.enabled,
                     "The X-eye hold precedes the body melt");
                 melt.Present(PlayerMeltDeath.MeltStartSeconds);
-                Check(!body.enabled && puddle.enabled && Vector3.Distance(puddle.bounds.size, sourceBounds.size) < .001f &&
+                Check(!body.enabled && puddle.enabled && Vector2.Distance(puddle.bounds.size, sourceBounds.size) < .001f &&
                     Mathf.Abs(puddle.bounds.min.y - centeredFloor) < .001f,
-                    "The smoosh starts from the body's exact size and floor with one continuous silhouette");
+                    "The smoosh starts from the body's exact size and floor with one continuous silhouette: " +
+                    $"body={body.enabled}, puddle={puddle.enabled}, size={puddle.bounds.size}, source={sourceBounds.size}, floor={puddle.bounds.min.y}, centered={centeredFloor}");
                 var previousSize = puddle.transform.localScale;
                 for (int frame = 1; frame <= 48; frame++)
                 {

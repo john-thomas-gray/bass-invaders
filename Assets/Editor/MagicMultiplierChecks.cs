@@ -30,7 +30,7 @@ namespace CandyCruisers.Editor
                 for (int i = 0; tongue.Active && i < 1000; i++) tongue.Tick(step, grid);
                 Check(!tongue.Active && tongue.MagicMultiplier == 5 && grid.Model.Count == (fullClear ? 0 : 1),
                     "Magic shot destroys the 3, 1 and 4 enemy chains exactly once");
-                Check(weights.SequenceEqual(new[] { 5, 1, 16 }) && progress.Score == 220 + (fullClear ? 1200 : 0) && progress.Defeated == 8,
+                Check(weights.SequenceEqual(new[] { 5, 1, 16 }) && progress.Score == 220 + (fullClear ? 1200 : 0) && progress.EnemiesCleared == 8,
                     "Only qualifying chains advance multipliers; singleton awards base points");
                 if (Application.isPlaying)
                 {

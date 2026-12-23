@@ -129,7 +129,7 @@ namespace CandyCruisers.Editor
                     dance.Tick(.17f, music);
                     character.RefreshBeat(beat, true);
                     bool onBeat = beat == Mathf.Floor(beat);
-                    var bar = GameSession.LevelProgressSolidRect(resting, false, GameplayMusicPlayer.BeatPulse(beat));
+                    var bar = GameSession.LevelProgressSolidRect(resting, GameplayMusicPlayer.BeatPulse(beat));
                     Check(Mathf.Abs(dance.Beat - beat) < .0001f &&
                         Mathf.Abs(dance.Scale - (onBeat ? 1.09f : 1)) < .0001f,
                         "Extra lives use the main music beat even after a seek or without audible playback");

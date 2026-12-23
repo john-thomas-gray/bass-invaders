@@ -6,15 +6,10 @@ namespace CandyCruisers
     public sealed class EnemyGridMovement : MonoBehaviour
     {
         [SerializeField, Min(0f)] private float speed = 0.3f;
-        [UnityEngine.Serialization.FormerlySerializedAs("useGreenDashes")]
-        [SerializeField] private bool useLegacyMovement;
-        [SerializeField, Min(.001f)] private float stepDistance = .15f;
-        private double bankedDistance;
         private readonly System.Collections.Generic.List<int> greenOrder = new();
         private readonly System.Collections.Generic.HashSet<int> liveGreens = new();
         private readonly System.Collections.Generic.HashSet<int> pulsedGreens = new();
         public event System.Action<int> GreenPulsed;
-        public bool UseLegacyMovement { get => useLegacyMovement; set => useLegacyMovement = value; }
         private Vector3 origin;
         private bool initialized;
         private EnemyGrid grid;
@@ -28,7 +23,7 @@ namespace CandyCruisers
         public int Direction { get; private set; } = 1;
         public float CurrentSpeed => speed * CombatBalance.FleetSpeedMultiplier(GetComponent<GameSession>()?.Progress.Level ?? 1)
             // Keep the original beat cadence; each Green contributes 80% of its former distance.
-            * (useLegacyMovement ? 1 : .08f * GetComponent<EnemyGrid>().MovementGreenCount);
+            * .08f * GetComponent<EnemyGrid>().MovementGreenCount;
         public event System.Action SweepEnded;
 
         private void Awake() => Initialize();
@@ -45,7 +40,6 @@ namespace CandyCruisers
             Initialize();
             grid.FinishFormationMotion();
             Direction = 1;
-            bankedDistance = 0;
             beatPosition = 0;
             beatClockInitialized = false;
             beatClockUsesMusic = false;
@@ -73,40 +67,12 @@ namespace CandyCruisers
             if (grid.FormationMoving)
             {
                 grid.TickFormationMotion((float)seconds);
-                if (!useLegacyMovement)
-                    lastMovementBeat = (int)System.Math.Floor(AdvanceBeatClock(seconds, CurrentBeatDuration, out _));
+                lastMovementBeat = (int)System.Math.Floor(AdvanceBeatClock(seconds, CurrentBeatDuration, out _));
                 GetComponent<GameSession>()?.CheckPlayerContact();
                 return;
             }
             if (speed <= 0) return;
-            if (!useLegacyMovement) { TickGreenBeatMovement(seconds); return; }
-            TickLegacyMovement(seconds);
-        }
-
-        private void TickLegacyMovement(double seconds)
-        {
-            int version = resetVersion;
-            // Integrate the existing speed, spending distance only on discrete steps.
-            while (seconds > 0 && enabled && version == resetVersion)
-            {
-                float currentSpeed = CurrentSpeed;
-                if (currentSpeed <= 0 || !grid.OccupiedHorizontalBounds(out float left, out float right) ||
-                    right - left >= 2f * PlayerMovement.HalfWidth)
-                { if (grid.Fleet.Count == 0) { bankedDistance = 0; greenOrder.Clear(); pulsedGreens.Clear(); } return; }
-                double distance = System.Math.Max(0, Direction > 0 ? PlayerMovement.HalfWidth - right : left + PlayerMovement.HalfWidth);
-                double step = System.Math.Min(System.Math.Max(.001, stepDistance), distance);
-                double untilStep = System.Math.Max(0, step - bankedDistance) / currentSpeed;
-                if (seconds + .000001 < untilStep)
-                {
-                    bankedDistance += seconds * currentSpeed;
-                    return;
-                }
-                bankedDistance = System.Math.Max(0, bankedDistance - step);
-                seconds = System.Math.Max(0, seconds - untilStep);
-                if (step > 0) PulseNextGreen();
-                AdvanceDistance(step);
-                if (grid.FormationMoving) return;
-            }
+            TickGreenBeatMovement(seconds);
         }
 
         private void TickGreenBeatMovement(double seconds)
@@ -224,7 +190,7 @@ namespace CandyCruisers
         {
             Initialize();
             if (!enabled || grid.FormationMoving || remaining < 0 || double.IsNaN(remaining) || double.IsInfinity(remaining)) return;
-            if (!useLegacyMovement && grid.MovementGreenCount == 0) return;
+            if (grid.MovementGreenCount == 0) return;
             int version = resetVersion;
             while (remaining >= 0 && enabled && version == resetVersion)
             {
@@ -245,7 +211,7 @@ namespace CandyCruisers
                 if (remaining <= 0 || grid.FormationMoving) return;
                 // A callback may spawn, reindex, end the run, or reset the fleet.
                 // Re-read occupancy before spending the frame's remaining movement.
-                if (!useLegacyMovement && grid.MovementGreenCount == 0) return;
+                if (grid.MovementGreenCount == 0) return;
             }
         }
 

@@ -1,4 +1,4 @@
-# Candy Cruisers V1.2.0
+# Candy Cruisers V1.2.1
 
 Unity rebuild in `john-thomas-gray/bass-invaders` (formerly `john-thomas-gray/color-chameleon`).
 The previous version remains available at the `legacy-v1` tag and in the local

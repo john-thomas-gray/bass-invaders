@@ -30,7 +30,7 @@ namespace CandyCruisers.Editor
         public static void Run()
         {
             CheckOrangeAppearance();
-            Check(!RunProgress.IsUnlocked(EnemyColor.Orange, 8) && RunProgress.IsUnlocked(EnemyColor.Orange, 9), "Orange unlocks at nine");
+            Check(!SpawnScript.IsDevelopmentColorUnlocked(EnemyColor.Orange, 8) && SpawnScript.IsDevelopmentColorUnlocked(EnemyColor.Orange, 9), "Orange unlocks at nine");
             var model = new GridModel();
             Check(model.TryAdd(1, EnemyColor.Orange, 0, 0), "Add first Orange");
             Check(!model.TryAdd(2, EnemyColor.Orange, 1, 0) && !model.TryAdd(2, EnemyColor.Orange, 0, 1), "Spawn rejects orthogonal Orange adjacency");
@@ -139,7 +139,7 @@ namespace CandyCruisers.Editor
                 music.PreviewTime = AbilityBeatClock.DefaultBeatSeconds;
                 grid.TickRetreat(0);
                 Check(grid.Model.ColorCount(EnemyColor.Orange) == 0 && grid.Model.Count == 1, "Retreat detonates all touching Oranges only");
-                Check(session.Progress.Score == oranges * 50 && session.Progress.Defeated == oranges && ordinaryClears == 0,
+                Check(session.Progress.Score == oranges * 50 && session.Progress.EnemiesCleared == oranges && ordinaryClears == 0,
                     "Retreat awards exactly five base points per Orange, without borrowing shot combo");
                 Check(session.Progress.ComboStreak == 2 && session.Progress.ActiveComboMultiplier == 3,
                     "Environmental Orange bursts cannot advance an active shot's combo");

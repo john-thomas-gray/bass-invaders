@@ -352,7 +352,6 @@ namespace CandyCruisers.Editor
                 music.PreviewTime = .15f;
                 var spawner = grid.GetComponent<EnemyRowSpawner>();
                 var movement = grid.GetComponent<EnemyGridMovement>();
-                movement.UseLegacyMovement = true;
                 for (int fleet = 0; fleet < 2; fleet++)
                 {
                     float start = music.PlaybackSeconds;

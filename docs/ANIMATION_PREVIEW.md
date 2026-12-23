@@ -25,8 +25,7 @@ Green tempo arrows, Purple summon, Yellow imitation, Orange burst, and
 missile-following eyes.
 
 - Menu Arrival ends on the idle menu. Start Game starts there and holds on gameplay afterward.
-- Idle begins with partial progress and two powered bars, then shows the real
-  pending-level beat flash with partially banked progress.
+- Idle begins with partial progress and two powered bars, showing the beat-driven level bar and completed-fleet progress.
 - Tongue, Magic Tongue and Shield Deflection each run stationary, rightward,
   leftward, stopping and reversing shots through the actual player firing path.
   Magic clears singles and multiple groups, earns bars and ends with a depowering miss.

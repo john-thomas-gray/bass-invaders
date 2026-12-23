@@ -15,8 +15,7 @@ The current scene uses an unrotated grid with positive horizontal scale.
 Horizontal average speed is proportional to the live Green count: 0.024 world
 units per second per Green, multiplied by level scaling. Zero Greens means no
 motion. The numerical timing examples below assume one Green at level-one
-speed. `UseGreenDashes` retains the previous nonzero-base-speed mode, disabled
-by default.
+speed.
 
 ### Beat-Locked Ticks
 

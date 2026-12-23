@@ -207,8 +207,9 @@ Every later level requires 4 clears. Incoming enemies and Purple summons
 belong to the active fleet. The bar advances only when that fleet is empty.
 See [Level Progression](LEVEL_PROGRESSION.md).
 
-Procedural development fixtures without a catalog retain the legacy cumulative
-threshold `10 * level * (level + 1)` and the following default sizes and unlocks.
+Development fixtures and Spawn Overrides use the shared row-shape generator with
+the following default dimensions and development palettes. All runs use completed
+fleet progression, including fixtures without a catalog.
 Authored fleets use their own candidate pools and row layouts. Incoming lines
 and summons stay within each fleet's resolved opening palette, and each new fleet
 starts its own incoming-line sequence at zero.
@@ -219,19 +220,18 @@ starts its own incoming-line sequence at zero.
 | 2 | Red, Blue, Green | 10 |
 | 3 | Red, Blue, Green | 15 |
 | 4-5 | Red, Blue, Green, Yellow | 25 |
-| 6 | Red, Blue, Green, Purple, Yellow | 25 |
-| 7-8 | Red, Blue, Green, Purple, Yellow | 36 |
+| 6 | Red, Blue, Green, Purple, Yellow | 30 |
+| 7 | Red, Blue, Green, Purple, Yellow | 30 |
+| 8 | Red, Blue, Green, Purple, Yellow | 36 |
 | 9+ | All six | 36 |
 
-The scene starts empty. Ten Red/Blue enemies grow in over one beat and reach
-full size without waiting for a measure downbeat (or override-selected types when testing). Unlocks affect subsequent
-rows, refill batches, and Purple summons. Subsequent rows are five enemies wide
-through level 6 and six enemies wide from level 7 onward. Existing enemies do
-not change type when a level changes. Restart reloads a fresh score and
-level-one state.
+The scene starts empty. The opening fleet materializes from its resolved level-map
+plan, or from the selected development palette when Spawn Overrides is enabled.
+The active fleet plan specifies the row width. Existing enemies retain their
+identity as levels advance. Restart resets score and completed-fleet progress.
 See `docs/LEVEL_PROGRESSION.md` for the dedicated level-by-level design reference.
 The heads-up display shows score, level, progress toward the next level, and
-brief score/level/unlock feedback. Game over shows the final level and score, with survival time in minutes and
+brief score and level feedback. Game over shows the final level and score, with survival time in minutes and
 seconds beneath them. Survival time excludes pauses and the death animation
 and appears even when the in-game round clock is hidden. Total enemies and fleets cleared appear below it. These run counters start at zero at every starting level, accumulate across level changes, and reset on restart.
 
@@ -390,8 +390,8 @@ Lost tempo boosts ease down together over one beat rather than changing speed
 instantly. Pause freezes the decrease and arrows. Transforming or removing an
 activated special also removes its boost with the same easing.
 
-Regular Greens have no dash ability. `EnemyGridMovement.UseLegacyMovement` remains
-an optional switch, false by default, for continuous fleet travel in mechanics fixtures.
+Regular Greens have no dash ability. Their horizontal movement contribution is
+processed on completed musical beats.
 Fleet travel uses `EnemyGridMovement.AdvanceDistance`,
 including occupied-column edge detection, contact, reversal, descent and spawning.
 
@@ -695,11 +695,11 @@ transformations of existing enemies.
 
 ## Verification
 
-`ProgressionChecks` extends the full editor suite with thresholds, scoring,
+`ProgressionChecks` extends the full editor suite with completed-fleet progression, scoring,
 unlock-gated rows and summons, independent Green steps and edge contact,
 timed Yellow attachment, host-dependent deaths, special reversion and ability adoption, fleet-wide Purple
 selection, and full-grid safety. The Play mode suite checks real-hit scoring,
-restart reset, and crossing an unlock threshold through a real clear.
+restart reset, and advancing through completed fleets.
 
 The editor-only `RuntimeGameplayChecks.Preview` builds a temporary cue showcase
 and captures `TestResults/ability-feedback.png` in a visible Unity session.

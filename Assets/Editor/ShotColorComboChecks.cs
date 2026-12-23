@@ -63,7 +63,7 @@ namespace CandyCruisers.Editor
                     "Fire a mismatched ordinary shot at the shield");
                 for (int i = 0; tongue.Active && i < 2000; i++) tongue.Tick(step, grid);
                 player.ShotRetractionStarted -= retraction;
-                Check(!tongue.Active && completedHit == false && session.Progress.Score == 0 && session.Progress.Defeated == 0,
+                Check(!tongue.Active && completedHit == false && session.Progress.Score == 0 && session.Progress.EnemiesCleared == 0,
                     "A shield-only shot awards no kills, score or successful enemy-hit credit");
                 Check(tongue.HitRegularShield == !special && session.Progress.ComboStreak == (special ? 0 : 4),
                     "Regular shield contact preserves the combo after the tongue arrives without advancing it");
@@ -142,7 +142,7 @@ namespace CandyCruisers.Editor
                 player.ShotCompleted -= completed;
                 Check(!tongue.Active && tongue.RevealedYellow && tongue.HitRegularShield == (finish == 2) && !ability.IsDisguised &&
                     (upper == null || !upper.GetComponent<EnemyAbilities>().IsDisguised) &&
-                    session.Progress.Score == (hitBehind ? 50 : 0) && session.Progress.Defeated == (hitBehind ? 1 : 0) &&
+                    session.Progress.Score == (hitBehind ? 50 : 0) && session.Progress.EnemiesCleared == (hitBehind ? 1 : 0) &&
                     retractions == 1 && completions == 1, "Reveals pass through and add no score or successful hit credit");
                 Check(grid.View(mimic.Id) == mimic && grid.View(host.Id) == host &&
                     (behind == null || (grid.View(behind.Id) == null) == hitBehind), "Only the matching enemy beyond the reveal is destroyed");

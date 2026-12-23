@@ -300,7 +300,7 @@ namespace CandyCruisers.Editor
                     Check(stage.Session.State == GameSession.RunState.Playing && stage.Grid.Model.Count > 0,
                         "Start Game reaches a real playing fleet");
                 if (stage.Selected == AnimationPreviewStage.Animation.Idle)
-                    Check(stage.Session.Progress.UsesScriptedProgression && !stage.Session.Progress.LevelUpPending &&
+                    Check(stage.Session.Progress.LevelCatalog != null &&
                         stage.Session.Progress.ActiveLevelProgressFraction > 0 && stage.Session.Progress.ActiveLevelProgressFraction < 1 &&
                         Enum.GetValues(typeof(EnemyColor)).Cast<EnemyColor>().Count(stage.Grid.HasColorClearBar) >= 2 &&
                         !stage.Player.CelebrationColor.HasValue, "Idle includes completed-fleet progress, powered bars and unmasked beat colors");

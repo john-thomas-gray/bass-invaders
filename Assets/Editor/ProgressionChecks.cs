@@ -7,6 +7,12 @@ namespace CandyCruisers.Editor
 {
     public static class ProgressionChecks
     {
+        internal static void PrepareFinalFleet(RunProgress progress)
+        {
+            while (progress.ClearedFleets < progress.FleetsToClear - 1)
+                progress.RegisterClear(1, true);
+        }
+
         public static void Run()
         {
             var totals = new RunProgress();
@@ -24,53 +30,47 @@ namespace CandyCruisers.Editor
             Check(totals.EnemiesCleared == 0 && totals.TotalFleetsCleared == 0, "Restart resets both run counters");
             var progress = new RunProgress();
             Check(progress.Level == 1 && progress.Score == 0, "Fresh run");
-            Check(progress.RegisterClear(19, false) == 190 && progress.Level == 1 && progress.EarnedLevel == 1,
-                "Nineteen defeats remain below the level-two threshold");
-            progress.RegisterClear(1, false);
-            Check(progress.Level == 1 && progress.EarnedLevel == 2 && progress.LevelUpPending &&
-                progress.ActiveLevelProgressFraction == 1 && progress.BankedLevelProgressFraction == 0,
-                "First threshold fills the bar but waits for fleet clear");
-            progress.RegisterClear(100, false);
-            Check(progress.Level == 1 && progress.EarnedLevel == 4 && progress.Defeated == 120,
-                "Multiple thresholds can bank during one wave without changing the active level");
-            Check(progress.RegisterClear(1, true) == 1210 && progress.Level == 4 && progress.NextThreshold == 200,
-                "Fleet clear jumps to the furthest earned level");
-            progress.RegisterClear(179, false);
-            Check(progress.Level == 4 && progress.EarnedLevel == 6 && progress.BatchRows == 5 &&
-                progress.RowWidth == RunProgress.StandardRowWidth, "Purple level banks without changing current-row tuning");
-            progress.RegisterClear(1, true);
-            Check(progress.Level == 6 && progress.BatchRows == 6 && progress.RowWidth == RunProgress.StandardRowWidth,
-                "Fleet clear commits the banked Purple level");
+            Check(progress.RegisterClear(120, false) == 1200 && progress.Level == 1 &&
+                progress.EnemiesCleared == 120 && progress.ActiveLevelProgressFraction == 0,
+                "Partial clears score enemies without advancing fleet progress");
+            PrepareFinalFleet(progress);
+            Check(progress.Level == 1 && progress.ClearedFleets == progress.FleetsToClear - 1,
+                "Only complete fleets fill the level bar");
+            Check(progress.RegisterClear(1, true) == 1210 && progress.Level == 2 &&
+                progress.ClearedFleets == 0 && progress.ActiveLevelProgressFraction == 0,
+                "Final fleet advances one level and resets the bar");
             var wideProgress = new RunProgress();
             while (wideProgress.Level < RunProgress.WideRowsStartLevel)
-                wideProgress.RegisterClear(wideProgress.NextThreshold - wideProgress.Defeated, true);
-            Check(wideProgress.Level == 7 && wideProgress.BatchRows == 5 && wideProgress.RowWidth == RunProgress.WideRowWidth &&
-                wideProgress.BatchEnemies == 30, "Level seven expands refill rows to six wide");
+                wideProgress.RegisterClear(1, true);
+            Check(wideProgress.Level == 7 && SpawnScript.DevelopmentBatchRows(wideProgress.Level) == 5 && SpawnScript.DevelopmentRowWidth(wideProgress.Level) == RunProgress.WideRowWidth &&
+                SpawnScript.DevelopmentBatchSize(wideProgress.Level) == 30, "Level seven expands refill rows to six wide");
             long before = wideProgress.Score;
             Check(wideProgress.RegisterClear(0, true) == 0 && wideProgress.Score == before, "No duplicate empty-clear bonus");
             var bonusProgress = new RunProgress();
             while (bonusProgress.Level < 6)
-                bonusProgress.RegisterClear(bonusProgress.NextThreshold - bonusProgress.Defeated, true);
+                bonusProgress.RegisterClear(1, true);
             Check(bonusProgress.RegisterClear(2, true) == 3640, "Per-enemy scaling and fleet bonus");
             var late = new RunProgress();
             late.Reset(5);
+            PrepareFinalFleet(late);
+            long startingScore = late.Score;
             late.BeginShot();
             late.RegisterShotColor(EnemyColor.Red);
             Check(late.RegisterClear(100, true, 100) == 4400 && late.Level == 6 &&
-                late.LevelEntryScore == 4400 && late.Score == 4400 && late.ComboMultiplier == 2,
+                late.LevelEntryScore == startingScore + 4400 && late.Score == startingScore + 4400 && late.ComboMultiplier == 2,
                 "Regular level one awards base points and preserves the score and combo");
             late.FinishShot(true);
             late.BeginShot();
-            Check(late.RegisterClear(1, false) == 40 && late.Score == 4440 && late.LevelEntryScore == 4400,
+            Check(late.RegisterClear(1, false) == 40 && late.Score == startingScore + 4440 && late.LevelEntryScore == startingScore + 4400,
                 "Regular level two doubles base points with the existing combo");
             late.Reset(99);
             Check(late.Score == 0 && late.RegisterClear(1, true, 5, false) == 119950,
                 "Direct starts begin at zero and scale weighted hits and fleet bonuses");
             var weighted = new RunProgress();
-            Check(weighted.RegisterClear(5, false, 11) == 110 && weighted.Defeated == 5,
+            Check(weighted.RegisterClear(5, false, 11) == 110 && weighted.EnemiesCleared == 5,
                 "Branch digits 1,2,2,3,3 multiply score without multiplying defeats");
             weighted.RegisterClear(13, false);
-            Check(weighted.RegisterClear(2, true, 3) == 1230 && weighted.Level == 2 && weighted.Defeated == 20,
+            Check(weighted.RegisterClear(2, true, 3) == 1230 && weighted.Level == 1 && weighted.ClearedFleets == 1 && weighted.EnemiesCleared == 20,
                 "Weighted clear uses pre-clear level and leaves fleet bonus unmultiplied");
             var fullBars = new RunProgress();
             fullBars.Reset(RunProgress.FirstRegularLevel);
@@ -92,31 +92,19 @@ namespace CandyCruisers.Editor
                 Check(Mathf.Abs(newPixels / oldPixels - 1.5f) < .001f,
                     "Level progress bar keeps the 50 percent height increase on desktop and iPhone-sized canvases");
             }
-            Check(Mathf.Abs(GameSession.LevelProgressFillRect(progressBar, 2).width - progressBar.width) < .001f &&
-                Mathf.Abs(GameSession.LevelProgressBankedRect(progressBar, .35f).width - 35) < .001f,
-                "Level progress bar clamps the filled current bar and tracks banked next-bar progress");
-            Check(GameSession.LevelProgressGlowRect(progressBar, 1).height > GameSession.LevelProgressGlowRect(progressBar, 0).height &&
-                GameSession.LevelProgressGlowRect(progressBar, 1).width == progressBar.width,
-                "Pending level progress glow swells only vertically on the beat");
-            var swollen = GameSession.LevelProgressSolidRect(progressBar, true, 1);
-            Check(swollen.width == progressBar.width && swollen.height == progressBar.height + 6 &&
-                swollen.center == progressBar.center, "The pending solid fill expands vertically around its center on the beat");
-            Check(GameSession.LevelProgressSolidRect(progressBar, true, 0) == progressBar &&
-                GameSession.LevelProgressSolidRect(progressBar, false, 0) == progressBar,
-                "Normal and pending progress return to resting size between beats");
-            var normalPulse = GameSession.LevelProgressSolidRect(progressBar, false, 1);
+            Check(Mathf.Abs(GameSession.LevelProgressFillRect(progressBar, 2).width - progressBar.width) < .001f,
+                "Level progress bar clamps the filled current bar");
+            Check(GameSession.LevelProgressSolidRect(progressBar, 0) == progressBar,
+                "Progress bar returns to resting size between beats");
+            var normalPulse = GameSession.LevelProgressSolidRect(progressBar, 1);
             Check(normalPulse.width == progressBar.width && normalPulse.height > progressBar.height &&
-                normalPulse.height < swollen.height && normalPulse.center == progressBar.center,
-                "Normal progress also pulses on the beat, with a stronger pulse while a level is pending");
+                normalPulse.center == progressBar.center, "Progress bar pulses vertically on the beat");
             foreach (float fraction in new[] { 0f, .25f, .75f, 1f })
                 Check(Mathf.Abs(GameSession.LevelProgressFillRect(normalPulse, fraction).width / normalPulse.width - fraction) < .0001f,
                     "Pulsing changes presentation without changing the displayed completion fraction");
-            var bankedRect = GameSession.LevelProgressBankedRect(swollen, .35f);
-            Check(swollen.Contains(bankedRect.min) && swollen.Contains(bankedRect.max - Vector2.one * .001f),
-                "Banked progress stays inside the expanded solid fill");
             for (int level = 1; level <= 7; level++)
             foreach (EnemyColor color in Enum.GetValues(typeof(EnemyColor)))
-                Check(RunProgress.IsUnlocked(color, level) == (level >=
+                Check(SpawnScript.IsDevelopmentColorUnlocked(color, level) == (level >=
                     (color == EnemyColor.Green ? 2 : color == EnemyColor.Yellow ? 4 : color == EnemyColor.Purple ? 6 : color == EnemyColor.Orange ? 9 : 1)), "Exact unlock schedule");
 
             var random = UnityEngine.Random.state;
@@ -126,7 +114,6 @@ namespace CandyCruisers.Editor
             {
                 var grid = root.GetComponent<EnemyGrid>();
                 var movement = root.GetComponent<EnemyGridMovement>();
-                movement.UseLegacyMovement = true;
                 var spawner = root.GetComponent<EnemyRowSpawner>();
                 spawner.Configure(Prefab(EnemyColor.Blue), Prefab(EnemyColor.Red));
                 spawner.ConfigureNewTypes(Prefab(EnemyColor.Green), Prefab(EnemyColor.Purple), Prefab(EnemyColor.Yellow), Prefab(EnemyColor.Orange));
@@ -137,10 +124,10 @@ namespace CandyCruisers.Editor
                 session.Configure(scenePlayer != null ? scenePlayer.GetComponent<PlayerMovement>() : null);
                 for (int level = 1; level <= 6; level++)
                 {
-                    if (level > 1) session.Progress.RegisterClear(session.Progress.NextThreshold - session.Progress.Defeated, true);
+                    session.Progress.Reset(level);
                     Check(spawner.SpawnBatchAndLand(10), "Spawn unlocked fleet");
                     foreach (var enemy in root.GetComponentsInChildren<GridEnemy>())
-                        Check(RunProgress.IsUnlocked(enemy.Color, level), "No premature row unlock");
+                        Check(SpawnScript.IsDevelopmentColorUnlocked(enemy.Color, level), "No premature row unlock");
                     Check(grid.Model.ColorCount(level >= 6 ? EnemyColor.Purple : level >= 4 ? EnemyColor.Yellow : level >= 2 ? EnemyColor.Green : EnemyColor.Red) > 0,
                         "Newly unlocked type enters random pool");
                     Empty(grid);
@@ -152,7 +139,7 @@ namespace CandyCruisers.Editor
                 ability.Tick(100);
                 green2.GetComponent<EnemyAbilities>().Tick(100);
                 Check(!ability.IsCasting && !ability.Warning && root.transform.position == Vector3.zero,
-                    "Regular Greens have no dash ability even with legacy fleet travel enabled");
+                    "Regular Greens have no independent dash ability");
                 Empty(grid); movement.ResetSweep();
 
                 var yellow = Add(grid, EnemyColor.Yellow, 2, 0);
@@ -202,7 +189,7 @@ namespace CandyCruisers.Editor
                 for (int i = 0; i < 12; i++)
                 {
                     var summoned = spawner.TrySummon(purple);
-                    Check(summoned != null && RunProgress.IsUnlocked(summoned.Color, 1), "Summons obey the same unlock gate");
+                    Check(summoned != null && SpawnScript.IsDevelopmentColorUnlocked(summoned.Color, 1), "Summons obey the same unlock gate");
                     grid.Unregister(summoned); UnityEngine.Object.DestroyImmediate(summoned.gameObject);
                 }
                 Empty(grid);
@@ -231,7 +218,7 @@ namespace CandyCruisers.Editor
                 UnityEngine.Object.DestroyImmediate(root);
                 UnityEngine.Random.state = random;
             }
-            Debug.Log("Progression checks passed: scoring, thresholds, unlocks, passive regular Greens, original imitation and fleet-wide summons.");
+            Debug.Log("Progression checks passed: scoring, fleet completion, development palettes, passive regular Greens, original imitation and fleet-wide summons.");
         }
 
         private static GameObject Prefab(EnemyColor color) => AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/" + color + " Enemy.prefab");

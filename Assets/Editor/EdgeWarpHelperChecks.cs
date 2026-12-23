@@ -19,7 +19,10 @@ namespace CandyCruisers.Editor
             void SetX(float x) => player.transform.position = new Vector3(x, -4.6f, 0);
             SpriteRenderer Arrow() => player.transform.Find("Edge warp helper")?.GetComponent<SpriteRenderer>();
             bool Visible() => Arrow() != null && Arrow().gameObject.activeSelf;
-            session.Progress.LevelCatalog = null;
+            // Keep the reminder check in a tutorial long enough to exercise its 25-fleet interval.
+            var fleets = new FleetDefinition[30];
+            Array.Fill(fleets, new FleetDefinition());
+            session.Progress.LevelCatalog = new LevelCatalog { levels = new[] { new LevelDefinition { fleets = fleets } } };
             session.Progress.Reset();
             player.ControlsLocked = false;
             try

@@ -119,7 +119,7 @@ namespace CandyCruisers.Editor
                 Mathf.Abs(character.BeatScale - (1 + .09f * GameplayMusicPlayer.BeatPulse(Beats[index], true))) < .0001f,
                 "Extra lives follow the main beat while the player keeps its separate beat");
             var restingBar = new Rect(0, 0, 100, GameSession.LevelProgressBaseHeight);
-            Check((GameSession.LevelProgressSolidRect(restingBar, false, GameplayMusicPlayer.BeatPulse(Beats[index])).height > restingBar.height) == onBeat,
+            Check((GameSession.LevelProgressSolidRect(restingBar, GameplayMusicPlayer.BeatPulse(Beats[index])).height > restingBar.height) == onBeat,
                 "Ordinary progress pulses with the extra lives and text");
             var frame = UnityEngine.Object.FindFirstObjectByType<PlayfieldFrame>();
             frame.RefreshBeat(Beats[index]);

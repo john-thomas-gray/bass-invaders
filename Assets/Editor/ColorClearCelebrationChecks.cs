@@ -123,9 +123,10 @@ namespace CandyCruisers.Editor
                 grid.ResetColorClearStreak();
                 var yellow = ProgressionChecks.Add(grid, EnemyColor.Yellow, 0, 3);
                 grid.SetColor(yellow.Id, EnemyColor.Purple);
-                Check(pitches.Count == 2, "Transformation alone never awards a celebration");
+                Check(pitches.Count == 3 && pitches[2] == 1 && grid.HasColorClearBar(EnemyColor.Yellow),
+                    "Converting the last Yellow awards its bar at base pitch after a streak reset");
                 grid.ClearMatchingChain(green.Id, EnemyColor.Green);
-                Check(pitches.Last() == 1, "Lost bar sequence resets pitch");
+                Check(pitches.Count == 4 && pitches.Last() > pitches[2], "The next earned bar raises pitch in the new sequence");
                 var source = yellow.Visuals.Body;
                 var dust = EnemyDeathBurst.Create(source, EnemyColor.Purple, 2, 4, true);
                 try
@@ -439,7 +440,7 @@ namespace CandyCruisers.Editor
                     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(session, null);
                 var music = grid.GetComponent<GameplayMusicPlayer>(); music.StopPlayback();
                 session.Progress.Reset(level);
-                session.Progress.RegisterClear(session.Progress.NextThreshold - session.Progress.Defeated - 2, false);
+                ProgressionChecks.PrepareFinalFleet(session.Progress);
                 var red = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
                 var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
                 var before = session.DisplayedColorClearBarColors;

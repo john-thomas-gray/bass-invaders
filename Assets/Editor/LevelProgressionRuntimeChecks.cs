@@ -77,7 +77,7 @@ namespace CandyCruisers.Editor
                     catalog.levels[1].fleets[0].lineSpawns = new[] { "******" };
                     session.LevelCatalog = catalog; session.PresentationPreview = true; session.StartLevel = 1;
                     session.StartRun();
-                    Check(session.Progress.ClearedFleets == 0 && session.Progress.FleetsToClear == 2 && session.Progress.Defeated == 0,
+                    Check(session.Progress.ClearedFleets == 0 && session.Progress.FleetsToClear == 2 && session.Progress.EnemiesCleared == 0,
                         "Live run starts with zero completed fleets out of the two scripted entries");
                     Check(session.DisplayedColorClearBarColors.SequenceEqual(session.Fleet.PendingPlan.Colors) &&
                         session.DisplayedColorClearBarColors.Count == 3, "Opening bars show the reserved three colors before any enemy arrives");
@@ -213,7 +213,7 @@ namespace CandyCruisers.Editor
                         foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
                             if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
                         Check(session.State == GameSession.RunState.Refilling && session.Progress.IsSpecialLoopLevel &&
-                            !session.Progress.LevelUpPending, "A live level S clear refills without entering level one");
+                            session.Progress.ActiveLevelProgressFraction == 0, "A live level S clear refills without entering level one");
                         stage = 9;
                         return;
                     }
@@ -231,7 +231,7 @@ namespace CandyCruisers.Editor
                     int rowLevel = stage < 12 ? 5 : stage == 12 ? 7 : stage == 13 ? 8 : stage == 14 ? 9 : stage == 15 ? 10 : 6;
                     int width = rowLevel <= 6 ? 5 : 6;
                     int rows = rowLevel == 5 || rowLevel == 7 ? 5 : 6;
-                    Check(session.Progress.Level == rowLevel && !session.Progress.LevelUpPending &&
+                    Check(session.Progress.Level == rowLevel &&
                         session.Progress.ClearedFleets == (stage == 11 ? 1 : 0) && grid.Model.Count == rows * width &&
                         grid.Fleet.ActivePlan.Columns == width && grid.Fleet.ActivePlan.Rows == rows,
                         "Numbered levels open and refill their configured number of full shaped rows");

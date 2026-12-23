@@ -164,7 +164,7 @@ namespace CandyCruisers.Editor
                 Check(grid.Model.Count == 0 && session.ClearCelebration.Finished,
                     "Last bar disappears before the following-beat spawn");
                 session.Tick(player.LifeIcons.Gain.Duration + music.BeatDuration + .001f);
-                Check(grid.Fleet.RemainingColorCount(EnemyColor.Blue) == session.Progress.BatchEnemies && player.ReadyColor == EnemyColor.Blue,
+                Check(grid.Fleet.RemainingColorCount(EnemyColor.Blue) == SpawnScript.DevelopmentBatchSize(session.Progress.Level) && player.ReadyColor == EnemyColor.Blue,
                     "The reserved fleet and player use the same planned color");
                 Check(player.DisplayColor == EnemyPalette.Get(EnemyColor.Blue) && !player.CelebrationColor.HasValue,
                     "Removing the celebration tint cannot recolor the player on the spawn frame");
@@ -172,7 +172,7 @@ namespace CandyCruisers.Editor
                 grid.FinishFormationMotion();
                 player.Hit(); player.TickSurvival(4);
                 tongue.TryFire(EnemyColor.Blue, 10, true);
-                var bottom = grid.View(grid.Model.At(2, session.Progress.BatchRows - 1).Id).GetComponentInChildren<SpriteRenderer>().bounds.min.y;
+                var bottom = grid.View(grid.Model.At(2, SpawnScript.DevelopmentBatchRows(session.Progress.Level) - 1).Id).GetComponentInChildren<SpriteRenderer>().bounds.min.y;
                 tongue.Tick((bottom - tongue.transform.position.y) / 56 + .001f, grid);
                 Check(grid.Model.Count == 0 && tongue.Active && tongue.Retracting, "Last magic hit also returns visibly");
                 session.Tick(.1f);
@@ -250,7 +250,7 @@ namespace CandyCruisers.Editor
                 session.Tick(longFrame ? 100 : .002f);
                 if (partial)
                 {
-                    Check(removals == bars && grid.Fleet.RemainingCount == session.Progress.BatchEnemies &&
+                    Check(removals == bars && grid.Fleet.RemainingCount == SpawnScript.DevelopmentBatchSize(session.Progress.Level) &&
                         session.State == GameSession.RunState.Playing && arrivals == 1,
                         "Partial bars power down together and the next fleet begins on the fallback downbeat");
                     session.Tick(1);
@@ -275,7 +275,7 @@ namespace CandyCruisers.Editor
                     Check(arrivals == 0 && player.ControlsLocked, "The next fleet waits for the replacement entrance");
                     session.Tick(player.LifeIcons.Gain.Duration);
                 }
-                Check(grid.Fleet.RemainingCount == session.Progress.BatchEnemies && session.State == GameSession.RunState.Playing && arrivals == 1,
+                Check(grid.Fleet.RemainingCount == SpawnScript.DevelopmentBatchSize(session.Progress.Level) && session.State == GameSession.RunState.Playing && arrivals == 1,
                     "Next fleet begins spawning after the handoff");
                 session.Tick(1);
                 Check(arrivals == 1 && !session.ClearCelebration.Active && !player.CelebrationColor.HasValue,
@@ -435,7 +435,7 @@ namespace CandyCruisers.Editor
                         SeekBeat(music, spawnBeat + .1f);
                         session.Tick(.001f);
                         Check(removals == bars && arrivals == 1 && session.State == GameSession.RunState.Playing &&
-                            grid.Fleet.RemainingCount == session.Progress.BatchEnemies,
+                            grid.Fleet.RemainingCount == SpawnScript.DevelopmentBatchSize(session.Progress.Level),
                             "All partial bars power down together before the fleet finishes on the planned downbeat");
                         CheckArrivalFinish(session, grid, music, clip);
                         session.Tick(100);
@@ -462,7 +462,7 @@ namespace CandyCruisers.Editor
                         session.Tick(.001f);
                     }
                     Check(arrivals == 1 && session.State == GameSession.RunState.Playing &&
-                        grid.Fleet.RemainingCount == session.Progress.BatchEnemies && !session.ClearCelebration.Active,
+                        grid.Fleet.RemainingCount == SpawnScript.DevelopmentBatchSize(session.Progress.Level) && !session.ClearCelebration.Active,
                         "The final bar clears on beat four and the fleet finishes growing on the next beat one");
                     CheckArrivalFinish(session, grid, music, clip);
                     session.Tick(100);

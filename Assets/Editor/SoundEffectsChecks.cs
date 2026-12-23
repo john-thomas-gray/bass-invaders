@@ -526,7 +526,8 @@ namespace CandyCruisers.Editor
                     // Apply any pending shuffle transition before checking the active clip's
                     // loading state; an asynchronous replacement is not a finished song.
                     music.UpdatePlayback();
-                    if (HasBundledSoundtrack() && Application.isPlaying && music.Source.clip.loadState == AudioDataLoadState.Loaded)
+                    if (HasBundledSoundtrack() && Application.isPlaying &&
+                        music.Source.clip.loadState == AudioDataLoadState.Loaded && music.Source.isPlaying)
                     {
                         var finished = music.Source.clip;
                         music.Source.Stop();

@@ -120,10 +120,10 @@ namespace CandyCruisers.Editor
                 var plan = new[] { EnemyColor.Red, EnemyColor.Red, EnemyColor.Red, EnemyColor.Blue, EnemyColor.Blue };
                 Check(grid.GetComponent<EnemyRowSpawner>().SpawnBatchAndLand(plan) && !played.Contains(SoundEffect.WaveSpawn),
                     "A new batch spawns without a wave-arrival sound cue");
-                session.Progress.RegisterClear(session.Progress.NextThreshold - 1, false);
+                ProgressionChecks.PrepareFinalFleet(session.Progress);
                 grid.ClearMatchingChain(grid.Model.At(0, 0).Id, EnemyColor.Red);
-                Check(session.Progress.Level == 1 && session.Progress.LevelUpPending &&
-                    played.Count(e => e == SoundEffect.LevelUp) == 0, "Mid-wave threshold crossing banks the level without a cue");
+                Check(session.Progress.Level == 1 && session.Progress.ClearedFleets == session.Progress.FleetsToClear - 1 &&
+                    played.Count(e => e == SoundEffect.LevelUp) == 0, "Partial clears keep fleet progress unchanged without a cue");
                 var body = new GameObject("Defeat cue source", typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
                 body.transform.SetParent(grid.transform, false);
                 body.sprite = grid.View(grid.Model.At(3, 0).Id).Visuals.Body.sprite;

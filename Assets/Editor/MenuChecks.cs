@@ -165,7 +165,7 @@ namespace CandyCruisers.Editor
                     Check(session.State == GameSession.RunState.MainMenu && session.MenuArrivalProgress == .5f,
                         "Repeated start keys do not restart the arrival");
                     session.Tick(GameSession.MenuArrivalSeconds * .5f);
-                    Check(session.Progress.Level == 12 && session.Progress.Defeated == session.Progress.PreviousThreshold &&
+                    Check(session.Progress.Level == 12 && session.Progress.EnemiesCleared == 0 &&
                         session.Progress.Score == 0, "Play starts at the selected level without score");
                     Check(session.State == GameSession.RunState.Refilling && grid.Model.Count == 0,
                         "Selected level start keeps the empty musical opening beat");
@@ -177,8 +177,8 @@ namespace CandyCruisers.Editor
                     music.StopPlayback();
                     session.Tick(music.BeatDuration + .001f);
                     Check(session.State == GameSession.RunState.Playing &&
-                        grid.Fleet.RemainingCount == session.Progress.BatchEnemies, "Selected level start spawns that level's batch size");
-                    Check(grid.GetComponent<EnemyRowSpawner>().UnlockedColors().All(color => RunProgress.IsUnlocked(color, 12)),
+                        grid.Fleet.RemainingCount == SpawnScript.DevelopmentBatchSize(session.Progress.Level), "Selected level start spawns that level's batch size");
+                    Check(grid.GetComponent<EnemyRowSpawner>().UnlockedColors().All(color => SpawnScript.IsDevelopmentColorUnlocked(color, 12)),
                         "Selected start level drives opening eligibility");
                 }
                 finally
@@ -468,9 +468,10 @@ namespace CandyCruisers.Editor
                     Check(PlayerPrefs.GetInt(GameSession.LastRunStartLevelKey) == level, "Run records its actual starting level");
                     if (level != RunProgress.SpecialLoopLevel)
                     {
+                        ProgressionChecks.PrepareFinalFleet(session.Progress);
                         typeof(GameSession).GetMethod("AwardClear", System.Reflection.BindingFlags.NonPublic |
                             System.Reflection.BindingFlags.Instance).Invoke(session, new object[] {
-                                session.Progress.NextThreshold - session.Progress.Defeated, true, 1, false });
+                                1, true, 1, false });
                         Check(session.Progress.Level == level + 1, "The run advances beyond its starting level");
                     }
                 });

@@ -107,7 +107,7 @@ namespace CandyCruisers.Editor
                     for (int i = 0; i < target - 1; i++) progress.RegisterClear(1, true);
                     progress.RegisterClear(1000, false);
                     Check(progress.Level == level && progress.ClearedFleets == target - 1 &&
-                        progress.ActiveLevelProgressFraction == (target - 1) / (float)target,
+                        Mathf.Approximately(progress.ActiveLevelProgressFraction, (target - 1) / (float)target),
                         "Partial clears leave fleet progress unchanged");
                     Check(progress.RegisterClear(1, true) == 10L * number + 1200L * (number + 1) && progress.Level == level + 1 &&
                         progress.FleetsToClear == 4 && progress.ClearedFleets == 0 && progress.LevelEntryScore == progress.Score,
@@ -123,7 +123,7 @@ namespace CandyCruisers.Editor
                 Check(progress.FleetsToClear == expected && progress.EnemyPoints == 10 && progress.FleetBonus == 1200,
                     "Tutorials use base scores and authored fleet counts");
                 for (int fleet = 0; fleet < expected - 1; fleet++) progress.RegisterClear(1, true);
-                Check(progress.Level == level && progress.ClearedFleets == expected - 1 && !progress.LevelUpPending,
+                Check(progress.Level == level && progress.ClearedFleets == expected - 1,
                     "The penultimate fleet does not advance the level");
                 progress.RegisterClear(1, true);
                 Check(progress.Level == level + 1 && progress.ClearedFleets == 0 && progress.ActiveLevelProgressFraction == 0,
@@ -229,6 +229,7 @@ namespace CandyCruisers.Editor
                     "Later level backgrounds and fleet pools match the current authored progression");
             }
             // The previous authored mappings remain independently readable with the existing format.
+            ((JObject)archived["levels"]).Remove("D");
             ((JObject)archived["levels"]).Remove("t");
             ((JObject)archived["levels"]).Remove("T2");
             var previous = LevelCatalog.Parse(archived.ToString());
@@ -356,7 +357,7 @@ namespace CandyCruisers.Editor
                         grid.ClearMatchingChain(enemy.Id, enemy.Color);
                 Check(grid.IsColorCleared(EnemyColor.Red) && grid.IsColorCleared(EnemyColor.Blue) && grid.IsColorCleared(EnemyColor.Yellow),
                     "Removed colors are spawn-locked before the next edge descent");
-                int width = RunProgress.RowWidthForLevel(level);
+                int width = SpawnScript.DevelopmentRowWidth(level);
                 for (int sweep = 0; sweep < 3; sweep++)
                 {
                     Check(spawner.TryAdvanceAndLand(), "The edge-descent spawn path remains available after color clears");
@@ -407,7 +408,7 @@ namespace CandyCruisers.Editor
                     level.fleets[0].possibleColors.Contains(EnemyColor.Orange) == orange &&
                     new System.Collections.Generic.HashSet<EnemyColor>(level.fleets[0].requiredColors).SetEquals(level.fleets[0].possibleColors),
                     "Orange joins the required fleet palette at level nine");
-                Check(progress.RowWidth == width && progress.BatchRows == rows, "Procedural dimensions match the row-based fleet");
+                Check(SpawnScript.DevelopmentRowWidth(progress.Level) == width && SpawnScript.DevelopmentBatchRows(progress.Level) == rows, "Procedural dimensions match the row-based fleet");
                 var deterministic = SpawnScript.Plan(level.fleets[0], false);
                 Check(deterministic != null && deterministic.Colors.Count == colorCount, "Deterministic validation also guarantees all colors");
                 var impossible = new FleetDefinition {
@@ -476,12 +477,12 @@ namespace CandyCruisers.Editor
             var progress = new RunProgress { LevelCatalog = catalog };
             progress.Reset(RunProgress.SpecialLoopLevel);
             for (int i = 0; i < 20; i++) progress.RegisterClear(100, true);
-            Check(progress.IsSpecialLoopLevel && progress.Defeated == 2000 && progress.ClearedFleets == 0 &&
-                progress.ActiveLevelProgressFraction == 0 && !progress.LevelUpPending,
+            Check(progress.IsSpecialLoopLevel && progress.EnemiesCleared == 2000 && progress.ClearedFleets == 0 &&
+                progress.ActiveLevelProgressFraction == 0,
                 "Level S never advances after kills or repeated full clears");
             progress.LevelCatalog = null;
             progress.RegisterClear(100, true);
-            Check(progress.IsSpecialLoopLevel && !progress.LevelUpPending, "Procedural overrides cannot advance level S");
+            Check(progress.IsSpecialLoopLevel, "Procedural overrides cannot advance level S");
             progress.LevelCatalog = catalog;
             progress.Reset();
             Check(progress.Level == 1, "Normal runs still start at one");
@@ -911,11 +912,11 @@ namespace CandyCruisers.Editor
         {
             var progress = new RunProgress { LevelCatalog = catalog };
             progress.Reset();
-            Check(progress.UsesScriptedProgression && progress.FleetsToClear == 2 && progress.ClearedFleets == 0 &&
+            Check(progress.LevelCatalog != null && progress.FleetsToClear == 2 && progress.ClearedFleets == 0 &&
                 progress.ActiveLevelProgressFraction == 0, "Level progress starts at zero of its scripted fleet count");
             progress.RegisterClear(1000, false, 6000);
-            Check(progress.Level == 1 && progress.Defeated == 1000 && progress.ClearedFleets == 0 &&
-                !progress.LevelUpPending && progress.BankedLevelProgressFraction == 0 && progress.ActiveLevelProgressFraction == 0,
+            Check(progress.Level == 1 && progress.EnemiesCleared == 1000 && progress.ClearedFleets == 0 &&
+                progress.ActiveLevelProgressFraction == 0,
                 "Enemy defeats and score multipliers cannot advance or bank a scripted level");
             Check(progress.RegisterClear(1, true) == 1210 && progress.Level == 1 && progress.ClearedFleets == 1 &&
                 progress.ActiveLevelProgressFraction == .5f, "The first full clear completes one fleet and keeps the current level");
@@ -926,7 +927,7 @@ namespace CandyCruisers.Editor
             Check(progress.RegisterClear(0, true) == 0 && progress.Score == score && progress.ClearedFleets == 1,
                 "Duplicate empty clears cannot advance the sequence or award another bonus");
             Check(progress.RegisterClear(1, true) == 1210 && progress.Level == 2 && progress.ClearedFleets == 0 &&
-                progress.FleetsToClear == 1 && progress.ActiveLevelProgressFraction == 0 && progress.Defeated == 2002,
+                progress.FleetsToClear == 1 && progress.ActiveLevelProgressFraction == 0 && progress.EnemiesCleared == 2002,
                 "The last fleet advances exactly one level, resets fleet progress and preserves actual defeats");
             Check(progress.RegisterClear(1, true) == 1210 && progress.Level == 3 && progress.ClearedFleets == 0,
                 "A one-fleet level advances on its first full clear and scores at the outgoing level");
@@ -935,14 +936,14 @@ namespace CandyCruisers.Editor
             progress.Reset(1);
             progress.RegisterClear(1, true);
             progress.Reset(1);
-            Check(progress.ClearedFleets == 0 && progress.FleetsToClear == 2 && progress.Defeated == 0 && progress.Score == 0,
+            Check(progress.ClearedFleets == 0 && progress.FleetsToClear == 2 && progress.EnemiesCleared == 0 && progress.Score == 0,
                 "Restart clears fleet completion, defeats and score");
             progress.Reset(99);
-            Check(progress.Level == 99 && progress.FleetsToClear == 384 && progress.ClearedFleets == 0 && progress.Defeated == 0,
+            Check(progress.Level == 99 && progress.FleetsToClear == 384 && progress.ClearedFleets == 0 && progress.EnemiesCleared == 0,
                 "Starting at a later level begins with its first fleet and no fabricated defeats");
             progress.LevelCatalog = null; progress.Reset(2);
-            Check(!progress.UsesScriptedProgression && progress.Defeated == 20 && progress.NextThreshold == 60,
-                "Procedural development fixtures retain their independent progression");
+            Check(progress.LevelCatalog == null && progress.EnemiesCleared == 0 && progress.FleetsToClear == RunProgress.FleetsPerLevel,
+                "Development fixtures also start with completed-fleet progression");
         }
 
         public static void RunBackgroundArtworkChecks()

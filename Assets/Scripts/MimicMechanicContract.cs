@@ -738,10 +738,10 @@ namespace CandyCruisers
                 Require(!tongue.Active && retractions == 1 && tongue.RevealedYellow && tongue.HitRegularShield == (finish == 2) &&
                     !board.Grid.Model.IsAttached(mimic.Id) && (upper == null || !board.Grid.Model.IsAttached(upper.Id)) &&
                     session.Progress.ComboStreak == (hitBehind ? 5 : 0) && session.Progress.Score == (hitBehind ? 50 : 0) &&
-                    session.Progress.Defeated == (hitBehind ? 1 : 0) && session.ComboBreak.Active != hitBehind,
+                    session.Progress.EnemiesCleared == (hitBehind ? 1 : 0) && session.ComboBreak.Active != hitBehind,
                     "One or more reveals pass through; only an actual matching hit preserves the combo" +
                     $" (rate={rate}, finish={finish}, multiple={multiple}, combo={session.Progress.ComboStreak}, score={session.Progress.Score}," +
-                    $" kills={session.Progress.Defeated}, break={session.ComboBreak.Active}, revealed={tongue.RevealedYellow}, shield={tongue.HitRegularShield}, returns={retractions})");
+                    $" kills={session.Progress.EnemiesCleared}, break={session.ComboBreak.Active}, revealed={tongue.RevealedYellow}, shield={tongue.HitRegularShield}, returns={retractions})");
                 Require(board.Grid.View(mimic.Id) == mimic && board.Grid.View(host.Id) == host &&
                     (behind == null || (board.Grid.View(behind.Id) == null) == hitBehind), "Reveals preserve enemies; only the later matching target dies");
                 player.transform.position = new Vector3(10, -4.6f, 0);

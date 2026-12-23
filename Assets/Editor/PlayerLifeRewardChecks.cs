@@ -131,6 +131,7 @@ namespace CandyCruisers.Editor
                         "Each replacement returns control without adding spare lives");
                 }
                 Clear(grid, true);
+                player.Music.StopPlayback();
                 Check(session.Progress.IsTutorialLevel && player.ExtraLives == 0 &&
                     !session.ClearCelebration.SimultaneousPowerDown, "Full tutorial bars start the life-reward mini-game");
                 session.Tick(session.ClearCelebration.FinalSpikeTime + .001f);
@@ -169,6 +170,8 @@ namespace CandyCruisers.Editor
                 for (int i = 1; i < session.Progress.FleetsToClear; i++)
                     session.Progress.RegisterClear(1, true);
                 Clear(grid, false);
+                // The new level soundtrack can restart playback at the clear.
+                player.Music.StopPlayback();
                 Check(session.Progress.Level == RunProgress.FirstRegularLevel && player.ExtraLives == spares,
                     "Completing the tutorial advances to level one with the spares earned so far");
                 session.Tick(100);
@@ -211,6 +214,7 @@ namespace CandyCruisers.Editor
                 for (int i = 1; i < session.Progress.FleetsToClear; i++)
                     session.Progress.RegisterClear(1, true);
                 Clear(grid, true);
+                player.Music.StopPlayback();
                 session.Tick(session.ClearCelebration.FinalSpikeTime + .001f);
                 Check(player.ExtraLives == spares + 1 && player.LifeIcons.Gain.Outgoing && player.TutorialMode,
                     "The final tutorial fleet can still award a mini-game spare");
@@ -234,6 +238,7 @@ namespace CandyCruisers.Editor
                 int lives = player.Lives, arrivals = 0;
                 session.WaveSpawned += () => arrivals++;
                 Clear(grid, full);
+                player.Music.StopPlayback();
                 bool rewarded = full && room;
                 Check(player.Lives == lives && !player.LifeIcons.Gain.Active, "The tally handoff waits for the final successful bounce");
                 float spike = session.ClearCelebration.FinalSpikeTime;

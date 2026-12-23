@@ -389,7 +389,7 @@ namespace CandyCruisers.Editor
                 Add(grid, EnemyColor.Green, 1, 0);
                 var ability = green.GetComponent<EnemyAbilities>();
                 ability.Tick(100);
-                Check(!ability.IsCasting && !ability.Warning && !movement.UseLegacyMovement && grid.transform.position == Vector3.zero,
+                Check(!ability.IsCasting && !ability.Warning && grid.transform.position == Vector3.zero,
                     "Ordinary Greens remain count-based without warnings or dashes");
                 Add(grid, EnemyColor.Green, 2, 0);
                 grid.RefreshSpecials();
@@ -405,7 +405,7 @@ namespace CandyCruisers.Editor
                 ability.Suspended = false;
                 ability.Tick(.6f);
                 ability.Tick(.18f);
-                Check(grid.transform.position == Vector3.zero && ability.GreenTempoActive && !movement.UseLegacyMovement,
+                Check(grid.transform.position == Vector3.zero && ability.GreenTempoActive,
                     "Tier-two Green raises tempo once without moving the fleet");
                 grid.SetColor(green.Id, EnemyColor.Red);
                 ability.Tick(0);
@@ -520,14 +520,13 @@ namespace CandyCruisers.Editor
                 });
             Fixture((grid, player, tongue) =>
             {
-                grid.GetComponent<EnemyGridMovement>().UseLegacyMovement = true;
                 var green = Add(grid, EnemyColor.Green, 0, 0);
                 var ability = green.GetComponent<EnemyAbilities>();
                 ability.Tick(ability.CooldownRemaining);
                 ability.Tick(.6f);
                 ability.Tick(.05f);
                 Check(green.Visuals.Body.transform.localRotation == Quaternion.identity,
-                    "Ordinary legacy dashes do not gain the special-only spin");
+                    "Ordinary Green abilities do not gain the special-only spin");
             });
         }
 
