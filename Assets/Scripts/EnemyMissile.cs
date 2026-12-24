@@ -5,6 +5,7 @@ namespace CandyCruisers
     public sealed class EnemyMissile : MonoBehaviour
     {
         [SerializeField, Min(0.1f)] private float speed = 5f;
+        [SerializeField, Min(0.1f)] private float aimedSpeed = 3.5f;
         [SerializeField, Range(-50f, 1f), Tooltip("Fraction of full flight speed at launch; negative values briefly move backward.")]
         private float launchSpeedRatio = -.1f;
         [SerializeField, Min(.01f), Tooltip("Seconds over which the missile accelerates to full flight speed.")]
@@ -12,16 +13,12 @@ namespace CandyCruisers
         private PlayerMovement target;
         private float age;
         private Vector3 direction = Vector3.down;
-        [SerializeField, Min(0.1f)] private float homingSpeed = 3.5f;
         public const float SmokeTrailScreenRatio = 1f / 3f;
         public const float SmokeTrailWidthRatio = .5f;
         public const float FallbackViewHeight = 10.6f;
         public const float FallbackMissileWidth = .5f;
         [SerializeField, Range(.05f, .5f)] private float smokeTrailScreenRatio = SmokeTrailScreenRatio;
         [SerializeField, Range(.1f, 1f)] private float smokeTrailWidthRatio = SmokeTrailWidthRatio;
-        // Original: 0.3 degrees per frame, expressed at a 60-frame-per-second baseline.
-        [SerializeField, Min(1)] private float turnDegreesPerSecond = 18f;
-        [SerializeField, Range(0, 80)] private float maxHomingAngle = 50f;
         public const float DefaultFarFlashBeats = 2f;
         public const float DefaultNearFlashBeats = .5f;
         [SerializeField, Min(.125f), Tooltip("Beats per flash cycle while the missile is far from the player.")]
@@ -38,26 +35,31 @@ namespace CandyCruisers
         private SpriteRenderer visual;
         private LineRenderer smokeTrail;
         private Color baseColor;
-        private float headingDegrees;
         private float traveledDistance;
         private GameplayMusicPlayer music;
-        private float flashCycles;
+        // Accumulating small steps in single precision can delay a peak by a frame.
+        private double flashCycles;
         private int flashPeakIndex;
         private int pendingFlashBeeps;
+        private AudioClip flashClip;
         private float lastMusicBeat;
-        private bool musicBeatInitialized;
-        public bool Homing { get; private set; }
+        private float estimatedBeats;
         public bool Aimed { get; private set; }
         private bool suspended;
         public PlayerMovement Target => target;
         public bool Suspended
         {
             get => suspended;
-            set { suspended = value; GetComponent<MissileFlightSound>()?.Refresh(); }
+            set
+            {
+                if (suspended && !value) ConfigureFlashClock(music);
+                suspended = value;
+                GetComponent<MissileFlightSound>()?.Refresh();
+            }
         }
         public bool Finished { get; private set; }
         public LineRenderer SmokeTrail => smokeTrail;
-        public float FlashCycles => flashCycles;
+        public float FlashCycles => (float)flashCycles;
         public float FlashTempoProximity => FlashProximity();
         public float CurrentFlashPeriodBeats => 1 / CurrentFlashCyclesPerBeat();
         private float HearingDistance => GetComponent<MissileFlightSound>()?.AudibleDistance ?? MissileFlightSound.DefaultAudibleDistance;
@@ -77,16 +79,15 @@ namespace CandyCruisers
         private bool TryTargetBounds(out Bounds bounds)
         {
             bounds = default;
-            if (target == null || !target.Alive || Finished) return false;
+            if (target == null || !target.Survival.Alive || Finished) return false;
             bounds = target.HitBounds;
             bounds.Expand(HitboxExpansion);
             bounds.center = new Vector3(bounds.center.x, bounds.center.y, transform.position.z);
             return true;
         }
-        public void SetTarget(PlayerMovement player, bool homing = false)
+        public void SetTarget(PlayerMovement player)
         {
             target = player;
-            Homing = homing;
             Aimed = false;
             traveledDistance = 0;
             ResetFlashClock();
@@ -96,7 +97,9 @@ namespace CandyCruisers
         public void ConfigureFlashClock(GameplayMusicPlayer clock)
         {
             music = clock;
-            musicBeatInitialized = false;
+            flashClip = music != null ? music.Source.clip : null;
+            if (flashClip != null) lastMusicBeat = music.BeatPosition;
+            estimatedBeats = 0;
         }
 
         public void SetTint(Color color)
@@ -127,13 +130,15 @@ namespace CandyCruisers
         {
             if (Suspended || Finished || seconds <= 0 || float.IsNaN(seconds) || float.IsInfinity(seconds)) return;
             if (OutsideField(transform.position)) { Finish(); return; }
-            // Bounded steering and swept collision remain stable even during long frames.
-            float lifetime = Homing || Aimed ? 5f : 6f;
+            // Read the song once per frame. Each movement step gets its share of those beats.
+            float frameBeats = BeatDelta(seconds);
+            // Small steps keep acceleration and swept collision stable during long frames.
+            float lifetime = Aimed ? 5f : 6f;
             float remaining = seconds;
             while (remaining > .000001f && !Finished)
             {
                 float step = Mathf.Min(remaining, 1f / 120);
-                Step(step);
+                Step(step, frameBeats * (step / seconds));
                 remaining -= step;
                 // Expiry keeps nearby missiles alive long enough to finish their path cleanly.
                 if (!Finished && age >= lifetime && BeyondHearingRange()) Finish();
@@ -151,7 +156,7 @@ namespace CandyCruisers
             }
             if (visual != null)
             {
-                float pulse = .5f - .5f * Mathf.Cos(flashCycles * Mathf.PI * 2);
+                float pulse = .5f - .5f * Mathf.Cos(FlashCycles * Mathf.PI * 2);
                 var bright = new Color(1, 1, 1, baseColor.a);
                 visual.color = Color.Lerp(baseColor, bright, pulse * .85f);
             }
@@ -224,19 +229,10 @@ namespace CandyCruisers
             return smokeTrailMaterial;
         }
 
-        private void Step(float seconds)
+        private void Step(float seconds, float beats)
         {
             Vector3 before = transform.position;
-            if (Homing && target != null && target.Alive)
-            {
-                float offset = target.transform.position.x - before.x;
-                float turn = offset > 0 ? 1 : offset < 0 ? -1 : 0;
-                float limit = Mathf.Clamp(maxHomingAngle, 0, 80);
-                headingDegrees = Mathf.Clamp(headingDegrees + turn * turnDegreesPerSecond * seconds, -limit, limit);
-                direction = Quaternion.Euler(0, 0, headingDegrees) * Vector3.down;
-                transform.rotation = Quaternion.Euler(0, 0, headingDegrees);
-            }
-            float fullSpeed = Homing || Aimed ? homingSpeed : speed;
+            float fullSpeed = Aimed ? aimedSpeed : speed;
             float launchSpeed = fullSpeed * Mathf.Clamp(launchSpeedRatio, -1f, 1f);
             float acceleration = Mathf.Clamp01(age / Mathf.Max(.01f, accelerationSeconds));
             float currentSpeed = Mathf.Lerp(launchSpeed, fullSpeed, acceleration);
@@ -244,14 +240,14 @@ namespace CandyCruisers
             age += seconds;
             traveledDistance += Vector3.Distance(before, after);
             transform.position = after;
-            AdvanceFlash(seconds);
-            if (target != null && target.Alive)
+            AdvanceFlash(beats);
+            if (target != null && target.Survival.Alive)
             {
                 var bounds = target.HitBounds;
                 bounds.Expand(HitboxExpansion);
                 if (bounds.Contains(before) || bounds.IntersectRay(new Ray(before, direction), out float distance) && distance <= currentSpeed * seconds)
                 {
-                    target.Hit();
+                    target.Survival.Hit();
                     Finish();
                     return;
                 }
@@ -263,7 +259,7 @@ namespace CandyCruisers
             MissileFlightSound.PlanarOffset(transform.position, target.transform.position).magnitude > HearingDistance + .1f;
 
         private bool OutsideField(Vector3 position) => position.y < BottomDespawnY ||
-            (Mathf.Abs(position.x) > PlayerMovement.HalfWidth || (Homing || Aimed) && position.y > FallbackViewHeight / 2) && BeyondHearingRange();
+            (Mathf.Abs(position.x) > PlayerMovement.HalfWidth || Aimed && position.y > FallbackViewHeight / 2) && BeyondHearingRange();
 
         public void ClearWithBurst()
         {
@@ -283,15 +279,15 @@ namespace CandyCruisers
         private void ResetFlashClock()
         {
             flashCycles = 0;
-            flashPeakIndex = Mathf.FloorToInt(flashCycles + .5f);
+            flashPeakIndex = 0;
             pendingFlashBeeps = 0;
-            musicBeatInitialized = false;
+            ConfigureFlashClock(music);
         }
 
-        private void AdvanceFlash(float seconds)
+        private void AdvanceFlash(float beats)
         {
-            flashCycles += BeatDelta(seconds) * CurrentFlashCyclesPerBeat();
-            int peak = Mathf.FloorToInt(flashCycles + .5f);
+            flashCycles += beats * CurrentFlashCyclesPerBeat();
+            int peak = Mathf.FloorToInt(FlashCycles + .5f);
             if (peak > flashPeakIndex) pendingFlashBeeps += peak - flashPeakIndex;
             flashPeakIndex = peak;
         }
@@ -299,24 +295,30 @@ namespace CandyCruisers
         private float BeatDelta(float seconds)
         {
             if (music == null) music = FindFirstObjectByType<GameplayMusicPlayer>();
-            if (music != null && music.Source.clip != null)
+            var clip = music != null ? music.Source.clip : null;
+            if (clip == null)
             {
-                float beat = music.BeatPosition;
-                if (musicBeatInitialized)
-                {
-                    float delta = beat - lastMusicBeat;
-                    lastMusicBeat = beat;
-                    if (delta > 0 && delta < Mathf.Max(.25f, seconds * Mathf.Max(1, music.CurrentTempo) / 30f + .5f))
-                        return delta;
-                }
-                else
-                {
-                    lastMusicBeat = beat;
-                    musicBeatInitialized = true;
-                }
-                return seconds / Mathf.Max(.001f, music.BeatDuration);
+                flashClip = null;
+                return seconds / AbilityBeatClock.DefaultBeatSeconds;
             }
-            return seconds * GameplayMusicPlayer.DefaultBeatsPerMinute / 60f;
+
+            float beat = music.BeatPosition;
+            float delta = beat - lastMusicBeat;
+            lastMusicBeat = beat;
+            if (clip == flashClip && delta > 0 &&
+                delta < Mathf.Max(.25f, seconds * Mathf.Max(1, music.CurrentTempo) / 30f + .5f))
+            {
+                float remaining = Mathf.Max(0, delta - estimatedBeats);
+                estimatedBeats = 0;
+                return remaining;
+            }
+
+            // Count repeated samples at the song tempo, then subtract those beats on catch-up.
+            // A seek or a new clip starts a fresh clock instead.
+            float fallback = seconds / Mathf.Max(.001f, music.BeatDuration);
+            estimatedBeats = clip == flashClip && delta == 0 ? estimatedBeats + fallback : 0;
+            flashClip = clip;
+            return fallback;
         }
 
         private float CurrentFlashCyclesPerBeat()

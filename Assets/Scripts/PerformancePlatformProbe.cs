@@ -57,6 +57,7 @@ namespace CandyCruisers
             CheckCircularShield();
             for (int i = 0; i < fleet.Length; i++) fleet[i] = AddBlue(grid, i % GridModel.Columns, i / GridModel.Columns);
             grid.RefreshSpecials();
+            int promotionScans = grid.PromotionScanCount;
             foreach (var enemy in fleet) enemy.GetComponent<EnemyAbilities>().Tick(EnemyAbilities.DefaultShieldTraceSeconds / 2);
             grid.RefreshSpecials();
             var shield = grid.GroupShield;
@@ -78,7 +79,8 @@ namespace CandyCruisers
             Require(!core.enabled && shield.EdgeCount == (GridModel.Columns + GridModel.Rows) * 2 && shield.ContourCount == 1,
                 "Four beats activate the full shielded formation around its single exterior contour");
             int rebuilds = shield.RebuildCount;
-            for (int i = 0; i < 100; i++) shield.Refresh(grid);
+            for (int i = 0; i < 100; i++) grid.RefreshSpecials();
+            Require(grid.PromotionScanCount == promotionScans, "Shield tracing and idle refreshes skip promotion scans");
             Require(shield.RebuildCount == rebuilds, "Repeated queries reuse the shield mesh");
             var playerRoot = new GameObject("Performance test player", typeof(SpriteRenderer), typeof(PlayerMovement));
             playerRoot.transform.position = Vector3.down * 4.6f;
@@ -88,10 +90,10 @@ namespace CandyCruisers
             tongue.transform.SetParent(playerRoot.transform, false);
             var player = playerRoot.GetComponent<PlayerMovement>();
             player.Configure(grid, tongue.GetComponent<TongueShot>(), body);
-            player.ControlsLocked = true;
+            player.Survival.ControlsLocked = true;
             CheckDecisionCaches(player);
-            int reachabilityBuilds = player.ColorReachabilityBuildCount;
-            int weightBuilds = player.ColorWeightBuildCount;
+            int reachabilityBuilds = player.Combat.Colors.ColorReachabilityBuildCount;
+            int weightBuilds = player.Combat.Colors.ColorWeightBuildCount;
             int mimicBuilds = grid.MimicCoverageBuildCount;
             pool = grid.gameObject.AddComponent<EnemyDeathBurstPool>();
             pool.Prepare(fleet.Length);
@@ -103,14 +105,14 @@ namespace CandyCruisers
                     bursts[i] = EnemyDeathBurst.Create(fleet[i].Visuals.Body, EnemyColor.Blue, 1, i + 1, true);
                 for (int frame = 0; frame < rate * 7; frame++)
                 {
-                    player.RefreshColor();
+                    player.Combat.RefreshColor();
                     grid.RefreshMimicCoverage();
                     foreach (var burst in bursts) if (!burst.Finished) burst.Tick(1f / rate);
                 }
                 Require(pool.AvailableCount == allocations && pool.AllocationCount == allocations,
                     "Full-formation clears recycle at " + rate + " frames per second");
             }
-            Require(player.ColorReachabilityBuildCount == reachabilityBuilds && player.ColorWeightBuildCount == weightBuilds &&
+            Require(player.Combat.Colors.ColorReachabilityBuildCount == reachabilityBuilds && player.Combat.Colors.ColorWeightBuildCount == weightBuilds &&
                 grid.MimicCoverageBuildCount == mimicBuilds, "Unchanged decisions stay cached at every tested frame rate");
             var sounds = grid.gameObject.AddComponent<SoundEffects>();
             sounds.Muted = true;
@@ -125,7 +127,7 @@ namespace CandyCruisers
                 sounds.PlayCue(SoundEffect.BarPowerUp, ColorClearBarAnimation.TonePitch(i));
             }
             Require(clips == 350 && sounds.GeneratedClipCount == clips, "Built-in pitches use prepared clips");
-            summary = Application.platform + "; circular and group four-beat shield traces verified; mimic connectivity and color reachability caches verified at 30/60/120 frames per second; 100 shield queries without rebuild; 66-enemy clears at 30/60/120 frames per second without burst allocation; " +
+            summary = Application.platform + "; circular and group four-beat shield traces verified; mimic connectivity and color reachability caches verified at 30/60/120 frames per second; 100 refreshes without promotion scans or shield rebuilds; 66-enemy clears at 30/60/120 frames per second without burst allocation; " +
                 clips + " prepared clips, " + timer.ElapsedMilliseconds + " ms synthesis, " + sounds.GeneratedSampleBytes + " sample bytes";
         }
 
@@ -188,17 +190,17 @@ namespace CandyCruisers
             Require(!model.HasHostConnection(2) && !model.HasHostConnection(3), "Movement invalidates both cached connections immediately");
             model.TryMove(2, 1, 0);
             Require(model.HasHostConnection(2) && model.HasHostConnection(3), "Reconnection invalidates cached negative answers");
-            player.RefreshColor(); grid.RefreshMimicCoverage();
-            int reach = player.ColorReachabilityBuildCount, weights = player.ColorWeightBuildCount;
+            player.Combat.RefreshColor(); grid.RefreshMimicCoverage();
+            int reach = player.Combat.Colors.ColorReachabilityBuildCount, weights = player.Combat.Colors.ColorWeightBuildCount;
             int mimics = grid.MimicCoverageBuildCount;
-            for (int i = 0; i < 100; i++) { player.RefreshColor(); grid.RefreshMimicCoverage(); }
-            Require(player.ColorReachabilityBuildCount == reach && player.ColorWeightBuildCount == weights &&
+            for (int i = 0; i < 100; i++) { player.Combat.RefreshColor(); grid.RefreshMimicCoverage(); }
+            Require(player.Combat.Colors.ColorReachabilityBuildCount == reach && player.Combat.Colors.ColorWeightBuildCount == weights &&
                 grid.MimicCoverageBuildCount == mimics, "Idle decisions reuse reachability, weights and mimic resolution");
             grid.transform.position += Vector3.right * .05f;
-            player.RefreshColor();
-            Require(player.ColorReachabilityBuildCount == reach + 1, "World-space movement invalidates reachability immediately");
+            player.Combat.RefreshColor();
+            Require(player.Combat.Colors.ColorReachabilityBuildCount == reach + 1, "World-space movement invalidates reachability immediately");
             grid.transform.position -= Vector3.right * .05f;
-            player.RefreshColor();
+            player.Combat.RefreshColor();
         }
 
         private static void Capture(string name)

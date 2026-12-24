@@ -48,16 +48,6 @@ namespace CandyCruisers.Editor
                 Check(UnityEngine.Object.FindObjectsByType<MissileFlightSound>(FindObjectsSortMode.None)
                     .Any(flight => flight.Source != null && !flight.Source.loop),
                     "Red launch gives the projectile its own flash-beep voice");
-                var green = ProgressionChecks.Add(grid, EnemyColor.Green, 1, 0);
-                int greenCueCount = played.Count;
-                grid.GetComponent<EnemyGridMovement>().Tick(5);
-                Check(!played.Skip(greenCueCount).Contains(SoundEffect.GreenStep), "Fleet tick keeps Green movement silent");
-                ProgressionChecks.Add(grid, EnemyColor.Green, 1, 1);
-                ProgressionChecks.Add(grid, EnemyColor.Green, 2, 1);
-                grid.RefreshSpecials();
-                greenCueCount = played.Count;
-                green.GetComponent<EnemyAbilities>().Tick(30); green.GetComponent<EnemyAbilities>().Tick(.61f);
-                Check(!played.Skip(greenCueCount).Contains(SoundEffect.GreenDash), "Special Green dash keeps movement silent");
                 var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 4, 0);
                 blue.GetComponent<EnemyAbilities>().Tick(30);
                 Check(played.Contains(SoundEffect.ShieldPower), "Shield power-up emits cue");
@@ -70,13 +60,13 @@ namespace CandyCruisers.Editor
                 ProgressionChecks.Add(grid, EnemyColor.Yellow, 4, 1);
                 grid.RefreshSpecials();
                 Check(copy.BeginImitation(blue) && played.Contains(SoundEffect.YellowHide), "Special Yellow hide cue");
-                grid.ClearMatchingChain(blue.Id, EnemyColor.Blue);
+                grid.Combat.ClearMatchingChain(blue.Id, EnemyColor.Blue);
                 Check(yellow.Color == EnemyColor.Yellow && played.Contains(SoundEffect.YellowReveal),
                     "Host death emits the special Yellow reversion cue");
                 var purple = ProgressionChecks.Add(grid, EnemyColor.Purple, 0, 2);
                 Check(grid.GetComponent<EnemyRowSpawner>().TrySummon(purple) != null && played.Contains(SoundEffect.PurpleWarp), "Purple warp cue");
-                player.Hit();
-                Check(player.GrantLife() && played.Contains(SoundEffect.OneUp), "One-up cue only on a granted life");
+                player.Survival.Hit();
+                Check(player.Survival.GrantLife() && played.Contains(SoundEffect.OneUp), "One-up cue only on a granted life");
                 sounds.SetPaused(true);
                 int count = played.Count;
                 Check(!sounds.PlayCue(SoundEffect.ShieldPower) && played.Count == count, "Paused event sounds do not play");
@@ -121,13 +111,13 @@ namespace CandyCruisers.Editor
                 Check(grid.GetComponent<EnemyRowSpawner>().SpawnBatchAndLand(plan) && !played.Contains(SoundEffect.WaveSpawn),
                     "A new batch spawns without a wave-arrival sound cue");
                 ProgressionChecks.PrepareFinalFleet(session.Progress);
-                grid.ClearMatchingChain(grid.Model.At(0, 0).Id, EnemyColor.Red);
+                grid.Combat.ClearMatchingChain(grid.Model.At(0, 0).Id, EnemyColor.Red);
                 Check(session.Progress.Level == 1 && session.Progress.ClearedFleets == session.Progress.FleetsToClear - 1 &&
                     played.Count(e => e == SoundEffect.LevelUp) == 0, "Partial clears keep fleet progress unchanged without a cue");
                 var body = new GameObject("Defeat cue source", typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
                 body.transform.SetParent(grid.transform, false);
                 body.sprite = grid.View(grid.Model.At(3, 0).Id).Visuals.Body.sprite;
-                grid.ClearMatchingChain(grid.Model.At(3, 0).Id, EnemyColor.Blue);
+                grid.Combat.ClearMatchingChain(grid.Model.At(3, 0).Id, EnemyColor.Blue);
                 Check(session.Progress.Level == 2 && played.Count(e => e == SoundEffect.LevelUp) == 1,
                     "Level transition plays one cue when the fleet is cleared");
                 int count = played.Count;

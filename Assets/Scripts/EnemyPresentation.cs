@@ -8,9 +8,8 @@ namespace CandyCruisers
     {
         private SpriteRenderer body;
         private SpriteRenderer imitation;
-        private LineRenderer tendril, portal, streak;
-        private bool feedingImitation;
-        private float phaseRemaining, shiftRemaining, clock;
+        private LineRenderer tendril, portal;
+        private float phaseRemaining, clock;
         public const float SpawnSeconds = .8f;
         private float phaseDuration = SpawnSeconds;
         public float SpawnSecondsRemaining => phaseRemaining;
@@ -44,20 +43,12 @@ namespace CandyCruisers
             arrivalMusicSeconds = music.PlaybackSeconds;
             Tick(0, GetComponent<GridEnemy>().Color, 0);
         }
-        private int shiftDirection;
         private GridEnemy target;
         private Vector3 targetPosition;
-        private LineRenderer[] feedingTendrils;
         private float imitationRemaining;
         private Sprite oldSprite;
         private EnemyColor imitationColor;
-        private bool linkedImitation;
         private float revealRemaining;
-        private Sprite yellowRevealSprite;
-        private EnemyColor yellowRevealColor;
-        private float yellowRevealAge, yellowRevealArrivalSeconds, yellowRevealReturnSeconds;
-        public bool YellowRevealReturnActive => yellowRevealSprite != null &&
-            yellowRevealAge + .0001f < yellowRevealArrivalSeconds + yellowRevealReturnSeconds;
         private float movementPulseRemaining;
         private float movementPulseDuration = MovementPulseSeconds;
         public float MovementPulseDuration => movementPulseDuration;
@@ -66,7 +57,7 @@ namespace CandyCruisers
         private bool movementPulsePreview;
         private float movementPulseEndSeconds, movementPulseMusicSeconds;
         private bool tempoArrow, tempoMovementPulse;
-        private EnemyGrid.FormationMotion descentPulse, descentCloak;
+        private EnemyGridFormation.FormationMotion descentPulse, descentCloak;
         private bool greenCloakActive, greenCloakPermanent, cloakAlphaApplied;
         private float greenCloakElapsed, greenCloakReturnDelay, greenCloakFadeSeconds, uncloakedBodyAlpha;
         private GameplayMusicPlayer greenCloakMusic;
@@ -135,7 +126,7 @@ namespace CandyCruisers
             BeginGreenCloak(tempoArrow, movementPulseDuration);
             Tick(0, EnemyColor.Green, 0);
         }
-        internal void BeginDescentPulse(EnemyGrid.FormationMotion motion)
+        internal void BeginDescentPulse(EnemyGridFormation.FormationMotion motion)
         {
             if (body == null) return;
             EnsureMovementArrow();
@@ -191,15 +182,7 @@ namespace CandyCruisers
 
         private Quaternion restingRotation;
         private bool aimingApplied;
-        public const float GreenSpinSeconds = .35f;
-        private float greenSpinRemaining;
-        private Quaternion greenRestingRotation;
-        public void SpinGreen()
-        {
-            if (body == null) return;
-            if (greenSpinRemaining <= 0) greenRestingRotation = body.transform.localRotation;
-            greenSpinRemaining = GreenSpinSeconds;
-        }
+
         public void AimRed(Vector3 direction, bool aiming, float seconds, bool firing = false)
         {
             if (body == null || !aiming && !aimingApplied) return;
@@ -253,19 +236,14 @@ namespace CandyCruisers
             if (Application.isPlaying) Destroy(attachmentMaterial); else DestroyImmediate(attachmentMaterial);
             attachmentMaterial = null;
         }
-        public void BeginImitation(GridEnemy neighbor, Sprite previousSprite, bool linked = true)
+        public void BeginImitation(GridEnemy neighbor, Sprite previousSprite)
         {
-            yellowRevealAge = yellowRevealArrivalSeconds + yellowRevealReturnSeconds;
-            yellowRevealSprite = null;
-            linkedImitation = linked;
-            feedingImitation = !linked;
             target = neighbor;
             targetPosition = neighbor.transform.position;
             oldSprite = previousSprite;
             imitationRemaining = EnemyAbilities.DefaultImitationSeconds;
             imitationColor = GetComponentInParent<EnemyGrid>().Model.CopiedColor(GetComponent<GridEnemy>().Id) ?? neighbor.Color;
             body.sprite = previousSprite;
-            if (feedingImitation) EnsureFeedingTendrils();
         }
         public void SetImitationProgress(float progress)
         {
@@ -273,30 +251,6 @@ namespace CandyCruisers
         }
         public void FreezeImitationTarget() => target = null;
 
-        public void DetachImitation()
-        {
-            linkedImitation = false;
-            feedingImitation = imitationRemaining > 0;
-            if (feedingImitation) EnsureFeedingTendrils();
-            if (tendril != null) tendril.enabled = false;
-        }
-        public void BeginYellowRevealReturn(Sprite yellowSprite, EnemyColor mimickedColor,
-            float arrivalSeconds, float returnSeconds)
-        {
-            if (body == null || yellowSprite == null) return;
-            yellowRevealSprite = yellowSprite;
-            yellowRevealColor = mimickedColor;
-            yellowRevealArrivalSeconds = Mathf.Max(.01f, arrivalSeconds);
-            yellowRevealReturnSeconds = Mathf.Max(.01f, returnSeconds);
-            yellowRevealAge = 0;
-            linkedImitation = false;
-            feedingImitation = false;
-            imitationRemaining = 0;
-            target = null;
-            if (tendril != null) tendril.enabled = false;
-            if (feedingTendrils != null) foreach (var line in feedingTendrils) line.enabled = false;
-            Tick(0, mimickedColor, 0);
-        }
         public void RevealDisguise() => revealRemaining = .5f;
         public void RefreshSpriteFrame(float beatPosition)
         {
@@ -310,7 +264,6 @@ namespace CandyCruisers
             restingBodyScale = body.transform.localScale;
             tendril = Line("Assimilation tendril", 17, .035f);
             portal = Line("Summoning rift", 33, .045f);
-            streak = Line("Speed wake", 7, .055f);
             var overlay = new GameObject("Imitation overlay", typeof(SpriteRenderer));
             overlay.transform.SetParent(GetComponent<GridEnemy>().Visuals.Root, false);
             imitation = overlay.GetComponent<SpriteRenderer>();
@@ -346,19 +299,11 @@ namespace CandyCruisers
             phaseRemaining = SpawnSeconds;
             Tick(0, color, 0);
         }
-        public void SpeedShift(int direction) { shiftDirection = direction; shiftRemaining = .35f; }
         public void Tick(float seconds, EnemyColor color, float warning)
         {
             if (body == null) return;
             RestoreCloakAlpha();
             TickGreenCloak(seconds);
-            if (greenSpinRemaining > 0)
-            {
-                greenSpinRemaining = Mathf.Max(0, greenSpinRemaining - Mathf.Max(0, seconds));
-                float turn = 1 - greenSpinRemaining / GreenSpinSeconds;
-                body.transform.localRotation = greenSpinRemaining > 0 ?
-                    greenRestingRotation * Quaternion.Euler(0, 0, -360 * turn) : greenRestingRotation;
-            }
             clock += seconds;
             if (arrivalMusic != null && arrivalMusic.TryAdvancePlayback(arrivalClip, ref arrivalMusicSeconds, out _))
             {
@@ -371,10 +316,7 @@ namespace CandyCruisers
                 phaseRemaining = Mathf.Max(0, phaseRemaining - Mathf.Max(0, seconds));
             }
             if (phaseRemaining <= 0) arrivalMusic = null;
-            shiftRemaining = Mathf.Max(0, shiftRemaining - seconds);
             revealRemaining = Mathf.Max(0, revealRemaining - seconds);
-            if (YellowRevealReturnActive) yellowRevealAge = Mathf.Min(
-                yellowRevealArrivalSeconds + yellowRevealReturnSeconds, yellowRevealAge + Mathf.Max(0, seconds));
             TickMovementPulse(seconds);
             summonFlashRemaining = Mathf.Max(0, summonFlashRemaining - seconds);
             float assimilation = 1 - imitationRemaining / EnemyAbilities.DefaultImitationSeconds;
@@ -410,15 +352,7 @@ namespace CandyCruisers
                     portal.SetPosition(i, transform.position + new Vector3(Mathf.Cos(angle) * radius * .7f, Mathf.Sin(angle) * radius, 0));
                 }
             }
-            streak.enabled = shiftRemaining > 0;
-            if (streak.enabled)
-            {
-                streak.startColor = new Color(.3f, 1, .6f, shiftRemaining * 2);
-                streak.endColor = new Color(.3f, 1, .6f, 0);
-                for (int i = 0; i < streak.positionCount; i++)
-                    streak.SetPosition(i, transform.position + new Vector3(-shiftDirection * i * .10f, i % 2 == 0 ? -.06f : .06f, 0));
-            }
-            tendril.enabled = imitationRemaining > 0 && linkedImitation;
+            tendril.enabled = imitationRemaining > 0;
             imitation.enabled = imitationRemaining > 0;
             if (imitationRemaining > 0)
             {
@@ -446,81 +380,10 @@ namespace CandyCruisers
             if (revealRemaining > 0)
                 body.color = Color.Lerp(EnemyPalette.Get(EnemyColor.Yellow), Color.white,
                     .5f + .5f * Mathf.Cos((.5f - revealRemaining) * Mathf.PI * 12));
-            PresentYellowRevealReturn();
-            PresentFeedingTendrils(assimilation);
             ApplyGreenCloak(color);
             PresentHostAttachment();
         }
 
-        private void PresentYellowRevealReturn()
-        {
-            if (imitation == null || imitationRemaining > 0) return;
-            imitation.enabled = false;
-            if (!YellowRevealReturnActive) return;
-            float restore = Mathf.Clamp01((yellowRevealAge - yellowRevealArrivalSeconds) /
-                Mathf.Max(.01f, yellowRevealReturnSeconds));
-            float settled = Mathf.SmoothStep(0, 1, restore);
-            var yellow = EnemyPalette.Get(EnemyColor.Yellow);
-            var destination = EnemyPalette.Get(yellowRevealColor);
-            body.color = Color.Lerp(yellow, destination, settled);
-            imitation.enabled = true;
-            imitation.sprite = yellowRevealSprite;
-            float size = body.sprite != null && yellowRevealSprite != null ?
-                body.sprite.bounds.size.x / yellowRevealSprite.bounds.size.x : 1;
-            float arrival = Mathf.SmoothStep(0, 1, Mathf.Clamp01(yellowRevealAge /
-                Mathf.Max(.01f, yellowRevealArrivalSeconds)));
-            float alpha = yellowRevealAge <= yellowRevealArrivalSeconds ? arrival : 1 - settled;
-            imitation.transform.localScale = Vector3.one * size *
-                Mathf.Lerp(1.16f, 1, Mathf.Min(1, arrival + settled));
-            imitation.color = new Color(yellow.r, yellow.g, yellow.b, alpha);
-        }
-        private void EnsureFeedingTendrils()
-        {
-            if (feedingTendrils != null) return;
-            feedingTendrils = new LineRenderer[5];
-            for (int i = 0; i < feedingTendrils.Length; i++)
-                feedingTendrils[i] = Line("Disguise feeding tendril " + i, 25, .04f);
-        }
-
-        private void PresentFeedingTendrils(float progress)
-        {
-            if (feedingTendrils == null) return;
-            bool active = feedingImitation && imitationRemaining > 0;
-            if (target != null && target.isActiveAndEnabled) targetPosition = target.transform.position;
-            var delta = targetPosition - transform.position;
-            var side = Vector3.Cross(delta.normalized, Vector3.forward);
-            float reach = Mathf.SmoothStep(0, 1, Mathf.Clamp01(progress / .2f));
-            float fade = Mathf.Clamp01((1 - progress) / .16f);
-            var yellow = EnemyPalette.Get(EnemyColor.Yellow);
-            var food = EnemyPalette.Get(imitationColor);
-            for (int arm = 0; arm < feedingTendrils.Length; arm++)
-            {
-                var line = feedingTendrils[arm];
-                line.enabled = active;
-                if (!active) continue;
-                // Traveling colored bulges run from the neighbor back into the Yellow.
-                var colors = new GradientColorKey[8];
-                var widths = new Keyframe[8];
-                for (int k = 0; k < 8; k++)
-                {
-                    float t = k / 7f;
-                    float gulp = Mathf.Pow(.5f + .5f * Mathf.Sin(t * 15 + progress * 30 + arm * 1.7f), 4);
-                    colors[k] = new GradientColorKey(Color.Lerp(yellow, food, gulp * reach), t);
-                    widths[k] = new Keyframe(t, (.018f + .035f * gulp) * fade);
-                }
-                var gradient = new Gradient();
-                gradient.SetKeys(colors, new[] { new GradientAlphaKey(fade, 0), new GradientAlphaKey(fade, 1) });
-                line.colorGradient = gradient;
-                line.widthCurve = new AnimationCurve(widths); line.widthMultiplier = 1;
-                for (int i = 0; i < line.positionCount; i++)
-                {
-                    float t = (float)i / (line.positionCount - 1);
-                    float curl = Mathf.Sin(t * Mathf.PI) * ((arm - 2) * .13f +
-                        .065f * Mathf.Sin(t * 12 + clock * 5 + arm * 2));
-                    line.SetPosition(i, transform.position + delta * t * reach + side * curl * reach);
-                }
-            }
-        }
         private void EnsureMovementArrow()
         {
             if (movementArrow != null) return;
@@ -859,22 +722,15 @@ namespace CandyCruisers
             descentCloak = descentPulse = null;
             if (growing && body != null) body.transform.localScale = restingBodyScale;
             growing = false;
-            if (greenSpinRemaining > 0 && body != null) body.transform.localRotation = greenRestingRotation;
-            greenSpinRemaining = 0;
             tempoArrow = tempoMovementPulse = false;
             if (tempoLabel != null) tempoLabel.gameObject.SetActive(false);
             movementPulseMusic = null;
             if (aimingApplied && body != null) body.transform.localRotation = restingRotation;
             aimingApplied = false;
-            phaseRemaining = shiftRemaining = imitationRemaining = revealRemaining = movementPulseRemaining = summonFlashRemaining = 0;
-            yellowRevealSprite = null;
-            yellowRevealAge = yellowRevealArrivalSeconds = yellowRevealReturnSeconds = 0;
-            feedingImitation = false;
-            linkedImitation = false;
+            phaseRemaining = imitationRemaining = revealRemaining = movementPulseRemaining = summonFlashRemaining = 0;
             target = null;
             if (tendril == null) return;
-            tendril.enabled = portal.enabled = streak.enabled = imitation.enabled = false;
-            if (feedingTendrils != null) foreach (var line in feedingTendrils) line.enabled = false;
+            tendril.enabled = portal.enabled = imitation.enabled = false;
             if (movementArrowLayers != null)
                 foreach (var renderer in movementArrowLayers) renderer.enabled = false;
             if (summonGlow != null) summonGlow.enabled = summonCore.enabled = false;

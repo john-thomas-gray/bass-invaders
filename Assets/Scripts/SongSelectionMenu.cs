@@ -18,7 +18,7 @@ namespace CandyCruisers
             private readonly float buttonHeight;
             public Layout(Vector2 screen, Rect safeArea, float scale, bool mobile = false)
             {
-                var safe = SafeRect(screen, safeArea, scale);
+                var safe = GameSession.SafeAreaRect(screen, safeArea, scale);
                 RowHeight = mobile ? Mathf.Min(Mathf.Clamp(screen.x / scale * .12f, 48, 72),
                     Mathf.Max(36, (safe.height - 112) / 3)) : 48;
                 buttonHeight = RowHeight - 4;
@@ -38,12 +38,9 @@ namespace CandyCruisers
             public Rect Back => new Rect(Panel.x + 12, Panel.yMax - 10 - buttonHeight, Panel.width - 24, buttonHeight);
         }
 
-        private static Rect SafeRect(Vector2 screen, Rect safeArea, float scale) =>
-            new Rect(safeArea.x / scale, (screen.y - safeArea.yMax) / scale, safeArea.width / scale, safeArea.height / scale);
-
         public static Rect ButtonRect(Vector2 screen, Rect safeArea, float scale, bool mobile = false)
         {
-            var safe = SafeRect(screen, safeArea, scale);
+            var safe = GameSession.SafeAreaRect(screen, safeArea, scale);
             float width = Mathf.Min(180, (safe.width - 24) / 2);
             float height = mobile ? Mathf.Clamp(screen.x / scale * .12f, 44, 72) : 44;
             return new Rect(safe.xMax - width - 8, safe.y + 8, width, height);

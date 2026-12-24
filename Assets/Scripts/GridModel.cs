@@ -79,7 +79,6 @@ namespace CandyCruisers
         public bool TryAdd(int id, EnemyColor color, int column, int row)
         {
             if (!InBounds(column, row) || cells[column, row] != null || Fleet.IsSpawnReserved(column, row) || enemies.ContainsKey(id) || !Enum.IsDefined(typeof(EnemyColor), color)) return false;
-            if (color == EnemyColor.Orange && HasOrangeNeighbor(column, row)) return false;
             var enemy = new Occupant(id, color, column, row);
             enemies.Add(id, enemy);
             cells[column, row] = enemy;
@@ -93,7 +92,6 @@ namespace CandyCruisers
             if (!enemies.TryGetValue(id, out var enemy) || !InBounds(column, row)) return false;
             if (cells[column, row] == enemy) return true;
             if (cells[column, row] != null || Fleet.IsSpawnReserved(column, row)) return false;
-            if (enemy.Color == EnemyColor.Orange && HasOrangeNeighbor(column, row, id)) return false;
             cells[enemy.Column, enemy.Row] = null;
             cells[column, row] = enemy;
             enemy.Column = column;
@@ -112,13 +110,6 @@ namespace CandyCruisers
             return true;
         }
 
-        public bool HasOrangeNeighbor(int column, int row, int ignoredId = 0)
-        {
-            foreach (var neighbor in Neighbors(column, row))
-                if (neighbor.Color == EnemyColor.Orange && neighbor.Id != ignoredId) return true;
-            return false;
-        }
-
         private EnemyColor AbilityColor(Occupant enemy) => IsAttached(enemy.Id) && TryGetImitationTarget(enemy.Id, out var host) ? host.Color : enemy.Color;
 
         public List<Occupant> OrangeSwapTargets(int id)
@@ -126,22 +117,23 @@ namespace CandyCruisers
             var result = new List<Occupant>();
             if (!enemies.TryGetValue(id, out var orange) || AbilityColor(orange) != EnemyColor.Orange) return result;
             foreach (var candidate in enemies.Values)
-            {
-                if (candidate.Color == EnemyColor.Orange || MatchingDepths(candidate.Id, candidate.Color).Count != 1 ||
-                    HasOrangeNeighbor(candidate.Column, candidate.Row, id)) continue;
-                foreach (var neighbor in Neighbors(orange.Column, orange.Row))
-                    if (neighbor.Id != candidate.Id && neighbor.Color == candidate.Color)
-                    { result.Add(candidate); break; }
-            }
+                if (IsOrangeSwapTarget(orange, candidate)) result.Add(candidate);
             return result;
+        }
+
+        private bool IsOrangeSwapTarget(Occupant orange, Occupant candidate)
+        {
+            if (candidate.Color == EnemyColor.Orange || MatchingDepths(candidate.Id, candidate.Color).Count != 1) return false;
+            foreach (var neighbor in Neighbors(orange.Column, orange.Row))
+                if (neighbor.Id != candidate.Id && neighbor.Color == candidate.Color) return true;
+            return false;
         }
 
         public bool TryOrangeSwap(int id, int targetId)
         {
-            var targets = OrangeSwapTargets(id);
-            var target = targets.Find(candidate => candidate.Id == targetId);
-            if (target == null) return false;
-            var orange = enemies[id];
+            var orange = Find(id);
+            var target = Find(targetId);
+            if (orange == null || target == null || AbilityColor(orange) != EnemyColor.Orange || !IsOrangeSwapTarget(orange, target)) return false;
             int column = orange.Column, row = orange.Row;
             cells[column, row] = target;
             cells[target.Column, target.Row] = orange;
@@ -291,13 +283,13 @@ namespace CandyCruisers
                 }
         }
 
-        private List<Occupant> ConnectedGroup(Occupant first, HashSet<int> visited)
+        private List<Occupant> ConnectedGroup(Occupant first, HashSet<int> visited, Predicate<Occupant> include = null)
         {
             var group = new List<Occupant> { first };
             visited.Add(first.Id);
             for (int i = 0; i < group.Count; i++)
                 foreach (var neighbor in Neighbors(group[i].Column, group[i].Row))
-                    if (visited.Add(neighbor.Id)) group.Add(neighbor);
+                    if ((include == null || include(neighbor)) && visited.Add(neighbor.Id)) group.Add(neighbor);
             return group;
         }
 
@@ -523,25 +515,14 @@ namespace CandyCruisers
 
         public List<Occupant> ColorGroup(int id, System.Predicate<Occupant> include = null)
         {
-            var result = new List<Occupant>();
-            if (!enemies.TryGetValue(id, out var first) || include != null && !include(first)) return result;
-            var seen = new HashSet<int> { id };
-            var pending = new Queue<Occupant>();
-            pending.Enqueue(first);
-            while (pending.Count > 0)
-            {
-                var enemy = pending.Dequeue();
-                result.Add(enemy);
-                foreach (var neighbor in Neighbors(enemy.Column, enemy.Row))
-                    if (neighbor.Color == first.Color && (include == null || include(neighbor)) && seen.Add(neighbor.Id)) pending.Enqueue(neighbor);
-            }
-            return result;
+            if (!enemies.TryGetValue(id, out var first) || include != null && !include(first)) return new List<Occupant>();
+            return ConnectedGroup(first, new HashSet<int>(),
+                neighbor => neighbor.Color == first.Color && (include == null || include(neighbor)));
         }
 
         public bool SetColor(int id, EnemyColor color)
         {
             if (!enemies.TryGetValue(id, out var enemy) || !Enum.IsDefined(typeof(EnemyColor), color)) return false;
-            if (color == EnemyColor.Orange && HasOrangeNeighbor(enemy.Column, enemy.Row, id)) return false;
             if (enemy.Color != color)
             {
                 RemoveImitationLinks(id);

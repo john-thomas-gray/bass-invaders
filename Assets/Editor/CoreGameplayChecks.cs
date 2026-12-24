@@ -31,8 +31,8 @@ namespace CandyCruisers.Editor
             Check(Mathf.Abs(PlayerMovement.Wrap(-3.2f) - 2.8f) < 0.0001f, "Left wrap");
             Check(Mathf.Abs(PlayerMovement.Wrap(63.2f) + 2.8f) < 0.0001f, "Multi-width overshoot");
             Check(Mathf.Abs(PlayerMovement.MoveTowardWrapped(2.9f, -2.9f, 0.3f) + 2.9f) < 0.0001f, "Touch shortest path");
-            Check(PlayerMovement.IsTap(0.2f, 5, 390), "Tap accepted");
-            Check(!PlayerMovement.IsTap(0.5f, 5, 390) && !PlayerMovement.IsTap(0.2f, 50, 390), "Hold and drag do not fire");
+            Check(PlayerInput.IsTap(0.2f, 5, 390), "Tap accepted");
+            Check(!PlayerInput.IsTap(0.5f, 5, 390) && !PlayerInput.IsTap(0.2f, 50, 390), "Hold and drag do not fire");
 
             var grid = GameObject.Find("Enemy Grid").GetComponent<EnemyGrid>();
             grid.RegisterChildren();
@@ -41,9 +41,9 @@ namespace CandyCruisers.Editor
             Check(grid.Model.Count == 2 * RunProgress.StandardRowWidth, "Repeat registration does not double-count");
             var player = GameObject.Find("Player").GetComponent<PlayerMovement>();
             var tongue = player.GetComponentInChildren<TongueShot>();
-            player.RefreshColor();
-            Check(player.ReadyColor.HasValue, "Initial available shot color");
-            Check(player.Fire() && !player.Fire(), "Only one active tongue");
+            player.Combat.RefreshColor();
+            Check(player.Combat.Colors.ReadyColor.HasValue, "Initial available shot color");
+            Check(player.Combat.Fire() && !player.Combat.Fire(), "Only one active tongue");
             EnemyColor shotColor = tongue.ShotColor;
             tongue.Tick(0.25f);
             Check(tongue.Length > 0 && !tongue.Retracting, "Tongue extends");
@@ -54,24 +54,24 @@ namespace CandyCruisers.Editor
             Check(tongue.Retracting && tongue.Length > 0, "Tongue retracts");
             tongue.Tick(10);
             Check(!tongue.Active && tongue.Length == 0 && !tongue.GetComponent<LineRenderer>().enabled, "Long frame completes and hides shot");
-            Check(player.Fire(), "Can fire again after return");
+            Check(player.Combat.Fire(), "Can fire again after return");
             tongue.Tick(10);
             player.transform.position = position;
 
             var enemies = grid.GetComponentsInChildren<GridEnemy>();
             foreach (var enemy in enemies) grid.SetColor(enemy.Id, EnemyColor.Red);
-            player.RefreshColor(true);
-            Check(player.ReadyColor == EnemyColor.Red, "Only represented color selected");
+            player.Combat.RefreshColor(true);
+            Check(player.Combat.Colors.ReadyColor == EnemyColor.Red, "Only represented color selected");
             foreach (var enemy in enemies) grid.Unregister(enemy);
-            player.RefreshColor();
-            Check(player.ReadyColor == EnemyColor.Red && !player.Fire(), "Empty grid preserves color but disables firing");
+            player.Combat.RefreshColor();
+            Check(player.Combat.Colors.ReadyColor == EnemyColor.Red && !player.Combat.Fire(), "Empty grid preserves color but disables firing");
             foreach (var enemy in enemies)
             {
                 enemy.Configure(enemy.name.StartsWith("Blue") ? EnemyColor.Blue : EnemyColor.Red, enemy.Column, enemy.Row);
                 grid.Register(enemy);
                 grid.SetColor(enemy.Id, enemy.Color);
             }
-            player.RefreshColor();
+            player.Combat.RefreshColor();
             Debug.Log("Core gameplay checks passed: occupancy, neighbors, color changes, wrapping, gestures, firing and reset.");
         }
 

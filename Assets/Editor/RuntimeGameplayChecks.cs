@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -33,6 +34,7 @@ namespace CandyCruisers.Editor
         private static bool observedDeathMusicSlowdown;
         private static bool liveShieldPrepared;
         private static GridEnemy liveShooter;
+        private static IEnumerator playlistCheck;
 
         static RuntimeGameplayChecks()
         {
@@ -85,7 +87,7 @@ namespace CandyCruisers.Editor
             Application.runInBackground = true;
             // Desktop focus can change while this unattended suite is running.
             // Explicit pause assertions below (phases 17-20) retain full control.
-            if (phase < 15 || phase == 61 || phase == 81)
+            if (phase < 15 || phase == 22 || phase == 61 || phase == 81)
             {
                 var activeSession = UnityEngine.Object.FindFirstObjectByType<GameSession>();
                 if (activeSession != null && activeSession.IsPaused) activeSession.Resume();
@@ -113,16 +115,16 @@ namespace CandyCruisers.Editor
                     tongue = player.GetComponentInChildren<TongueShot>();
                     var framing = Camera.main.GetComponent<GameplayFraming>();
                     var background = GameObject.Find("Star Background")?.GetComponent<SpriteRenderer>();
-                    Require(framing != null && framing.SolidBlackBackground && Camera.main.backgroundColor == Color.black &&
+                    Require(framing != null && framing.Background.SolidBlackBackground && Camera.main.backgroundColor == Color.black &&
                         (background == null || !background.enabled), "Runtime gameplay background is solid black");
                     var music = grid.GetComponent<GameplayMusicPlayer>();
                     Require(music != null && !music.Source.playOnAwake && music.Source.spatialBlend == 0,
                         "Scene creates a nonspatial gameplay music player");
-                    if (grid.GetComponent<GameSession>().OpeningWarningActive)
+                    if (grid.GetComponent<GameSession>().Warning.Active)
                         EpilepsyWarningChecks.RunRuntime(grid.GetComponent<GameSession>());
                     if (grid.GetComponent<GameSession>().State == GameSession.RunState.MainMenu)
                     {
-                        Require(grid.Model.Count == 0 && player.ControlsLocked && !player.Fire() && !music.InGameplayRun && music.ShouldPlayMusic,
+                        Require(grid.Model.Count == 0 && player.Survival.ControlsLocked && !player.Combat.Fire() && !music.InGameplayRun && music.ShouldPlayMusic,
                             "Main menu starts without live gameplay and requests menu music when local tracks exist");
                         var menuClip = music.Source.clip;
                         if (menuClip == null)
@@ -149,7 +151,7 @@ namespace CandyCruisers.Editor
                     }
                     if (grid.GetComponent<GameSession>().State == GameSession.RunState.Refilling)
                     {
-                        Require(grid.Model.Count == 0 && !player.Fire() && !player.ControlsLocked && player.ReadyColor.HasValue &&
+                        Require(grid.Model.Count == 0 && !player.Combat.Fire() && !player.Survival.ControlsLocked && player.Combat.Colors.ReadyColor.HasValue &&
                             music.ShouldPlayMusic && (music.Source.clip == null || music.Source.isPlaying),
                             "Opening starts empty, with movement, a planned player color and optional local music");
                         if (!observedEmptyOpening)
@@ -158,7 +160,7 @@ namespace CandyCruisers.Editor
                         return;
                     }
                     Require(observedEmptyOpening, "Opening reserves an empty fleet before first spawn");
-                    if (grid.FormationMoving)
+                    if (grid.Formation.FormationMoving)
                     {
                         Require(grid.Model.Count == 0 && grid.Fleet.PendingSpawnCount > 0, "Opening contains portals before materialization");
                         return;
@@ -172,7 +174,7 @@ namespace CandyCruisers.Editor
                         phase = 13;
                         return;
                     }
-                    Require(grid.Model.Count == 2 * RunProgress.StandardRowWidth && player.ReadyColor.HasValue, "Awake/Start initialize scene");
+                    Require(grid.Model.Count == 2 * RunProgress.StandardRowWidth && player.Combat.Colors.ReadyColor.HasValue, "Awake/Start initialize scene");
                     var initialMovement = grid.GetComponent<EnemyGridMovement>();
                     var openingPosition = grid.transform.position;
                     initialMovement.Tick(10);
@@ -183,9 +185,9 @@ namespace CandyCruisers.Editor
                     enemy.gameObject.SetActive(true);
                     Require(grid.Model.Count == 2 * RunProgress.StandardRowWidth, "Re-enabled enemy registers once");
                     grid.SetColor(enemy.Id, EnemyColor.Green);
-                    player.CancelPointer();
+                    player.Input.CancelPointer();
                     player.transform.position = new Vector3(2.9f, player.transform.position.y, 0);
-                    Require(player.Fire() && !player.Fire(), "Runtime shot lock");
+                    Require(player.Combat.Fire() && !player.Combat.Fire(), "Runtime shot lock");
                     var sound = tongue.GetComponentInChildren<AudioSource>();
                     Require(sound != null && sound.isPlaying && sound.loop && sound.clip == grid.GetComponent<SoundEffects>().GetClip(SoundEffect.TongueWhistle),
                         "Real accepted fire starts the continuous whistle");
@@ -209,17 +211,17 @@ namespace CandyCruisers.Editor
                 {
                     // The opening Green must move the fleet through real frame updates.
                     grid.GetComponent<EnemyGridMovement>().enabled = false;
-                    Require(player.ReadyColor.HasValue && player.Fire(), "Update returns tongue and enables next shot");
+                    Require(player.Combat.Colors.ReadyColor.HasValue && player.Combat.Fire(), "Update returns tongue and enables next shot");
                     tongue.Tick(10);
                     grid.GetComponent<EnemyGridMovement>().enabled = false;
                     var target = grid.GetComponentsInChildren<GridEnemy>()
-                        .Where(enemy => enemy.Color == player.ReadyColor.Value).OrderByDescending(enemy => enemy.Row).First();
+                        .Where(enemy => enemy.Color == player.Combat.Colors.ReadyColor.Value).OrderByDescending(enemy => enemy.Row).First();
                     var matchedDepths = grid.Model.MatchingDepths(target.Id, target.Color);
                     matchedCount = matchedDepths.Count;
                     matchedWeight = matchedCount >= 3 ? matchedDepths.Values.Sum() : matchedCount;
-                    player.CancelPointer();
+                    player.Input.CancelPointer();
                     player.transform.position = new Vector3(target.transform.position.x, player.transform.position.y, 0);
-                    Require(player.Fire(), "Aim matching shot at an enemy");
+                    Require(player.Combat.Fire(), "Aim matching shot at an enemy");
                     phase = 3;
                 }
                 else if (phase == 3 && !tongue.Active)
@@ -229,7 +231,7 @@ namespace CandyCruisers.Editor
                         " expected=" + (2 * RunProgress.StandardRowWidth - matchedCount) + " playerX=" + player.transform.position.x);
                     Require(grid.GetComponent<GameSession>().Progress.Score == 10 * matchedWeight &&
                         grid.GetComponent<GameSession>().Progress.EnemiesCleared == matchedCount, "Real hits update score and progression once");
-                    Require(player.ReadyColor.HasValue && player.Fire(), "Can refire after successful chain");
+                    Require(player.Combat.Colors.ReadyColor.HasValue && player.Combat.Fire(), "Can refire after successful chain");
                     tongue.Tick(10);
                     player.enabled = false;
                     var movement = grid.GetComponent<EnemyGridMovement>();
@@ -239,7 +241,7 @@ namespace CandyCruisers.Editor
                     movement.AdvanceDistance(PlayerMovement.HalfWidth - right);
                     phase = 4;
                 }
-                else if (phase == 4 && !grid.FormationMoving && grid.Model.Count > 2 * RunProgress.StandardRowWidth - matchedCount)
+                else if (phase == 4 && !grid.Formation.FormationMoving && grid.Model.Count > 2 * RunProgress.StandardRowWidth - matchedCount)
                 {
                     Require(grid.Model.Count == 3 * RunProgress.StandardRowWidth - matchedCount && grid.GetComponentsInChildren<GridEnemy>().Length == 3 * RunProgress.StandardRowWidth - matchedCount,
                         "Right sweep end descends and creates exactly five enemies");
@@ -253,7 +255,7 @@ namespace CandyCruisers.Editor
                     grid.GetComponent<EnemyGridMovement>().AdvanceDistance(left + PlayerMovement.HalfWidth);
                     phase = 5;
                 }
-                else if (phase == 5 && !grid.FormationMoving && grid.Model.Count > 3 * RunProgress.StandardRowWidth - matchedCount)
+                else if (phase == 5 && !grid.Formation.FormationMoving && grid.Model.Count > 3 * RunProgress.StandardRowWidth - matchedCount)
                 {
                     Require(grid.Model.Count == 4 * RunProgress.StandardRowWidth - matchedCount && grid.GetComponentsInChildren<GridEnemy>().Length == 4 * RunProgress.StandardRowWidth - matchedCount,
                         "Left sweep end adds exactly one more row");
@@ -267,7 +269,7 @@ namespace CandyCruisers.Editor
                     grid.SetColor(anchor.Id, EnemyColor.Blue);
                     grid.SetColor(bridge.Id, EnemyColor.Red);
                     grid.SetColor(retreatingEnemy.Id, EnemyColor.Blue);
-                    Require(grid.ClearMatchingChain(bridge.Id, EnemyColor.Red) == 1, "Clear connecting bridge");
+                    Require(grid.Combat.ClearMatchingChain(bridge.Id, EnemyColor.Red) == 1, "Clear connecting bridge");
                     phase = 6;
                 }
                 else if (phase == 6 && retreatingEnemy.Row == 1)
@@ -309,53 +311,53 @@ namespace CandyCruisers.Editor
                     fired[0].transform.position = player.transform.position + Vector3.up;
                     phase = 7;
                 }
-                else if (phase == 7 && !player.Alive)
+                else if (phase == 7 && !player.Survival.Alive)
                 {
-                    Require(player.Lives == PlayerMovement.StartingLives - 1 && !player.Fire() && !tongue.Active,
+                    Require(player.Survival.Lives == PlayerSurvival.StartingLives - 1 && !player.Combat.Fire() && !tongue.Active,
                         "Missile hit spends one life, disables firing and cancels tongue");
                     phase = 8;
                 }
-                else if (phase == 8 && player.Alive)
+                else if (phase == 8 && player.Survival.Alive)
                 {
-                    Require(player.ReplacementFalling && player.Invulnerable && !player.RespawnProtectionActive && player.Fire(),
+                    Require(player.Survival.ReplacementFalling && player.Survival.Invulnerable && !player.Survival.RespawnProtectionActive && player.Combat.Fire(),
                         "Player can fire after the jump apex before landing protection");
                     tongue.Cancel();
                     phase = 81;
                 }
-                else if (phase == 81 && !player.ReplacementFalling)
+                else if (phase == 81 && !player.Survival.ReplacementFalling)
                 {
-                    Require(player.Invulnerable && !player.Hit() && player.Fire(), "Player respawns protected and can fire");
+                    Require(player.Survival.Invulnerable && !player.Survival.Hit() && player.Combat.Fire(), "Player respawns protected and can fire");
                     tongue.Cancel();
                     phase = 9;
                 }
-                else if (phase == 9 && !player.Invulnerable)
+                else if (phase == 9 && !player.Survival.Invulnerable)
                 {
-                    Require(player.Alive, "Player protection expires normally");
+                    Require(player.Survival.Alive, "Player protection expires normally");
                     var remaining = grid.GetComponentsInChildren<GridEnemy>();
                     foreach (var enemy in remaining) grid.SetColor(enemy.Id, EnemyColor.Red);
-                    player.CancelShot();
+                    player.Combat.CancelShot();
                     var finalTarget = remaining.OrderByDescending(enemy => enemy.Row).First();
                     player.transform.position = new Vector3(finalTarget.transform.position.x, player.transform.position.y, 0);
-                    player.RefreshColor(true);
-                    Require(player.Fire(), "Fire the final fleet-clearing shot");
+                    player.Combat.RefreshColor(true);
+                    Require(player.Combat.Fire(), "Fire the final fleet-clearing shot");
                     float contact = finalTarget.GetComponentInChildren<SpriteRenderer>().bounds.min.y - tongue.transform.position.y;
                     tongue.Tick(contact / 14f + .005f, grid);
                     Require(grid.Model.Count == 0 && tongue.Active && tongue.Retracting,
                         "Final live hit clears fleet and keeps the tongue visibly returning");
                     Require(grid.GetComponent<GameSession>().State == GameSession.RunState.Refilling &&
-                        !player.Fire() && !grid.GetComponent<EnemyRowSpawner>().TryAdvanceAndLand(), "Refill pauses firing and ordinary rows");
-                    Require(!player.ControlsLocked, "Movement remains unlocked during refill");
+                        !player.Combat.Fire() && !grid.GetComponent<EnemyRowSpawner>().TryAdvanceAndLand(), "Refill pauses firing and ordinary rows");
+                    Require(!player.Survival.ControlsLocked, "Movement remains unlocked during refill");
                     var beforeRefillMove = player.transform.position;
                     player.Move(1, 0.2f);
                     Require(Mathf.Abs(player.transform.position.x - PlayerMovement.Wrap(beforeRefillMove.x + 1f)) < 0.001f,
                         "Player moves and wraps during refill");
                     var pointer = Camera.main.WorldToScreenPoint(new Vector3(0, player.transform.position.y, 0));
-                    player.BeginPointer(pointer);
-                    player.UpdatePointer(pointer);
+                    player.Input.BeginPointer(pointer);
+                    player.Input.UpdatePointer(pointer);
                     ScreenCapture.CaptureScreenshot("TestResults/color-clear-bar-arrival.png");
                     phase = 10;
                 }
-                else if (phase == 10 && grid.GetComponent<GameSession>().State == GameSession.RunState.Playing && !grid.FormationMoving)
+                else if (phase == 10 && grid.GetComponent<GameSession>().State == GameSession.RunState.Playing && !grid.Formation.FormationMoving)
                 {
                     var session = grid.GetComponent<GameSession>();
                     int batchRows = SpawnScript.DevelopmentBatchRows(session.Progress.Level);
@@ -363,32 +365,32 @@ namespace CandyCruisers.Editor
                     Require(grid.Model.Count == batchEnemies &&
                         grid.GetComponentsInChildren<GridEnemy>().Length == batchEnemies,
                         "Delayed refill creates the configured number of enemies");
-                    Require(player.ReadyColor.HasValue && grid.Model.ColorCount(player.ReadyColor.Value) > 0 &&
-                        player.DisplayColor != Color.gray && !tongue.Active, "Returned player color exists in the live next batch");
+                    Require(player.Combat.Colors.ReadyColor.HasValue && grid.Model.ColorCount(player.Combat.Colors.ReadyColor.Value) > 0 &&
+                        player.Combat.DisplayColor != Color.gray && !tongue.Active, "Returned player color exists in the live next batch");
                     Require(!grid.IsColorCleared(EnemyColor.Red) && !grid.IsColorCleared(EnemyColor.Blue), "Live refill resets color locks");
-                    Require(Mathf.Abs(grid.transform.position.x) < 0.1f && !player.ControlsLocked,
+                    Require(Mathf.Abs(grid.transform.position.x) < 0.1f && !player.Survival.ControlsLocked,
                         "Refill resets fleet and restores controls");
                     Require(Mathf.Abs(player.transform.position.x) < 0.1f, "Pointer movement continues during refill");
-                    player.EndPointer(Camera.main.WorldToScreenPoint(player.transform.position), true);
+                    player.Input.EndPointer(Camera.main.WorldToScreenPoint(player.transform.position), true);
                     Require(UnityEngine.Object.FindObjectsByType<EnemyMissile>(FindObjectsSortMode.None).All(m => !m.Suspended),
                         "Surviving missiles stay active after refill");
                     var spawner = grid.GetComponent<EnemyRowSpawner>();
-                    while (player.Lives > 1)
+                    while (player.Survival.Lives > 1)
                     {
-                        Require(player.Hit(), "Spend lives before filling the player row");
-                        player.TickSurvival(3.1f);
+                        Require(player.Survival.Hit(), "Spend lives before filling the player row");
+                        player.Survival.TickSurvival(3.1f);
                     }
                     player.transform.position = new Vector3(2.95f, player.transform.position.y, 0);
                     for (int i = batchRows; i < GridModel.Rows; i++) Require(spawner.TryAdvanceAndLand(), "Fill new fleet");
                     Require(grid.GetComponent<GameSession>().State == GameSession.RunState.Dying &&
-                        player.Lives == 0 && !player.Alive,
+                        player.Survival.Lives == 0 && !player.Survival.Alive,
                         "A full player row starts the death animation before game over without requiring contact");
                     var deathMusic = grid.GetComponent<GameplayMusicPlayer>();
                     Require(deathMusic.ShouldPlayMusic && deathMusic.Source.isPlaying && deathMusic.Source.volume > 0 &&
                         deathMusic.Source.pitch == 1,
                         "Fatal death preserves the real music source before its four-beat slowdown begins");
                     int filledEnemies = spawner.CurrentRowWidth * GridModel.Rows;
-                    Require(grid.Model.Count == filledEnemies && !player.Fire() && !grid.enabled && !grid.GetComponent<EnemyGridMovement>().enabled,
+                    Require(grid.Model.Count == filledEnemies && !player.Combat.Fire() && !grid.enabled && !grid.GetComponent<EnemyGridMovement>().enabled,
                         "Game over freezes play without losing enemies");
                     foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>())
                         Require(ability.Suspended, "Game over suspends enemy abilities");
@@ -404,7 +406,7 @@ namespace CandyCruisers.Editor
                     var music = grid.GetComponent<GameplayMusicPlayer>();
                     if (session.State == GameSession.RunState.Dying)
                     {
-                        if (session.GameOverBlackoutOpacity > .25f && session.GameOverBlackoutOpacity < .8f)
+                        if (session.GameOver.BlackoutOpacity > .25f && session.GameOver.BlackoutOpacity < .8f)
                         {
                             Require(music.Source.isPlaying && music.Source.volume > 0 && music.Source.pitch < .6f &&
                                 music.Source.pitch > 0, "Real frames keep the fading music playing at a dramatically reduced speed");
@@ -413,21 +415,21 @@ namespace CandyCruisers.Editor
                         return;
                     }
                     Require(observedDeathMusicSlowdown, "The real death sequence includes the music collapse before game over");
-                    if (session.GameOverTitleOpacity > .15f && session.GameOverTitleOpacity < .85f && !observedGameOverFade)
+                    if (session.GameOver.TitleOpacity > .15f && session.GameOver.TitleOpacity < .85f && !observedGameOverFade)
                     {
-                        Require(!music.Source.isPlaying && music.Source.volume == 0 && session.GameOverBlackoutOpacity == 1,
+                        Require(!music.Source.isPlaying && music.Source.volume == 0 && session.GameOver.BlackoutOpacity == 1,
                             "The game-over title fades in over a fully black scene with music stopped");
-                        Require(!session.GameOverTitleReady && !session.HandleMenuKey(KeyCode.Return),
+                        Require(!session.GameOver.TitleReady && !session.MenuInput.HandleKey(KeyCode.Return),
                             "The fading title cannot be skipped by an accidental restart");
                         ScreenCapture.CaptureScreenshot("TestResults/game-over-fading.png");
                         observedGameOverFade = true;
                         Time.timeScale = 0;
                     }
-                    if (session.GameOverMusicGain > 0 || !session.GameOverTitleReady) return;
-                    Require(observedGameOverFade && session.GameOverTitleOpacity == 1 && !music.Source.isPlaying,
+                    if (session.GameOver.MusicGain > 0 || !session.GameOver.TitleReady) return;
+                    Require(observedGameOverFade && session.GameOver.TitleOpacity == 1 && !music.Source.isPlaying,
                         "Unscaled game-over transition completes with the title fully visible and silent music");
                     Time.timeScale = 1;
-                    Require(player.FatallyDefeated && !player.Alive, "Player remains defeated until restart");
+                    Require(player.Survival.FatallyDefeated && !player.Survival.Alive, "Player remains defeated until restart");
                     ScreenCapture.CaptureScreenshot("TestResults/game-over.png");
                     gameOverAt = EditorApplication.timeSinceStartup;
                     phase = 21;
@@ -448,16 +450,16 @@ namespace CandyCruisers.Editor
                         observedEmptyRestart = true;
                         return;
                     }
-                    if (grid.FormationMoving) return;
+                    if (grid.Formation.FormationMoving) return;
                     Require(observedEmptyRestart, "Restart repeats the empty opening");
                     Require(grid.Model.Count == 2 * RunProgress.StandardRowWidth && grid.GetComponent<GameSession>().State == GameSession.RunState.Playing,
                         "Restart restores opening fleet and session");
                     Require(grid.GetComponent<GameSession>().Progress.Score == 0 && grid.GetComponent<GameSession>().Progress.Level == 1,
                         "Restart resets score and level");
-                    Require(player.MagicCharges == 0 && grid.GetComponent<EnemyGridMovement>().CurrentSpeed == 0,
+                    Require(player.Combat.MagicCharges == 0 && grid.GetComponent<EnemyGridMovement>().CurrentSpeed == 0,
                         "Restart resets magic and fleet speed");
-                    Require(player.Lives == PlayerMovement.StartingLives && player.TutorialMode && player.Alive && !player.Invulnerable &&
-                        !player.ControlsLocked && player.Fire(),
+                    Require(player.Survival.Lives == PlayerSurvival.StartingLives && player.Survival.TutorialMode && player.Survival.Alive && !player.Survival.Invulnerable &&
+                        !player.Survival.ControlsLocked && player.Combat.Fire(),
                         "Restart restores the tutorial player with two spare lives and restores firing");
                     Require(grid.enabled && grid.GetComponent<EnemyGridMovement>().enabled && grid.GetComponent<EnemyRowSpawner>().enabled,
                         "Restart restores movement and spawning");
@@ -477,7 +479,7 @@ namespace CandyCruisers.Editor
                     Require(grid.Model.Count == 2 && sparseMovement.Direction == 1,
                         "Empty leading columns cause no descent at former full-fleet boundary");
                     sparseMovement.AdvanceDistance(2.25);
-                    grid.FinishFormationMotion();
+                    grid.Formation.FinishFormationMotion();
                     Require(grid.Model.Count == 2 + RunProgress.StandardRowWidth && sparseMovement.Direction == -1,
                         "Occupied column contact triggers exactly one live descent and row");
                     foreach (var survivor in grid.GetComponentsInChildren<GridEnemy>().Where(enemy => enemy.Row > 0))
@@ -549,7 +551,7 @@ namespace CandyCruisers.Editor
                     player = GameObject.Find("Player").GetComponent<PlayerMovement>();
                     tongue = player.GetComponentInChildren<TongueShot>();
                     Require(grid.GetComponent<GameSession>().State == GameSession.RunState.MainMenu && grid.Model.Count == 0 &&
-                        grid.GetComponent<GameSession>().Progress.Score == 0 && Time.timeScale == 1 && player.ControlsLocked,
+                        grid.GetComponent<GameSession>().Progress.Score == 0 && Time.timeScale == 1 && player.Survival.ControlsLocked,
                         "Leaving a paused run restores time and opens a clean main menu");
                     ScreenCapture.CaptureScreenshot("TestResults/main-menu.png");
                     gameOverAt = EditorApplication.timeSinceStartup;
@@ -564,9 +566,9 @@ namespace CandyCruisers.Editor
                     session.StartRun();
                     phase = 17;
                 }
-                else if (phase == 17 && grid.GetComponent<GameSession>().State == GameSession.RunState.Playing && !grid.FormationMoving)
+                else if (phase == 17 && grid.GetComponent<GameSession>().State == GameSession.RunState.Playing && !grid.Formation.FormationMoving)
                 {
-                    Require(player.Fire(), "Play starts a fresh usable run");
+                    Require(player.Combat.Fire(), "Play starts a fresh usable run");
                     tongue.Tick(.1f);
                     pausedTongueLength = tongue.Length;
                     grid.GetComponent<GameSession>().Pause();
@@ -598,9 +600,14 @@ namespace CandyCruisers.Editor
                 else if (phase == 20)
                 {
                     grid = GameObject.Find("Enemy Grid").GetComponent<EnemyGrid>();
-                    if (grid.GetComponent<GameSession>().State != GameSession.RunState.Playing || grid.FormationMoving) return;
+                    if (grid.GetComponent<GameSession>().State != GameSession.RunState.Playing || grid.Formation.FormationMoving) return;
                     Require(Time.timeScale == 1 && grid.GetComponent<GameSession>().Progress.Score == 0 &&
                         grid.Model.Count == 2 * RunProgress.StandardRowWidth, "Restart from pause starts a clean running fleet");
+                    playlistCheck = SoundEffectsChecks.CheckPlaylistAdvance(grid.GetComponent<GameSession>());
+                    phase = 22;
+                }
+                else if (phase == 22 && !playlistCheck.MoveNext())
+                {
                     CompleteRun();
                 }
             }
@@ -662,7 +669,7 @@ namespace CandyCruisers.Editor
             for (int column = 0; column < GridModel.Columns; column++)
                 ProgressionChecks.Add(grid, colors[(column + row * 2) % 6], column, row);
             var single = grid.View(grid.Model.At(2, 0).Id);
-            grid.ClearMatchingChain(single.Id, EnemyColor.Green);
+            grid.Combat.ClearMatchingChain(single.Id, EnemyColor.Green);
             Require(session.Progress.Level == 5 && session.Progress.ClearedFleets == session.Progress.FleetsToClear - 1,
                 "Partial clear preserves the final-fleet progress and current wave tuning");
             Require(Mathf.Abs(movement.CurrentSpeed -
@@ -679,33 +686,32 @@ namespace CandyCruisers.Editor
             foreach (var enemy in enemies)
             {
                 var visual = enemy.GetComponent<EnemyPresentation>();
-                if (enemy.Row == 2) visual.SpeedShift(1);
                 if (enemy.Color == EnemyColor.Red && enemy.Row == 0) visual.PhaseIn(enemy.Color);
                 visual.Tick(enemy == yellow ? .65f : .15f, enemy.Color, enemy.Color == EnemyColor.Purple || enemy.Color == EnemyColor.Green ? 1 : 0);
                 enemy.GetComponent<EnemyAbilities>().Suspended = true;
             }
-            player.RefreshColor(true);
+            player.Combat.RefreshColor(true);
             foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().Where(e => e.Color == EnemyColor.Yellow))
-                grid.ClearMatchingChain(enemy.Id, EnemyColor.Yellow);
-            Require(player.MagicCharges == 1, "Live last-color clear awards magic");
+                grid.Combat.ClearMatchingChain(enemy.Id, EnemyColor.Yellow);
+            Require(player.Combat.MagicCharges == 1, "Live last-color clear awards magic");
             Require(grid.IsColorCleared(EnemyColor.Yellow) && grid.SeenColors().Count == 5,
                 "Live color clear earns one of five encountered-color segments");
             player.transform.position = new Vector3(0, -4.6f, 0);
-            Require(player.Fire() && tongue.IsMagic && player.MagicCharges == 0, "Live next shot consumes magic");
+            Require(player.Combat.Fire() && tongue.IsMagic && player.Combat.MagicCharges == 0, "Live next shot consumes magic");
             // Fire refreshes the player's magic flash before reserving the return accent.
-            var accentAtMagicLaunch = player.AccentColor;
+            var accentAtMagicLaunch = player.Combat.AccentColor;
             tongue.Tick(.0625f, grid);
-            player.RefreshPresentation(.41f);
+            player.Combat.RefreshPresentation(.41f);
             var beatMusic = grid.GetComponent<GameplayMusicPlayer>();
             var beatColor = (EnemyColor)(Mathf.FloorToInt(Mathf.Max(0, beatMusic.BeatPosition) * 4) % 6);
-            var previewColor = player.ReturnColorPreview ?? tongue.ShotColor;
+            var previewColor = player.Combat.ReturnColorPreview ?? tongue.ShotColor;
             var expectedAccent = Color.Lerp(accentAtMagicLaunch, EnemyPalette.Get(previewColor), tongue.ReturnPreviewProgress);
-            Require(Vector4.Distance(session.ProgressBarColor, expectedAccent) < .0001f &&
-                player.DisplayColor == EnemyPalette.Get(beatColor),
-                "Progress fill previews the next color while the magic player's body keeps its beat-driven flash: progress=" + session.ProgressBarColor +
-                ", expected=" + expectedAccent + ", body=" + player.DisplayColor + ", beatColor=" + EnemyPalette.Get(beatColor) +
+            Require(Vector4.Distance(session.Hud.ProgressBarColor, expectedAccent) < .0001f &&
+                player.Combat.DisplayColor == EnemyPalette.Get(beatColor),
+                "Progress fill previews the next color while the magic player's body keeps its beat-driven flash: progress=" + session.Hud.ProgressBarColor +
+                ", expected=" + expectedAccent + ", body=" + player.Combat.DisplayColor + ", beatColor=" + EnemyPalette.Get(beatColor) +
                 ", previous=" + accentAtMagicLaunch + ", preview=" + previewColor + ", fade=" + tongue.ReturnPreviewProgress +
-                ", retracting=" + tongue.Retracting + ", magic=" + player.MagicPowerActive + ", celebration=" + player.CelebrationColor);
+                ", retracting=" + tongue.Retracting + ", magic=" + player.Combat.MagicPowerActive + ", celebration=" + player.Combat.CelebrationColor);
             player.enabled = false;
         }
 

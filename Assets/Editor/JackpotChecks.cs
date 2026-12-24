@@ -36,8 +36,8 @@ namespace CandyCruisers.Editor
             var early = celebration.Present(colors[0], resting);
             Check(celebration.SimultaneousPowerDown && celebration.PowerDownProgress == 0,
                 "Partial power-down exposes a non-pulsing shared progress value");
-            Check(SameColor(GameSession.ColorClearBarPowerDownTint(colors[0], 0), GameSession.ColorClearBarTint(colors[0], true)) &&
-                SameColor(GameSession.ColorClearBarPowerDownTint(colors[0], 1), GameSession.ColorClearBarTint(colors[0], false)),
+            Check(SameColor(GameplayHud.ColorClearBarPowerDownTint(colors[0], 0), GameplayHud.ColorClearBarTint(colors[0], true)) &&
+                SameColor(GameplayHud.ColorClearBarPowerDownTint(colors[0], 1), GameplayHud.ColorClearBarTint(colors[0], false)),
                 "Partial power-down fades back to the default unpowered bar color instead of disappearing");
             celebration.Tick(.3f);
             var redSpike = celebration.Present(colors[0], resting);
@@ -80,28 +80,27 @@ namespace CandyCruisers.Editor
                     samples.Take(samples.Length / 2).Any(s => Mathf.Abs(s) > .1f) &&
                     samples.Skip(samples.Length / 2).Any(s => Mathf.Abs(s) > .05f), "Jackpot has an unclipped bell run and sustained finale");
                 SpecialEnemyChecks.FillExtraLives(player);
-                if (!fullLives) { player.Hit(); player.TickSurvival(4); }
+                if (!fullLives) { player.Survival.Hit(); player.Survival.TickSurvival(4); }
                 var red = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
                 var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
                 long fleetBonus = session.Progress.FleetBonus;
                 long enemyPoints = session.Progress.EnemyPoints;
-                if (magic) grid.ClearMagicChain(red.Id, 0); else grid.ClearMatchingChain(red.Id, EnemyColor.Red);
+                if (magic) grid.Combat.ClearMagicChain(red.Id, 0); else grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
                 Check(jackpots == 0, "Partial bar set is not a jackpot");
                 Check(session.Progress.Score == enemyPoints, "Clearing a single color awards only its enemy points");
-                if (magic) grid.ClearMagicChain(blue.Id, 0); else grid.ClearMatchingChain(blue.Id, EnemyColor.Blue);
-                Check(jackpots == 1 && grid.AllColorClearBarsFilled && player.Lives == (fullLives ? PlayerMovement.MaxLives : PlayerMovement.MaxLives - 1),
+                if (magic) grid.Combat.ClearMagicChain(blue.Id, 0); else grid.Combat.ClearMatchingChain(blue.Id, EnemyColor.Blue);
+                Check(jackpots == 1 && grid.AllColorClearBarsFilled && player.Survival.Lives == (fullLives ? PlayerSurvival.MaxLives : PlayerSurvival.MaxLives - 1),
                     "Completing the bars sounds once, including at maximum lives");
-                Check(session.Progress.Score == 2 * enemyPoints + 2 * fleetBonus &&
-                    session.ScoreFeedback.StartsWith(GameSession.ScoreCalculation(enemyPoints, 1, 2 * fleetBonus)),
+                Check(session.Progress.Score == 2 * enemyPoints + 2 * fleetBonus,
                     "A full-bar fleet clear doubles its fleet bonus immediately, regardless of spare lives");
-                Check(session.ClearCelebration.Active && player.CelebrationColor == session.ClearCelebration.Color &&
-                    player.ReadyColor == session.ClearCelebration.LastColor &&
-                    player.DisplayColor == session.ClearCelebration.Color,
+                Check(session.Transition.Celebration.Active && player.Combat.CelebrationColor == session.Transition.Celebration.Color &&
+                    player.Combat.Colors.ReadyColor == session.Transition.Celebration.LastColor &&
+                    player.Combat.DisplayColor == session.Transition.Celebration.Color,
                     "Full fleet clear follows the upcoming bar while reserving its final color as the next loaded shot");
                 session.Pause();
-                var heldColor = player.DisplayColor;
+                var heldColor = player.Combat.DisplayColor;
                 session.Tick(10);
-                Check(player.DisplayColor == heldColor && !session.ClearCelebration.Finished, "Pause freezes the celebration");
+                Check(player.Combat.DisplayColor == heldColor && !session.Transition.Celebration.Finished, "Pause freezes the celebration");
                 session.Resume();
                 session.Tick(.05f); session.Tick(.05f);
                 Check(jackpots == 1, "The full set does not retrigger on later frames");
@@ -124,8 +123,8 @@ namespace CandyCruisers.Editor
                 var orange = ProgressionChecks.Add(grid, EnemyColor.Orange, 2, 0);
                 long fleetBonus = session.Progress.FleetBonus;
                 long enemyPoints = session.Progress.EnemyPoints;
-                grid.ClearMatchingChain(red.Id, EnemyColor.Red);
-                grid.ClearMatchingChain(orange.Id, EnemyColor.Orange, orangeBurst: true);
+                grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
+                grid.Combat.ClearMatchingChain(orange.Id, EnemyColor.Orange, orangeBurst: true);
                 Check(grid.AllColorClearBarsFilled && session.Progress.Score == 6 * enemyPoints + 2 * fleetBonus,
                     "An Orange burst finishing a full bar set also doubles the fleet bonus");
             });
@@ -139,7 +138,7 @@ namespace CandyCruisers.Editor
                 RewardWaveChecks.FollowCelebrationBars(session, player);
                 if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable",
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(session, null);
-                player.Hit(); player.TickSurvival(4);
+                player.Survival.Hit(); player.Survival.TickSurvival(4);
                 var sounds = grid.GetComponent<SoundEffects>();
                 var pitches = new System.Collections.Generic.List<float>();
                 var expectedEffect = partial ? SoundEffect.BarPowerDown : SoundEffect.BarPowerUp;
@@ -154,16 +153,16 @@ namespace CandyCruisers.Editor
                 var red = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
                 var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
                 var green = ProgressionChecks.Add(grid, EnemyColor.Green, 4, 0);
-                grid.ClearMatchingChain(red.Id, EnemyColor.Red);
+                grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
                 if (partial)
                 {
                     grid.ResetColorClearStreak();
                     Check(pitches.Count == 1, "Losing the earned bar plays its own power-down cue");
                     pitches.Clear();
                 }
-                grid.ClearMatchingChain(blue.Id, EnemyColor.Blue);
-                grid.ClearMatchingChain(green.Id, EnemyColor.Green);
-                Check(session.ClearCelebration.Active && grid.AllColorClearBarsFilled == !partial && jackpots == (partial ? 0 : 1),
+                grid.Combat.ClearMatchingChain(blue.Id, EnemyColor.Blue);
+                grid.Combat.ClearMatchingChain(green.Id, EnemyColor.Green);
+                Check(session.Transition.Celebration.Active && grid.AllColorClearBarsFilled == !partial && jackpots == (partial ? 0 : 1),
                     "Both complete and partial sets transition, with a jackpot only for complete sets");
                 var earned = partial ? new[] { EnemyColor.Blue, EnemyColor.Green } : new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green };
                 var powerDownVoice = partial ? grid.GetComponentsInChildren<AudioSource>()
@@ -173,20 +172,20 @@ namespace CandyCruisers.Editor
                 long scoreAfterClear = session.Progress.Score;
                 int hidden = 0;
                 int spikes = 0;
-                session.ClearCelebration.BarSpiked += (color, duration) =>
+                session.Transition.Celebration.BarSpiked += (color, duration) =>
                 {
                     spikes++;
                     Check(pitches.Count == spikes, "Every full-set apex sounds even without a player bounce");
                 };
-                float transitionDuration = session.ClearCelebration.PlaybackDuration;
+                float transitionDuration = session.Transition.Celebration.PlaybackDuration;
                 if (partial)
                     Check(pitches.Count == 1 && powerDownVoice != null &&
                         Mathf.Abs(powerDownVoice.clip.length / powerDownVoice.pitch - transitionDuration) < .001f,
                         "Partial sets play one power-down tone stretched across the whole transition");
                 for (int i = 0; i < 120; i++)
                 {
-                    session.ClearCelebration.Tick(transitionDuration / 120 + .000001f);
-                    hidden = earned.Count(c => !session.ClearCelebration.Visible(c));
+                    session.Transition.Celebration.Tick(transitionDuration / 120 + .000001f);
+                    hidden = earned.Count(c => !session.Transition.Celebration.Visible(c));
                     Check(partial ? hidden == 0 || hidden == earned.Length : pitches.Count == spikes,
                         "Complete-set cues play only at the bar apex");
                 }
@@ -194,7 +193,7 @@ namespace CandyCruisers.Editor
                     "Partial sets use one directed tone; complete sets keep one tone per bar");
                 for (int i = 1; i < pitches.Count; i++)
                     Check(pitches[i] > pitches[i - 1], "Complete sets ascend");
-                session.ClearCelebration.Tick(10);
+                session.Transition.Celebration.Tick(10);
                 Check(pitches.Count == (partial ? 1 : earned.Length), "No repeated removal tones after completion");
                 Check(session.Progress.Score == scoreAfterClear, "Celebration playback cannot change awarded fleet points");
                 Check(sounds.GetClip(expectedEffect).length > .2f, "Replaceable removal cue has an audio clip");

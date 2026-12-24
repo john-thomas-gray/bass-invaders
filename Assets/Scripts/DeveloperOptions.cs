@@ -12,6 +12,8 @@ namespace CandyCruisers
             set => playerInvincible = Available && value;
         }
 
+        internal static void TogglePlayerInvincible() => PlayerInvincible = !PlayerInvincible;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
         {

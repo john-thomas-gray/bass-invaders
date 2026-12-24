@@ -25,7 +25,7 @@ namespace CandyCruisers.Editor
                 Check(!session.CheckPlayerContact(), "Pause does not resolve contact");
                 session.Resume();
                 Check(session.CheckPlayerContact() && session.State == GameSession.RunState.Playing &&
-                    player.Lives == PlayerMovement.StartingLives - 1 && !player.ControlsLocked,
+                    player.Survival.Lives == PlayerSurvival.StartingLives - 1 && !player.Survival.ControlsLocked,
                     "Touching last-row body spends one life before game over");
             });
             Fixture((grid, player, session) =>
@@ -33,7 +33,7 @@ namespace CandyCruisers.Editor
                 var enemy = Add(grid, 2);
                 player.transform.position = new Vector3(-2.8f, -4.6f, 0);
                 player.Move(1, 1);
-                Check(session.State == GameSession.RunState.Playing && player.Lives == PlayerMovement.StartingLives - 1 &&
+                Check(session.State == GameSession.RunState.Playing && player.Survival.Lives == PlayerSurvival.StartingLives - 1 &&
                     player.transform.position.x < 0 &&
                     Mathf.Abs(player.HitBounds.max.x - enemy.HitBounds.min.x) < .0001f,
                     "Long player move stops at first body contact instead of tunneling");
@@ -44,7 +44,7 @@ namespace CandyCruisers.Editor
                 var movement = grid.GetComponent<EnemyGridMovement>();
                 grid.SetColor(enemy.Id, EnemyColor.Green);
                 movement.AdvanceDistance(3);
-                Check(session.State == GameSession.RunState.Playing && player.Lives == PlayerMovement.StartingLives - 1 &&
+                Check(session.State == GameSession.RunState.Playing && player.Survival.Lives == PlayerSurvival.StartingLives - 1 &&
                     Mathf.Abs(enemy.HitBounds.max.x - player.HitBounds.min.x) < .0001f,
                     "Fast fleet movement stops at first body contact");
             });
@@ -56,45 +56,45 @@ namespace CandyCruisers.Editor
                 Check(session.State == GameSession.RunState.Playing && Mathf.Abs(player.transform.position.x + 2.9f) < .0001f,
                     "Wrapping does not sweep through enemies in the middle");
                 grid.transform.position += Vector3.left * 3;
-                Check(session.CheckPlayerContact() && player.Lives == PlayerMovement.StartingLives - 1,
+                Check(session.CheckPlayerContact() && player.Survival.Lives == PlayerSurvival.StartingLives - 1,
                     "Contact at the wrapped destination still costs a life");
             });
             Fixture((grid, player, session) =>
             {
                 ProgressionChecks.Add(grid, EnemyColor.Red, 2, GridModel.Rows - 2);
                 Check(!session.CheckPlayerContact(), "The previous boundary row does not touch the player");
-                Check(player.Hit(), "Enter recovery");
+                Check(player.Survival.Hit(), "Enter recovery");
                 var bottom = Add(grid, 2);
                 Check(!session.CheckPlayerContact(), "Absent recovering player has no contact");
-                player.TickSurvival(1.5f);
-                int protectedLives = player.Lives;
-                Check(player.Invulnerable && !session.CheckPlayerContact() && player.Lives == protectedLives,
+                player.Survival.TickSurvival(1.5f);
+                int protectedLives = player.Survival.Lives;
+                Check(player.Survival.Invulnerable && !session.CheckPlayerContact() && player.Survival.Lives == protectedLives,
                     "Respawn protection prevents occupied-row contact damage");
                 float protectedX = player.transform.position.x;
                 player.Move(1, .1f);
-                Check(player.transform.position.x > protectedX && player.Lives == protectedLives,
+                Check(player.transform.position.x > protectedX && player.Survival.Lives == protectedLives,
                     "Respawn protection lets the player move away from occupied-row contact");
                 player.transform.position = new Vector3(bottom.transform.position.x, -4.6f, 0);
-                player.TickSurvival(1.6f);
-                Check(!player.Invulnerable && session.CheckPlayerContact() && player.Lives == protectedLives - 1,
+                player.Survival.TickSurvival(1.6f);
+                Check(!player.Survival.Invulnerable && session.CheckPlayerContact() && player.Survival.Lives == protectedLives - 1,
                     "Occupied-row contact applies again after respawn protection expires");
             });
             Fixture((grid, player, session) =>
             {
                 var enemy = Add(grid, 2);
                 player.transform.position = new Vector3(enemy.transform.position.x, -4.6f, 0);
-                Check(session.CheckPlayerContact() && player.Lives == PlayerMovement.StartingLives - 1 &&
+                Check(session.CheckPlayerContact() && player.Survival.Lives == PlayerSurvival.StartingLives - 1 &&
                     session.State == GameSession.RunState.Playing,
                     "First contact spends one life");
-                player.TickSurvival(3.1f);
+                player.Survival.TickSurvival(3.1f);
                 player.transform.position = new Vector3(enemy.transform.position.x, -4.6f, 0);
-                Check(session.CheckPlayerContact() && player.Lives == 1 && player.ExtraLives == 0 &&
+                Check(session.CheckPlayerContact() && player.Survival.Lives == 1 && player.Survival.ExtraLives == 0 &&
                     session.State == GameSession.RunState.Playing,
                     "Second contact consumes the final spare and still permits respawn");
-                player.TickSurvival(3.1f);
+                player.Survival.TickSurvival(3.1f);
                 player.transform.position = new Vector3(enemy.transform.position.x, -4.6f, 0);
-                Check(session.CheckPlayerContact() && player.Lives == 0 && session.State == GameSession.RunState.Dying &&
-                    player.ControlsLocked, "Third contact starts death and locks controls");
+                Check(session.CheckPlayerContact() && player.Survival.Lives == 0 && session.State == GameSession.RunState.Dying &&
+                    player.Survival.ControlsLocked, "Third contact starts death and locks controls");
             });
             Debug.Log("Contact game-over checks passed: bottom capacity, continued sweeping, contact lives, invulnerable respawn, pause, long moves, wrap and recovery.");
         }

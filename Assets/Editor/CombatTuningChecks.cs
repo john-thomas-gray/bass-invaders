@@ -93,10 +93,6 @@ namespace CandyCruisers.Editor
                 ability.BeginSpawnEffect();
                 ability.Tick(100);
                 Check(ability.ShieldActive, "One long frame spanning arrival and cooldown still powers up correctly");
-                var green = ProgressionChecks.Add(grid, EnemyColor.Green, 3, 0);
-                green.GetComponent<EnemyAbilities>().Tick(100);
-                Check(!green.GetComponent<EnemyAbilities>().IsCasting && root.transform.position == Vector3.zero,
-                    "Default Greens do not dash or cast");
                 foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
                 { grid.Unregister(enemy); UnityEngine.Object.DestroyImmediate(enemy.gameObject); }
                 grid.Model.TryAdd(10, EnemyColor.Green, GridModel.Columns - 1, 0);

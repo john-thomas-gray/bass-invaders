@@ -354,7 +354,7 @@ namespace CandyCruisers.Editor
                 Check(spawner.SpawnBatchAndLand(spawner.PlanNextFleet()), "Start a real shaped fleet for incoming-row coverage");
                 foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
                     if (grid.View(enemy.Id) != null && enemy.Color != EnemyColor.Green && (single || enemy.Color != EnemyColor.Purple))
-                        grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                        grid.Combat.ClearMatchingChain(enemy.Id, enemy.Color);
                 Check(grid.IsColorCleared(EnemyColor.Red) && grid.IsColorCleared(EnemyColor.Blue) && grid.IsColorCleared(EnemyColor.Yellow),
                     "Removed colors are spawn-locked before the next edge descent");
                 int width = SpawnScript.DevelopmentRowWidth(level);
@@ -488,7 +488,7 @@ namespace CandyCruisers.Editor
             Check(progress.Level == 1, "Normal runs still start at one");
             for (int level = 1; level <= 4; level++)
                 Check(RunProgress.LevelLabel(level) == "T" + level, "Tutorial labels run from T1 through T4");
-            Check(RunProgress.LevelLabel(0) == "S" && GameSession.GameOverSummaryText(0, 0).StartsWith("LEVEL S"),
+            Check(RunProgress.LevelLabel(0) == "S" && GameOverPresentation.SummaryText(0, 0).StartsWith("LEVEL S"),
                 "Level S uses S in level labels");
         }
 
@@ -754,7 +754,7 @@ namespace CandyCruisers.Editor
                 var plan = spawner.PlanNextFleet();
                 Check(spawner.SpawnBatchAndLand(plan), "Wildcard-line fixture activates its opening palette");
                 foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().Where(e => e.Color == EnemyColor.Red).ToArray())
-                    grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                    grid.Combat.ClearMatchingChain(enemy.Id, enemy.Color);
                 Check(grid.IsColorCleared(EnemyColor.Red) && grid.Fleet.ColorCount(EnemyColor.Orange) == 1 && spawner.TryAdvanceAndLand(),
                     "The wildcard line uses the live cleared-color locks and Orange count");
                 for (int column = 0; column < 6; column++)
@@ -812,7 +812,7 @@ namespace CandyCruisers.Editor
                 Check(spawner.SpawnBatchAndLand(levelTwo) && spawner.TryAdvanceAndLand(), "Entering a level resets both cursors");
                 VerifyRow(grid, "b0000r", levelTwo);
                 foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().Where(e => e.Color == EnemyColor.Red).ToArray())
-                    if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                    if (grid.View(enemy.Id) != null) grid.Combat.ClearMatchingChain(enemy.Id, enemy.Color);
                 Check(grid.IsColorCleared(EnemyColor.Red) && spawner.TryAdvanceAndLand() && grid.Fleet.ColorCount(EnemyColor.Red) == 0 &&
                     grid.Model.At(5, 0) == null, "Cleared colors leave holes instead of changing their assignments or respawning");
                 Empty(grid); session.Progress.Reset(1); spawner.ResetSequences();
@@ -831,7 +831,7 @@ namespace CandyCruisers.Editor
                 } } } };
                 var spawner = grid.GetComponent<EnemyRowSpawner>();
                 Check(spawner.SpawnBatchAndLand(spawner.PlanNextFleet()), "Literal opening fixture spawns");
-                Check(grid.TryDescend(), "Expose legal summon gaps above the full opening row");
+                Check(grid.Formation.TryDescend(), "Expose legal summon gaps above the full opening row");
                 var source = grid.GetComponentsInChildren<GridEnemy>().First(e => e.Color == EnemyColor.Purple);
                 for (int i = 0; i < 40; i++)
                 {
@@ -869,36 +869,36 @@ namespace CandyCruisers.Editor
                 typeof(GameSession).GetMethod("Start", lifecycle).Invoke(session, null);
                 var music = grid.GetComponent<GameplayMusicPlayer>(); music.StopPlayback();
                 session.StartLevel = 1;
-                session.StartRun(); session.Tick(20); grid.FinishFormationMotion();
+                session.StartRun(); session.Tick(20); grid.Formation.FinishFormationMotion();
                 var spawner = grid.GetComponent<EnemyRowSpawner>();
                 Check(grid.Model.Count == 2 && session.Progress.ClearedFleets == 0, "Starting the first scripted fleet does not complete it");
-                grid.ClearMatchingChain(grid.Model.At(0, 0).Id, EnemyColor.Red);
+                grid.Combat.ClearMatchingChain(grid.Model.At(0, 0).Id, EnemyColor.Red);
                 Check(session.Progress.Level == 1 && session.Progress.ClearedFleets == 0 && spawner.TryAdvanceAndLand(),
                     "A partial clear keeps the same fleet and can still add incoming enemies");
-                grid.ClearMatchingChain(grid.Model.At(2, 1).Id, EnemyColor.Blue);
+                grid.Combat.ClearMatchingChain(grid.Model.At(2, 1).Id, EnemyColor.Blue);
                 Check(grid.Model.Count == 1 && session.Progress.ClearedFleets == 0 && session.State == GameSession.RunState.Playing,
                     "Clearing the original enemies does not finish the fleet while an incoming-line enemy survives");
-                grid.ClearMatchingChain(grid.Model.At(5, 0).Id, EnemyColor.Blue);
+                grid.Combat.ClearMatchingChain(grid.Model.At(5, 0).Id, EnemyColor.Blue);
                 Check(session.Progress.Level == 1 && session.Progress.ClearedFleets == 1 && session.Progress.ActiveLevelProgressFraction == .5f &&
                     session.State == GameSession.RunState.Refilling && session.Fleet.PendingPlan.Rows == 2,
                     "The first full clear reserves the second scripted fleet and shows half level progress");
-                session.Tick(100); session.Tick(100); grid.FinishFormationMotion();
+                session.Tick(100); session.Tick(100); grid.Formation.FinishFormationMotion();
                 Check(session.State == GameSession.RunState.Playing && grid.Model.Count == 5 && grid.Model.At(2, 1)?.Color == EnemyColor.Blue,
                     "The next spawn uses the next fleet entry instead of wrapping or changing levels early");
                 Check(spawner.TryAdvanceAndLand() && grid.Model.At(1, 0)?.Color == EnemyColor.Blue && grid.Model.At(5, 0) == null,
                     "Each incoming-line cursor starts at zero for its own fleet");
                 foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
-                    if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                    if (grid.View(enemy.Id) != null) grid.Combat.ClearMatchingChain(enemy.Id, enemy.Color);
                 Check(session.Progress.Level == 2 && session.Progress.ClearedFleets == 0 && session.Fleet.PendingPlan.CellCount == 2 &&
                     session.Fleet.PendingPlan.Colors.SequenceEqual(new[] { EnemyColor.Green }),
                     "Clearing the last scripted fleet advances once and reserves entry zero of the new level");
-                Check(player.ReadyColor == EnemyColor.Green && player.DisplayColor == session.ClearCelebration.Color &&
-                    player.CelebrationColor.HasValue, "A refill reserves the newly introduced color while displaying the upcoming celebration bar color");
-                session.Tick(session.ClearCelebration.PlaybackDuration * .25f);
-                Check(player.DisplayColor == session.ClearCelebration.Color, "Celebration colors follow the upcoming bar during the refill");
-                session.Tick(100); session.Tick(100); grid.FinishFormationMotion();
+                Check(player.Combat.Colors.ReadyColor == EnemyColor.Green && player.Combat.DisplayColor == session.Transition.Celebration.Color &&
+                    player.Combat.CelebrationColor.HasValue, "A refill reserves the newly introduced color while displaying the upcoming celebration bar color");
+                session.Tick(session.Transition.Celebration.PlaybackDuration * .25f);
+                Check(player.Combat.DisplayColor == session.Transition.Celebration.Color, "Celebration colors follow the upcoming bar during the refill");
+                session.Tick(100); session.Tick(100); grid.Formation.FinishFormationMotion();
                 Check(grid.Model.Count == 2 && grid.Model.ColorCount(EnemyColor.Green) == 2 &&
-                    !player.CelebrationColor.HasValue && player.ReadyColor == EnemyColor.Green,
+                    !player.Combat.CelebrationColor.HasValue && player.Combat.Colors.ReadyColor == EnemyColor.Green,
                     "The next level starts with its first fleet and matching loaded color");
                 if (!Application.isPlaying) typeof(GameSession).GetMethod("OnDisable", lifecycle).Invoke(session, null);
             });
@@ -978,21 +978,21 @@ namespace CandyCruisers.Editor
                     session.Progress.Reset(1);
                     var framing = root.GetComponent<GameplayFraming>();
                     framing.SetSession(session);
-                    framing.SetBackground(background);
+                    framing.Background.SetBackground(background);
                     for (int runLevel = 1; runLevel <= 13; runLevel++)
                     {
                         int level = (runLevel - 1) % 6 + 1;
-                        framing.TickBackground(0);
-                        Check(framing.DisplayedBackgroundIndex == level - 1 &&
-                            (runLevel == 1 || framing.LevelTransitionRemaining > 0),
+                        framing.Background.Tick(0);
+                        Check(framing.Background.DisplayedBackgroundIndex == level - 1 &&
+                            (runLevel == 1 || framing.Background.LevelTransitionRemaining > 0),
                             "Each background change, including the wrap, starts its transition");
                         if (level == 4 || level == 5)
                         {
-                            framing.TickBackground(GameplayFraming.BackgroundScrollSeconds * .5f);
+                            framing.Background.Tick(GameplayBackground.BackgroundScrollSeconds * .5f);
                             Check(background.sprite.name == $"bg-level-{level}-transition" && background.enabled,
                                 "Planet zoom uses the expanded artwork");
                         }
-                        framing.TickBackground(GameplayFraming.BackgroundScrollSeconds);
+                        framing.Background.Tick(GameplayBackground.BackgroundScrollSeconds);
                         var image = catalog.ForLevel(level).backgroundImage;
                         Check(background.enabled && background.sprite == image &&
                             Vector2.Distance(background.bounds.center, camera.transform.position) < .0001f,
@@ -1004,9 +1004,9 @@ namespace CandyCruisers.Editor
                             session.Progress.RegisterClear(1, true);
                     }
                     session.Progress.Reset(99);
-                    framing.TickBackground(0);
+                    framing.Background.Tick(0);
                     Check(background.sprite == catalog.ForLevel(1).backgroundImage &&
-                        framing.DisplayedBackgroundIndex == 0 && framing.LevelTransitionRemaining == 0,
+                        framing.Background.DisplayedBackgroundIndex == 0 && framing.Background.LevelTransitionRemaining == 0,
                         "Restarting at a later gameplay level begins with the first background");
                 }
                 finally
@@ -1035,46 +1035,45 @@ namespace CandyCruisers.Editor
                 session.Progress.Reset(7);
                 var framing = root.GetComponent<GameplayFraming>();
                 var camera = root.GetComponent<Camera>(); camera.orthographic = true;
-                framing.SetSession(session); framing.SetBackground(background);
+                framing.SetSession(session); framing.Background.SetBackground(background);
                 first.backgroundImage = image;
                 foreach (var screen in new[] { new Vector2(1920, 1080), new Vector2(540, 960), new Vector2(1206, 2622) })
                 {
                     camera.aspect = screen.x / screen.y;
                     GameplayFraming.ForceIphoneNotchOffsetForTests = screen.x == 1206;
-                    framing.SetWaveCrunch(1);
-                    framing.TickBackground(5);
+                    framing.Refresh();
+                    framing.Background.Tick(5);
                     Check(background.enabled && background.sprite == image && background.color.a >= .72f &&
                         background.color.a <= 1 && background.sharedMaterial.shader.name == "CandyCruisers/StarColors",
                         "Configured gameplay image uses the current beat tint and star material");
                     var bounds = background.bounds;
-                    Check(bounds.size.x * framing.WaveCrunchScale <= 2 * PlayerMovement.HalfWidth + .0001f &&
-                        bounds.size.y * framing.WaveCrunchScale <= 2 * PlayfieldFrame.OuterTopY + .0001f &&
+                    Check(bounds.size.x <= 2 * PlayerMovement.HalfWidth + .0001f &&
+                        bounds.size.y <= 2 * PlayfieldFrame.OuterTopY + .0001f &&
                         Vector2.Distance(bounds.center, camera.transform.position) < .0001f,
                         "Complete authored image fits inside the fixed gameplay frame with a custom pivot on desktop and phone");
                     var position = background.transform.position;
-                    framing.TickBackground(5);
+                    framing.Background.Tick(5);
                     Check(background.transform.position == position && background.transform.rotation == Quaternion.identity,
                         "Repeated updates do not drift or rotate configured art");
-                    framing.SetWaveCrunch(0);
                 }
                 second.backgroundImage = Resources.Load<Sprite>("bg-level-2");
                 for (int remaining = session.Progress.FleetsToClear; remaining > 0; remaining--)
                     session.Progress.RegisterClear(1, true);
-                framing.TickBackground(GameplayFraming.BackgroundScrollSeconds);
-                Check(session.Progress.Level == 8 && framing.DisplayedBackgroundIndex == 1 &&
+                framing.Background.Tick(GameplayBackground.BackgroundScrollSeconds);
+                Check(session.Progress.Level == 8 && framing.Background.DisplayedBackgroundIndex == 1 &&
                     background.sprite == second.backgroundImage, "Clearing a later starting level advances to the second background");
                 var properties = new MaterialPropertyBlock();
                 background.GetPropertyBlock(properties);
                 var mask = Resources.Load<Texture2D>("bg-level-2-flash-mask");
                 Check(mask != null && mask.width == 1080 && mask.height == 1920 && properties.GetTexture("_CloudFlashMask") == mask,
                     "Second background uses its cloud highlight mask even when the gameplay level is eight");
-                session.Progress.Reset(99); framing.TickBackground(0);
-                Check(framing.DisplayedBackgroundIndex == 0 && background.sprite == image,
+                session.Progress.Reset(99); framing.Background.Tick(0);
+                Check(framing.Background.DisplayedBackgroundIndex == 0 && background.sprite == image,
                     "A new run at level 99 resets to the first background");
                 second.backgroundImage = null;
                 for (int remaining = session.Progress.FleetsToClear; remaining > 0; remaining--)
                     session.Progress.RegisterClear(1, true);
-                framing.TickBackground(0);
+                framing.Background.Tick(0);
                 Check(!background.enabled && camera.backgroundColor == Color.black, "An unassigned background restores black");
             }
             finally

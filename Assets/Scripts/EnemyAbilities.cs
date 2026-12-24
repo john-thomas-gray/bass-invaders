@@ -16,7 +16,7 @@ namespace CandyCruisers
         private bool tutorialSpecial;
 
         private GameplayMusicPlayer music;
-        private bool AbilityClockHeld => grid?.FormationMoving == true;
+        private bool AbilityClockHeld => grid?.Formation.FormationMoving == true;
         private float cooldown => beatClock.SecondsUntil(cooldownBeat, music != null && (Application.isPlaying || music.PreviewTime.HasValue) ? music : null, AbilityClockHeld);
         private EnemyGrid grid;
         private EnemyPresentation presentation;
@@ -264,7 +264,7 @@ namespace CandyCruisers
                 presentation.Tick(seconds, AbilityColor, 0);
                 if (imitationRemaining <= .000001f)
                 {
-                    grid.CompleteImitation(enemy.Id, out _);
+                    grid.Model.CompleteImitation(enemy.Id);
                     ResetAbility();
                     presentation.SetHostAttachment(grid.View(grid.Model.TryGetImitationTarget(enemy.Id, out var host) ? host.Id : 0), !grid.Model.IsSpecialImitation(enemy.Id));
                     grid.RefreshSpecials();
@@ -299,16 +299,20 @@ namespace CandyCruisers
                     ScheduleCooldown((AbilityColor == EnemyColor.Purple || AbilityColor == EnemyColor.Orange) && !castSucceeded);
                 }
             }
-            var player = AbilityColor == EnemyColor.Red ? FindFirstObjectByType<PlayerMovement>() : null;
-            Vector3 aimDirection = player != null && player.Alive && !player.ReplacementFalling
-                ? player.transform.position - transform.position : Vector3.down;
-            aimDirection.z = 0;
-            aimDirection = aimDirection.sqrMagnitude > .000001f ? aimDirection.normalized : Vector3.down;
-            bool aimingRed = AbilityColor == EnemyColor.Red && enemy.IsSpecial && (Warning || beatClock.Reached(cooldownBeat));
-            presentation.AimRed(aimDirection, aimingRed, seconds, aimingRed && cooldown <= 0);
-            if (AbilityColor == EnemyColor.Red && beatClock.Reached(cooldownBeat))
+            bool isRed = AbilityColor == EnemyColor.Red;
+            bool firingRed = isRed && beatClock.Reached(cooldownBeat);
+            bool aimingRed = isRed && enemy.IsSpecial && (Warning || firingRed);
+            var player = aimingRed || firingRed ? grid.Player : null;
+            var heading = Vector3.down;
+            if (aimingRed && player != null && player.Survival.Alive && !player.Survival.ReplacementFalling)
             {
-                Vector3 heading = enemy.IsSpecial ? aimDirection : Vector3.down;
+                var offset = player.transform.position - transform.position;
+                offset.z = 0;
+                if (offset.sqrMagnitude > .000001f) heading = offset.normalized;
+            }
+            presentation.AimRed(heading, aimingRed, seconds, aimingRed && cooldown <= 0);
+            if (firingRed)
+            {
                 var missile = Instantiate(missilePrefab, transform.position + heading * 0.3f, Quaternion.identity);
                 var projectile = missile.GetComponent<EnemyMissile>();
                 if (enemy.IsSpecial) projectile.LaunchAimed(player, heading);
@@ -363,7 +367,7 @@ namespace CandyCruisers
 
         private void StartShieldTrace(float startBeat)
         {
-            if (enemy.IsSpecial && grid.FormationMoving)
+            if (enemy.IsSpecial && grid.Formation.FormationMoving)
             {
                 awaitingSpawnShield = true;
                 return;
@@ -385,7 +389,7 @@ namespace CandyCruisers
         private void TickShield(float seconds, float spawnSeconds, float previousBeat)
         {
             float readyBeat = cooldownBeat;
-            if (awaitingSpawnShield && !presentation.IsPhasing && (!enemy.IsSpecial || !grid.FormationMoving))
+            if (awaitingSpawnShield && !presentation.IsPhasing && (!enemy.IsSpecial || !grid.Formation.FormationMoving))
             {
                 awaitingSpawnShield = false;
                 float elapsed = Mathf.Max(0, seconds - spawnSeconds);
@@ -458,7 +462,7 @@ namespace CandyCruisers
             AdvanceBeatClock(0);
             imitationRemaining = ImitationBeats;
             imitationEndBeat = beatClock.Position + ImitationBeats;
-            presentation.BeginImitation(target, body.sprite, true);
+            presentation.BeginImitation(target, body.sprite);
             grid.GetComponent<SoundEffects>()?.PlayCue(SoundEffect.YellowTransform);
             presentation.Tick(0, AbilityColor, 0);
             return true;

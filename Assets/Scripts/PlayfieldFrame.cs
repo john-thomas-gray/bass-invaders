@@ -11,7 +11,6 @@ namespace CandyCruisers
         private LineRenderer outline;
         private readonly LineRenderer[] corners = new LineRenderer[4];
         private readonly EnemyColor[] earnedColors = new EnemyColor[EnemyPalette.Colors.Count];
-        public const float SpawnPulseSeconds = 60f / GameplayMusicPlayer.DefaultBeatsPerMinute;
         public const float OuterTopY = 5.62f;
         public const int ForegroundOrder = short.MaxValue - 1;
         public const float BoundaryLineWidth = .045f;
@@ -19,9 +18,7 @@ namespace CandyCruisers
         public const float CornerLineWidth = .065f;
         public const float InnerBeatGrowth = .09f;
         public const float InnerEdgePeakScale = 3f;
-        private GameSession subscribedSession;
-        private float spawnPulseDuration = SpawnPulseSeconds;
-        private float spawnPulseRemaining;
+        private GameSession session;
         private MeshRenderer rimCover, exteriorCover;
         private Material coverMaterial;
         private SpriteMask playerClip;
@@ -30,8 +27,6 @@ namespace CandyCruisers
         private SpriteMaskInteraction[] originalMasks;
         private SortingGroup clipGroup;
         private bool ownsClipGroup, clipGroupWasEnabled;
-        public bool SpawnPulseActive => spawnPulseRemaining > 0;
-        public float SpawnPulseDuration => spawnPulseDuration;
         internal LineRenderer[] CornerBrackets => corners;
 
         public void Configure(PlayerMovement controller)
@@ -96,13 +91,7 @@ namespace CandyCruisers
 
         private void OnDisable()
         {
-            if (subscribedSession != null)
-            {
-                subscribedSession.WaveSpawned -= TriggerSpawnPulse;
-                if (subscribedSession.Border == this) subscribedSession.Border = null;
-            }
-            subscribedSession = null;
-            spawnPulseRemaining = 0;
+            UnbindSession();
             Refresh();
             ReleasePlayerClip(true);
             ReleaseExteriorCover();
@@ -187,40 +176,30 @@ namespace CandyCruisers
 
         private void BindSession()
         {
-            var session = player != null && player.Music != null ? player.Music.GetComponent<GameSession>() : null;
-            if (session == subscribedSession) return;
-            if (subscribedSession != null)
-            {
-                subscribedSession.WaveSpawned -= TriggerSpawnPulse;
-                if (subscribedSession.Border == this) subscribedSession.Border = null;
-            }
-            subscribedSession = session;
-            if (subscribedSession != null)
-            {
-                subscribedSession.Border = this;
-                subscribedSession.WaveSpawned += TriggerSpawnPulse;
-            }
+            var music = player != null ? player.Music : null;
+            var current = music != null ? music.GetComponent<GameSession>() : null;
+            if (current == session) return;
+            UnbindSession();
+            session = current;
+            if (session != null) session.Border = this;
         }
 
-        private void LateUpdate() { BindSession(); Tick(Time.deltaTime); }
-        public void TriggerSpawnPulse()
+        private void UnbindSession()
         {
-            var music = player != null ? player.Music : null;
-            spawnPulseDuration = music != null ? Mathf.Max(.0001f, music.BeatDuration) : SpawnPulseSeconds;
-            spawnPulseRemaining = spawnPulseDuration;
-            Refresh();
+            if (session != null && session.Border == this) session.Border = null;
+            session = null;
         }
-        public void Tick(float seconds)
+
+        private void LateUpdate()
         {
-            if (subscribedSession == null || !subscribedSession.IsPaused)
-                spawnPulseRemaining = Mathf.Max(0, spawnPulseRemaining - Mathf.Max(0, seconds));
+            BindSession();
             Refresh();
         }
 
         public void Refresh()
         {
             var music = player != null ? player.Music : null;
-            if (music != null && (music.InGameplayRun || subscribedSession != null && subscribedSession.MenuArriving) && !player.CelebrationColor.HasValue)
+            if (music != null && (music.InGameplayRun || session != null && session.Menu.Arriving) && !player.Combat.CelebrationColor.HasValue)
                 RefreshBeat(music.BeatPosition);
             else Refresh(Time.time);
         }
@@ -228,14 +207,14 @@ namespace CandyCruisers
         public void RefreshBeat(float beatPosition)
         {
             if (boundary == null) return;
-            if (player != null && (player.CelebrationColor.HasValue || player.ReturnColorPreview.HasValue))
+            if (player != null && (player.Combat.CelebrationColor.HasValue || player.Combat.ReturnColorPreview.HasValue))
             {
-                ApplyTint(player.AccentColor);
+                ApplyTint(player.Combat.AccentColor);
                 ApplyMagicPulse(beatPosition);
                 return;
             }
             int phase = Mathf.FloorToInt(Mathf.Max(0, beatPosition) * 2);
-            ApplyTint(player != null && player.HasFleet && phase % 2 != 0 ? player.AccentColor : Color.white);
+            ApplyTint(player != null && player.Combat.HasFleet && phase % 2 != 0 ? player.Combat.AccentColor : Color.white);
             ApplyMagicPulse(beatPosition);
         }
 
@@ -252,9 +231,9 @@ namespace CandyCruisers
 
         private void ApplyMagicPulse(float beat)
         {
-            int bars = isActiveAndEnabled && player != null ? player.ActiveMagicBars : 0;
-            if (subscribedSession != null && subscribedSession.State != GameSession.RunState.Playing &&
-                subscribedSession.State != GameSession.RunState.Refilling) bars = 0;
+            int bars = isActiveAndEnabled && player != null ? player.Combat.ActiveMagicBars : 0;
+            if (session != null && session.State != GameSession.RunState.Playing &&
+                session.State != GameSession.RunState.Refilling) bars = 0;
             int offset = player != null && player.Music != null ? player.Music.CurrentDownbeatOffsetBeats : 0;
             float edge = InnerPulseScale(bars, beat, false, offset, InnerEdgePeakScale);
             float cornerScale = InnerPulseScale(bars, beat, true, offset);
@@ -276,10 +255,10 @@ namespace CandyCruisers
         public void Refresh(float time)
         {
             if (boundary == null) return;
-            bool returnPreview = player != null && player.ReturnColorPreview.HasValue;
-            var color = player != null ? player.AccentColor : EnemyPalette.Get(EnemyColor.Blue);
+            bool returnPreview = player != null && player.Combat.ReturnColorPreview.HasValue;
+            var color = player != null ? player.Combat.AccentColor : EnemyPalette.Get(EnemyColor.Blue);
             int count = 0;
-            if (!returnPreview && player != null && player.Fleet != null && !player.CelebrationColor.HasValue && player.MagicCharges > 0)
+            if (!returnPreview && player != null && player.Fleet != null && !player.Combat.CelebrationColor.HasValue && player.Combat.MagicCharges > 0)
                 foreach (var earned in player.Fleet.Colors)
                     if (player.HasColorClearBar(earned)) earnedColors[count++] = earned;
             if (count > 0)
@@ -299,19 +278,19 @@ namespace CandyCruisers
         private float lastReturnProgress = 1;
         private void ApplyTint(Color color)
         {
-            bool preview = player != null && !player.CelebrationColor.HasValue && player.ReturnColorPreview.HasValue;
+            bool preview = player != null && !player.Combat.CelebrationColor.HasValue && player.Combat.ReturnColorPreview.HasValue;
             float progress = player != null && player.Tongue != null ? player.Tongue.ReturnPreviewProgress : 1;
             if (preview)
             {
                 if (!showingReturnPreview || progress < lastReturnProgress) returnTintFrom = lastTint;
-                var target = player.ReturnColorPreview.Value;
+                var target = player.Combat.ReturnColorPreview.Value;
                 color = Color.Lerp(returnTintFrom, EnemyPalette.Get(target), progress);
             }
             showingReturnPreview = preview;
             lastReturnProgress = progress;
             lastTint = color;
-            if (subscribedSession != null)
-                color = Color.Lerp(color, Color.black, subscribedSession.GameOverBlackoutOpacity);
+            if (session != null)
+                color = Color.Lerp(color, Color.black, session.GameOver.BlackoutOpacity);
             boundary.startWidth = boundary.endWidth = BoundaryLineWidth;
             if (outline != null) outline.startWidth = outline.endWidth = OutlineLineWidth;
             Tint(boundary, color, .85f);
@@ -396,7 +375,7 @@ namespace CandyCruisers
             var bounds = BoundaryBounds();
             Vector3 center = boundary.useWorldSpace ? bounds.center : boundary.transform.TransformPoint(bounds.center);
             Vector3 size = boundary.useWorldSpace ? bounds.size : Vector3.Scale(bounds.size, boundary.transform.lossyScale);
-            // Stop at the rim's inner edge, including its increasing thickness during a crunch.
+            // Stop at the rim's inner edge.
             size.x = Mathf.Max(.001f, Mathf.Abs(size.x) - boundary.startWidth);
             size.y = Mathf.Max(.001f, Mathf.Abs(size.y) - boundary.startWidth);
             playerClip.transform.SetPositionAndRotation(center, boundary.useWorldSpace ? Quaternion.identity : boundary.transform.rotation);

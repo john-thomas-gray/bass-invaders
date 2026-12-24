@@ -12,6 +12,7 @@ namespace CandyCruisers.Editor
             CheckCentralResolution();
             CheckColorInvalidation();
             CheckPromotionInvalidation();
+            CheckYellowPromotion();
             CheckHeldYellowFallback();
             Debug.Log("Decision cache checks passed: connectivity across mutations, shared mimic resolution, geometry and promotion invalidation, immutable public results.");
         }
@@ -118,32 +119,32 @@ namespace CandyCruisers.Editor
             {
                 var red = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
                 int initialCalculations = grid.PlayerWeightCalculationCount;
-                player.RefreshColor();
+                player.Combat.RefreshColor();
                 Check(grid.PlayerWeightCalculationCount == initialCalculations + 1,
                     "Non-Yellow selection calculates only reachable weights, without an unused global fallback");
-                int reach = player.ColorReachabilityBuildCount, weights = player.ColorWeightBuildCount;
-                for (int i = 0; i < 100; i++) player.RefreshColor();
-                Check(player.ColorReachabilityBuildCount == reach && player.ColorWeightBuildCount == weights,
+                int reach = player.Combat.Colors.ColorReachabilityBuildCount, weights = player.Combat.Colors.ColorWeightBuildCount;
+                for (int i = 0; i < 100; i++) player.Combat.RefreshColor();
+                Check(player.Combat.Colors.ColorReachabilityBuildCount == reach && player.Combat.Colors.ColorWeightBuildCount == weights,
                     "Idle frames reuse reachability and color weights");
                 grid.transform.position += Vector3.right * .05f;
-                player.RefreshColor();
-                Check(player.ColorReachabilityBuildCount == ++reach && player.ColorWeightBuildCount == weights,
+                player.Combat.RefreshColor();
+                Check(player.Combat.Colors.ColorReachabilityBuildCount == ++reach && player.Combat.Colors.ColorWeightBuildCount == weights,
                     "Direct formation movement updates reachability but reuses unchanged column weights");
                 player.transform.position += Vector3.right * .05f;
-                player.RefreshColor();
-                Check(player.ColorReachabilityBuildCount == ++reach, "Player motion invalidates reachable movement components");
+                player.Combat.RefreshColor();
+                Check(player.Combat.Colors.ColorReachabilityBuildCount == ++reach, "Player motion invalidates reachable movement components");
                 red.transform.localScale *= 1.1f;
-                player.RefreshColor();
-                Check(player.ColorReachabilityBuildCount == ++reach, "Collision scale changes invalidate geometry");
-                var publicResult = player.ReachableShotOrigins(); publicResult.Clear();
-                Check(player.ReachableShotOrigins().Count > 0 && player.ColorReachabilityBuildCount == reach,
+                player.Combat.RefreshColor();
+                Check(player.Combat.Colors.ColorReachabilityBuildCount == ++reach, "Collision scale changes invalidate geometry");
+                var publicResult = player.Combat.Colors.ReachableShotOrigins(); publicResult.Clear();
+                Check(player.Combat.Colors.ReachableShotOrigins().Count > 0 && player.Combat.Colors.ColorReachabilityBuildCount == reach,
                     "Callers cannot corrupt cached reachable intervals");
                 ProgressionChecks.Add(grid, EnemyColor.Blue, 1, 0);
-                player.RefreshColor();
-                Check(player.ColorWeightBuildCount == weights + 1, "Registration updates cached weights immediately");
+                player.Combat.RefreshColor();
+                Check(player.Combat.Colors.ColorWeightBuildCount == weights + 1, "Registration updates cached weights immediately");
                 grid.Unregister(red); UnityEngine.Object.DestroyImmediate(red.gameObject);
-                player.RefreshColor();
-                Check(player.ReadyColor == EnemyColor.Red && player.Fire() && player.ReturnColorPreview == EnemyColor.Blue,
+                player.Combat.RefreshColor();
+                Check(player.Combat.Colors.ReadyColor == EnemyColor.Red && player.Combat.Fire() && player.Combat.ReturnColorPreview == EnemyColor.Blue,
                     "Removing the held color updates the next choice while the shot still fires Red");
             });
         }
@@ -153,22 +154,53 @@ namespace CandyCruisers.Editor
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 ProgressionChecks.Add(grid, EnemyColor.Red, 0, 2);
-                player.RefreshColor();
-                for (int column = 0; column < 3; column++) ProgressionChecks.Add(grid, EnemyColor.Blue, column, 5);
-                player.RefreshColor();
-                Check(player.ReadyColor == EnemyColor.Red, "A held Red is valid before the shield group promotes");
-                long revision = grid.Model.Revision;
-                int weights = player.ColorWeightBuildCount;
+                player.Combat.RefreshColor();
+                var first = ProgressionChecks.Add(grid, EnemyColor.Blue, 0, 5);
+                ProgressionChecks.Add(grid, EnemyColor.Blue, 1, 5);
                 grid.RefreshSpecials();
+                Check(!first.IsSpecial, "Two Blues wait for a third group member");
+                int scans = grid.PromotionScanCount;
+                ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 5);
+                player.Combat.RefreshColor();
+                Check(player.Combat.Colors.ReadyColor == EnemyColor.Red, "A held Red is valid before the shield group promotes");
+                long revision = grid.Model.Revision;
+                int weights = player.Combat.Colors.ColorWeightBuildCount;
+                grid.RefreshSpecials();
+                Check(first.IsSpecial && grid.PromotionScanCount == scans + 1, "A new group member triggers one promotion scan");
+                for (int i = 0; i < 100; i++) grid.RefreshSpecials();
+                Check(grid.PromotionScanCount == scans + 1, "An unchanged grid skips repeated promotion scans");
                 Check(grid.Model.Revision == revision, "Ordinary Blue promotion does not alter model topology");
-                player.RefreshColor();
-                Check(player.ReadyColor == EnemyColor.Red && player.ColorWeightBuildCount == weights,
+                player.Combat.RefreshColor();
+                Check(player.Combat.Colors.ReadyColor == EnemyColor.Red && player.Combat.Colors.ColorWeightBuildCount == weights,
                     "Promotion leaves the held color reachable during the trace");
                 SpecialEnemyChecks.FinishSpecialShields(grid);
-                player.RefreshColor();
-                Check(player.ReadyColor == EnemyColor.Red && player.ColorWeightBuildCount == weights + 1 &&
-                    player.Fire() && player.ReturnColorPreview == EnemyColor.Blue,
+                player.Combat.RefreshColor();
+                Check(player.Combat.Colors.ReadyColor == EnemyColor.Red && player.Combat.Colors.ColorWeightBuildCount == weights + 1 &&
+                    player.Combat.Fire() && player.Combat.ReturnColorPreview == EnemyColor.Blue,
                     "Shield completion invalidates eligibility for the next choice and leaves the held color loaded");
+            });
+        }
+
+        private static void CheckYellowPromotion()
+        {
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var first = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
+                var host = ProgressionChecks.Add(grid, EnemyColor.Red, 1, 0);
+                var mimic = ProgressionChecks.Add(grid, EnemyColor.Yellow, 2, 0);
+                Check(mimic.GetComponent<EnemyAbilities>().BeginImitation(host), "Yellow starts copying a Red");
+                ProgressionChecks.Add(grid, EnemyColor.Yellow, 3, 0);
+                ProgressionChecks.Add(grid, EnemyColor.Yellow, 4, 0);
+                long revision = grid.Model.Revision;
+                grid.RefreshSpecials();
+                Check(grid.Model.IsSpecialImitation(mimic.Id) && grid.Model.Revision > revision,
+                    "Promoting Yellow completes the pending imitation during the scan");
+                int scans = grid.PromotionScanCount;
+                grid.RefreshSpecials();
+                Check(first.IsSpecial && host.IsSpecial && grid.PromotionScanCount == scans + 1,
+                    "The next refresh counts the new imitation toward the Red group");
+                grid.RefreshSpecials();
+                Check(grid.PromotionScanCount == scans + 1, "Promotion scans stop when the imitation settles");
             });
         }
 
@@ -177,17 +209,17 @@ namespace CandyCruisers.Editor
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 ProgressionChecks.Add(grid, EnemyColor.Yellow, 5, 0);
-                player.RefreshColor();
-                Check(player.ReadyColor == EnemyColor.Yellow, "Hold Yellow before the movement lane closes");
+                player.Combat.RefreshColor();
+                Check(player.Combat.Colors.ReadyColor == EnemyColor.Yellow, "Hold Yellow before the movement lane closes");
                 ProgressionChecks.Add(grid, EnemyColor.Red, 1, 6);
                 ProgressionChecks.Add(grid, EnemyColor.Red, 4, 6);
                 int calculations = grid.PlayerWeightCalculationCount;
-                player.RefreshColor();
-                Check(player.ReadyColor == EnemyColor.Yellow && grid.PlayerWeightCalculationCount == calculations + 1,
+                player.Combat.RefreshColor();
+                Check(player.Combat.Colors.ReadyColor == EnemyColor.Yellow && grid.PlayerWeightCalculationCount == calculations + 1,
                     "A held Yellow stays loaded outside the reachable movement component");
                 calculations = grid.PlayerWeightCalculationCount;
-                for (int i = 0; i < 100; i++) player.RefreshColor();
-                Check(player.ReadyColor == EnemyColor.Yellow && grid.PlayerWeightCalculationCount == calculations,
+                for (int i = 0; i < 100; i++) player.Combat.RefreshColor();
+                Check(player.Combat.Colors.ReadyColor == EnemyColor.Yellow && grid.PlayerWeightCalculationCount == calculations,
                     "Idle frames with a held Yellow reuse reachable weights");
             });
         }

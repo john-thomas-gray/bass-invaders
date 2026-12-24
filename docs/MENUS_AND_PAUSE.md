@@ -120,9 +120,8 @@ ripple; the near edge broadens as it passes. A dense spray of 960 soft dust grai
 every enemy color unlocked at the current run level, even if absent from the fleet.
 The uneven radial spray continues spreading and grows with perspective, without spark
 streaks or a fiery plume. Both dust and shockwaves clear to black at 2.4 seconds.
-The origin follows the centered
-player-death artwork and its geometry adapts to portrait, landscape and the rim crunch;
-it never changes gameplay time, camera framing or hitboxes.
+The effect stays centered on the player-death artwork in portrait and landscape.
+It leaves gameplay time, camera framing and hitboxes unchanged.
 A glass-shattering sound starts at 0.08 seconds, just ahead of the player's
 0.14-second first-fragment marker, with stereo echoes and a 2.8-second reverberant tail. The old descending
 game-over cadence no longer plays. Ordinary recoverable deaths do not black

@@ -53,7 +53,7 @@ namespace CandyCruisers.Editor
                 Require(EditorApplication.timeSinceStartup - began < 40, "Access checks timed out");
                 Require(string.IsNullOrEmpty(SessionState.GetString(Key + ".Error", "")), SessionState.GetString(Key + ".Error", ""));
                 var session = UnityEngine.Object.FindFirstObjectByType<GameSession>();
-                if (session == null || session.OpeningWarningActive) return;
+                if (session == null || session.Warning.Active) return;
                 var harness = session.GetComponent<PlaytestHarness>();
                 Require(harness != null, "The runtime panel attaches in ordinary play with recording off");
                 int phase = SessionState.GetInt(Key + ".Phase", 0);
@@ -78,8 +78,7 @@ namespace CandyCruisers.Editor
                 {
                     VerifyAccessButtonScreenshot();
                     var button = PlaytestHarness.AccessButtonScreenRect(new Vector2(Screen.width, Screen.height), Screen.safeArea, Application.isMobilePlatform);
-                    bool consumed = (bool)typeof(GameSession).GetMethod("ActivateMenuTouch", BindingFlags.Instance | BindingFlags.NonPublic)
-                        .Invoke(session, new object[] { button.center });
+                    bool consumed = session.MenuInput.ActivateTouch(button.center);
                     Require(consumed && session.State == GameSession.RunState.MainMenu && harness.Options.showPanel && session.PlaytestPanelOpen,
                         "Clicking the Playtesting button opens its panel before the main menu's click-anywhere handler");
                     Capture("panel"); Next(2);
@@ -95,7 +94,7 @@ namespace CandyCruisers.Editor
                 else if (phase == 3 && session.State == GameSession.RunState.Playing && harness.Recorder.Data.seconds > .5f && !session.BlocksGameplayInput)
                 {
                     var player = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
-                    Require(player.Fire(), "Recording accepts ordinary player firing");
+                    Require(player.Combat.Fire(), "Recording accepts ordinary player firing");
                     session.Pause();
                     Require(harness.MenuAvailable, "The button is available in the pause menu");
                     var button = PlaytestHarness.AccessButtonScreenRect(new Vector2(Screen.width, Screen.height), Screen.safeArea, Application.isMobilePlatform);

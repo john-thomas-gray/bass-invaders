@@ -56,31 +56,31 @@ namespace CandyCruisers.Editor
 
         private static void CheckComboMilestonePresentation()
         {
-            Check(!GameSession.IsComboMilestone(4) && GameSession.IsComboMilestone(5) &&
-                !GameSession.IsComboMilestone(24) && GameSession.IsComboMilestone(25) &&
-                !GameSession.IsComboMilestone(50) && !GameSession.IsComboMilestone(74) &&
-                GameSession.IsComboMilestone(75) && GameSession.IsComboMilestone(125),
+            Check(!GameplayHud.IsComboMilestone(4) && GameplayHud.IsComboMilestone(5) &&
+                !GameplayHud.IsComboMilestone(24) && GameplayHud.IsComboMilestone(25) &&
+                !GameplayHud.IsComboMilestone(50) && !GameplayHud.IsComboMilestone(74) &&
+                GameplayHud.IsComboMilestone(75) && GameplayHud.IsComboMilestone(125),
                 "Combo milestone thresholds are displayed x5, x25, x75 and every fifty after");
-            Check(!GameSession.ShouldDrawComboMultiplier(1) && GameSession.ShouldDrawComboMultiplier(2),
+            Check(!GameplayHud.ShouldDrawComboMultiplier(1) && GameplayHud.ShouldDrawComboMultiplier(2),
                 "Baseline x1 combo stays hidden until the streak raises the multiplier");
-            var resting = GameSession.ComboMultiplierRestRect(10, 360, 20);
+            var resting = GameplayHud.ComboMultiplierRestRect(10, 360, 20);
             Check(Mathf.Abs(resting.xMax - 370) < .001f && resting.yMin > 46 &&
                 resting.yMax < 20 + PlayerLifeIcons.ProgressOffset(960),
                 "Combo multiplier rests below the level at the top-right, above the progress bar");
-            var start = GameSession.ComboMultiplierDisplayRect(resting, 400, 800, 0);
+            var start = GameplayHud.ComboMultiplierDisplayRect(resting, 400, 800, 0);
             Check(Close(start.center, new Vector2(200, 400)) && start.width > resting.width * 2,
                 "Milestone combo starts enlarged at screen center");
-            var pulse = GameSession.ComboMultiplierDisplayRect(resting, 400, 800, GameSession.ComboMilestonePulseSeconds * .25f);
+            var pulse = GameplayHud.ComboMultiplierDisplayRect(resting, 400, 800, GameplayHud.ComboMilestonePulseSeconds * .25f);
             Check(Close(pulse.center, new Vector2(200, 400)) && Mathf.Abs(pulse.width - start.width) > .1f,
                 "Milestone combo pulses before traveling");
-            var shrink = GameSession.ComboMultiplierDisplayRect(resting, 400, 800,
-                GameSession.ComboMilestonePulseSeconds + (GameSession.ComboMilestoneAnimationSeconds - GameSession.ComboMilestonePulseSeconds) * .5f);
+            var shrink = GameplayHud.ComboMultiplierDisplayRect(resting, 400, 800,
+                GameplayHud.ComboMilestonePulseSeconds + (GameplayHud.ComboMilestoneAnimationSeconds - GameplayHud.ComboMilestonePulseSeconds) * .5f);
             Check(shrink.center.x > 200 && shrink.center.x < resting.center.x &&
                 shrink.center.y < 400 && shrink.center.y > resting.center.y &&
                 shrink.width < pulse.width && shrink.width > resting.width,
                 "Milestone combo shrinks toward the resting corner");
-            Check(Close(GameSession.ComboMultiplierDisplayRect(resting, 400, 800,
-                GameSession.ComboMilestoneAnimationSeconds), resting),
+            Check(Close(GameplayHud.ComboMultiplierDisplayRect(resting, 400, 800,
+                GameplayHud.ComboMilestoneAnimationSeconds), resting),
                 "Milestone combo settles into its usual location");
             CheckGameSessionComboMilestoneTrigger();
         }
@@ -97,14 +97,14 @@ namespace CandyCruisers.Editor
                 AdvanceCombo(session, 4);
                 Check(ComboMilestoneActive(session) && ComboMilestoneMultiplier(session) == 5,
                     "Displayed x5 triggers the combo multiplier presentation");
-                session.Tick(GameSession.ComboMilestoneAnimationSeconds);
+                session.Tick(GameplayHud.ComboMilestoneAnimationSeconds);
                 Check(!ComboMilestoneActive(session), "Combo milestone presentation expires");
                 AdvanceCombo(session, 23);
                 Check(!ComboMilestoneActive(session), "Intermediate streaks stay quiet after the first milestone");
                 AdvanceCombo(session, 24);
                 Check(ComboMilestoneActive(session) && ComboMilestoneMultiplier(session) == 25,
                     "Displayed x25 triggers the milestone presentation");
-                session.Tick(GameSession.ComboMilestoneAnimationSeconds);
+                session.Tick(GameplayHud.ComboMilestoneAnimationSeconds);
                 AdvanceCombo(session, 73);
                 Check(!ComboMilestoneActive(session), "Displayed x74 stays quiet after x25");
                 AdvanceCombo(session, 74);
@@ -114,7 +114,7 @@ namespace CandyCruisers.Editor
                 session.Progress.FinishShot(false);
                 session.Tick(0);
                 Check(!ComboMilestoneActive(session), "Misses clear active combo milestone presentation");
-                Check(session.ComboBreak.Active && session.ComboBreak.Multiplier == 75,
+                Check(session.Hud.ComboBreak.Active && session.Hud.ComboBreak.Multiplier == 75,
                     "A miss retains the lost multiplier for its break animation");
             }
             finally
@@ -127,7 +127,7 @@ namespace CandyCruisers.Editor
         {
             foreach (var size in new[] { new Vector2(390, 844), new Vector2(960, 540), new Vector2(320, 320) })
             {
-                var resting = GameSession.ComboMultiplierRestRect(10, size.x - 74, 10, (int)size.y);
+                var resting = GameplayHud.ComboMultiplierRestRect(10, size.x - 74, 10, (int)size.y);
                 Check(resting.yMin >= 26 && resting.yMax <= 10 + PlayerLifeIcons.ProgressOffset((int)size.y),
                     "Compact multiplier clears the heading and progress bar");
                 var animation = new ComboBreakAnimation();
@@ -177,7 +177,7 @@ namespace CandyCruisers.Editor
             var phonePixels = new Vector2(1179, 2556);
             float phoneScale = GameSession.GuiScaleFor(true, phonePixels.x, phonePixels.y);
             var phoneCanvas = phonePixels / phoneScale;
-            var phoneResting = GameSession.ComboMultiplierRestRect(10, phoneCanvas.x - 74, 10, Mathf.RoundToInt(phoneCanvas.y));
+            var phoneResting = GameplayHud.ComboMultiplierRestRect(10, phoneCanvas.x - 74, 10, Mathf.RoundToInt(phoneCanvas.y));
             var phoneBreak = new ComboBreakAnimation();
             phoneBreak.Begin(99, Color.red);
             phoneBreak.Tick(ComboBreakAnimation.TravelSeconds);
@@ -209,41 +209,41 @@ namespace CandyCruisers.Editor
                 {
                     var sentinel = ProgressionChecks.Add(grid, EnemyColor.Red, 4, 0);
                     var target = ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
-                    grid.ClearMatchingChain(target.Id, EnemyColor.Blue);
+                    grid.Combat.ClearMatchingChain(target.Id, EnemyColor.Blue);
                     AdvanceCombo(session, 4);
                     Check(ComboMilestoneActive(session), "Fixture interrupts a combo milestone");
                     if (shotInFlight)
                     {
-                        player.RefreshColor(true);
-                        Check(player.Fire() && tongue.Active, "Damage fixture starts an uncompleted shot");
+                        player.Combat.RefreshColor(true);
+                        Check(player.Combat.Fire() && tongue.Active, "Damage fixture starts an uncompleted shot");
                     }
-                    Check(player.Hit() && player.LifeIcons.Active && session.ComboBreak.Active &&
-                        !ComboMilestoneActive(session) && session.ComboBreak.Multiplier == 5 &&
-                        session.ComboBreak.Age == 0 && session.Progress.ComboMultiplier == 1,
+                    Check(player.Survival.Hit() && player.Survival.LifeIcons.Active && session.Hud.ComboBreak.Active &&
+                        !ComboMilestoneActive(session) && session.Hud.ComboBreak.Multiplier == 5 &&
+                        session.Hud.ComboBreak.Age == 0 && session.Progress.ComboMultiplier == 1,
                         "Life loss breaks the retained combo and clears its milestone, including canceled shots");
-                    Check(session.ComboBreak.SourceColor == player.AccentColor,
+                    Check(session.Hud.ComboBreak.SourceColor == player.Combat.AccentColor,
                         "Death break starts in the current player accent");
                     session.Tick(ComboBreakAnimation.TravelSeconds);
-                    Check(session.ComboBreak.Active && session.ComboBreak.SplitProgress == 0,
+                    Check(session.Hud.ComboBreak.Active && session.Hud.ComboBreak.SplitProgress == 0,
                         "Death break travels to center before splitting");
-                    float age = session.ComboBreak.Age;
+                    float age = session.Hud.ComboBreak.Age;
                     session.Tick(0); session.Tick(-1);
-                    Check(session.ComboBreak.Age == age, "Nonpositive time leaves the break unchanged");
+                    Check(session.Hud.ComboBreak.Age == age, "Nonpositive time leaves the break unchanged");
                     session.Pause();
                     session.Tick(5);
-                    Check(session.ComboBreak.Age == age, "Pause freezes the death break");
+                    Check(session.Hud.ComboBreak.Age == age, "Pause freezes the death break");
                     session.Resume();
-                    grid.ClearMatchingChain(sentinel.Id, EnemyColor.Red);
+                    grid.Combat.ClearMatchingChain(sentinel.Id, EnemyColor.Red);
                     session.Tick(ComboBreakAnimation.HoldSeconds + ComboBreakAnimation.SlashSeconds * .5f);
-                    Check(session.ComboBreak.Active && session.ComboBreak.SlashProgress > 0 &&
-                        session.ComboBreak.SlashProgress < 1, "Life-loss break plays the slash");
+                    Check(session.Hud.ComboBreak.Active && session.Hud.ComboBreak.SlashProgress > 0 &&
+                        session.Hud.ComboBreak.SlashProgress < 1, "Life-loss break plays the slash");
                     session.Tick(ComboBreakAnimation.Duration);
-                    Check(!session.ComboBreak.Active, "Death break finishes cleanly");
-                    player.TickSurvival(4);
-                    Check(player.Hit() && !session.ComboBreak.Active,
+                    Check(!session.Hud.ComboBreak.Active, "Death break finishes cleanly");
+                    player.Survival.TickSurvival(4);
+                    Check(player.Survival.Hit() && !session.Hud.ComboBreak.Active,
                         "Dying at the baseline multiplier does not display a broken x1");
-                    InvokeLifecycle(session, "ResetComboPresentation");
-                    Check(session.ComboBreak.Multiplier == 0 && !session.ComboBreak.Active,
+                    typeof(GameplayHud).GetMethod("ResetComboPresentation", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(session.Hud, null);
+                    Check(session.Hud.ComboBreak.Multiplier == 0 && !session.Hud.ComboBreak.Active,
                         "Reset clears the death break");
                 }
                 finally
@@ -259,29 +259,29 @@ namespace CandyCruisers.Editor
                 session.Configure(player);
                 if (!Application.isPlaying) InvokeLifecycle(session, "OnEnable");
                 if (fatalHit)
-                    for (int i = 0; i < PlayerMovement.StartingExtraLives; i++)
-                    { player.Hit(); player.TickSurvival(4); }
+                    for (int i = 0; i < PlayerSurvival.StartingExtraLives; i++)
+                    { player.Survival.Hit(); player.Survival.TickSurvival(4); }
                 AdvanceCombo(session, 3);
-                if (fatalHit) Check(player.Hit(), "Last-life hit starts fatal defeat");
+                if (fatalHit) Check(player.Survival.Hit(), "Last-life hit starts fatal defeat");
                 else
                 {
                     session.Progress.ResetCombo();
                     session.Tick(0);
-                    Check(session.ComboBreak.Active, "Fixture starts a normal missed-shot combo break");
+                    Check(session.Hud.ComboBreak.Active, "Fixture starts a normal missed-shot combo break");
                     InvokeLifecycle(session, "BeginPlayerDeath");
                 }
-                Check(session.State == GameSession.RunState.Dying && session.ComboBreak.Active &&
-                    session.ComboBreak.Multiplier == 4 && session.ComboBreak.Age == 0,
+                Check(session.State == GameSession.RunState.Dying && session.Hud.ComboBreak.Active &&
+                    session.Hud.ComboBreak.Multiplier == 4 && session.Hud.ComboBreak.Age == 0,
                     "Fatal defeat retains the lost combo for its break animation");
                 session.Tick(ComboBreakAnimation.TravelSeconds);
-                float age = session.ComboBreak.Age;
+                float age = session.Hud.ComboBreak.Age;
                 InvokeLifecycle(session, "BreakComboOnDeath");
-                Check(session.ComboBreak.Age == age, "Repeated death notification does not restart the break");
+                Check(session.Hud.ComboBreak.Age == age, "Repeated death notification does not restart the break");
                 session.Tick(ComboBreakAnimation.HoldSeconds + ComboBreakAnimation.SlashSeconds * .5f);
-                Check(session.ComboBreak.Active && session.ComboBreak.SlashProgress > 0 &&
-                    session.ComboBreak.SlashProgress < 1, "Fatal blackout allows the combo slash to play");
+                Check(session.Hud.ComboBreak.Active && session.Hud.ComboBreak.SlashProgress > 0 &&
+                    session.Hud.ComboBreak.SlashProgress < 1, "Fatal blackout allows the combo slash to play");
                 session.Tick(ComboBreakAnimation.Duration);
-                Check(!session.ComboBreak.Active, "Fatal combo break finishes cleanly");
+                Check(!session.Hud.ComboBreak.Active, "Fatal combo break finishes cleanly");
             });
         }
 
@@ -295,12 +295,12 @@ namespace CandyCruisers.Editor
                 ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
                 foreach (EnemyColor color in Enum.GetValues(typeof(EnemyColor)))
                 {
-                    player.SetCelebrationColor(EnemyPalette.Get(color));
-                    Check(session.ComboColor == player.AccentColor && session.GameplayTextColor == player.DisplayColor,
+                    player.Combat.SetCelebrationColor(EnemyPalette.Get(color));
+                    Check(session.Hud.ComboColor == player.Combat.AccentColor && session.Hud.GameplayTextColor == player.Combat.DisplayColor,
                         "Combo, score and level follow the live player color " + color);
                 }
-                player.SetCelebrationColor(null);
-                typeof(PlayerMovement).GetProperty("MagicCharges").SetValue(player, 1);
+                player.Combat.SetCelebrationColor(null);
+                typeof(PlayerCombat).GetProperty("MagicCharges").SetValue(player.Combat, 1);
                 var flashed = new HashSet<Color>();
                 var music = grid.GetComponent<GameplayMusicPlayer>() ?? grid.gameObject.AddComponent<GameplayMusicPlayer>();
                 music.Configure(session);
@@ -308,48 +308,48 @@ namespace CandyCruisers.Editor
                 for (int i = 0; i < 12; i++)
                 {
                     music.PreviewTime = (i + .5f) * .125f;
-                    player.RefreshPresentation(i * .1f);
-                    flashed.Add(session.GameplayTextColor);
-                    Check(session.ComboColor == player.DisplayColor, "Charged text follows every magic flash without a clear event");
+                    player.Combat.RefreshPresentation(i * .1f);
+                    flashed.Add(session.Hud.GameplayTextColor);
+                    Check(session.Hud.ComboColor == player.Combat.DisplayColor, "Charged text follows every magic flash without a clear event");
                 }
                 Check(flashed.Count == EnemyPalette.Colors.Count, "Magic text flashes through the full player palette");
                 music.PreviewTime = null;
-                Check(player.Fire() && tongue.IsMagic && player.MagicCharges == 0,
+                Check(player.Combat.Fire() && tongue.IsMagic && player.Combat.MagicCharges == 0,
                     "Fixture spends the charge on a magic shot");
-                player.RefreshPresentation(.21f);
-                Check(session.ComboColor == player.DisplayColor, "Magic shot keeps the text multicolored after spending the charge");
+                player.Combat.RefreshPresentation(.21f);
+                Check(session.Hud.ComboColor == player.Combat.DisplayColor, "Magic shot keeps the text multicolored after spending the charge");
                 tongue.Cancel();
-                player.SetCelebrationColor(EnemyPalette.Get(EnemyColor.Green));
-                Check(session.ComboColor == EnemyPalette.Get(EnemyColor.Green), "Text immediately restores the current player color");
-                player.SetCelebrationColor(null);
-                typeof(PlayerMovement).GetProperty("ReadyColor").SetValue(player, EnemyColor.Red);
-                player.RefreshPresentation(0);
+                player.Combat.SetCelebrationColor(EnemyPalette.Get(EnemyColor.Green));
+                Check(session.Hud.ComboColor == EnemyPalette.Get(EnemyColor.Green), "Text immediately restores the current player color");
+                player.Combat.SetCelebrationColor(null);
+                typeof(PlayerColorSelection).GetProperty("ReadyColor").SetValue(player.Combat.Colors, EnemyColor.Red);
+                player.Combat.RefreshPresentation(0);
                 Check(tongue.TryFire(EnemyColor.Red, 1), "Text fixture starts a returning shot");
                 tongue.Tick(1f / 14f, grid);
-                Check(player.ReturnColorPreview.HasValue && session.GameplayTextColor == player.AccentColor,
+                Check(player.Combat.ReturnColorPreview.HasValue && session.Hud.GameplayTextColor == player.Combat.AccentColor,
                     "Text follows the reserved return color used by the border and progress bar");
 
                 foreach (var alignment in new[] { TextAnchor.MiddleLeft, TextAnchor.MiddleRight })
                 foreach (float width in new[] { 58f, 84f, 130f, 260f })
                 foreach (string text in new[] { "SCORE 1,234,567,890", "LEVEL 999", "x9999" })
                 {
-                    var style = session.GameplayTextStyle(16, alignment);
+                    var style = session.Hud.GameplayTextStyle(16, alignment);
                     Check(style.font == Resources.Load<Font>("Fonts/Bungee-Regular") && style.fontStyle == FontStyle.Normal,
                         "All gameplay headings use the original Bungee font weight");
                     var rect = new Rect(0, 0, width, 26);
-                    GameSession.FitGameplayText(style, text, rect);
-                    Check(style.CalcSize(new GUIContent(text)).x * GameSession.GameplayTextMaxPulseScale <= width + .01f,
+                    GameplayHud.FitGameplayText(style, text, rect);
+                    Check(style.CalcSize(new GUIContent(text)).x * GameplayHud.GameplayTextMaxPulseScale <= width + .01f,
                         "Large values fit the heading at the peak of the beat pulse");
                 }
                 foreach (int frameRate in new[] { 30, 60, 120 })
                 {
                     float beat = 0;
                     for (int frame = 0; frame < frameRate; frame++) beat += 2f / frameRate;
-                    Check(Mathf.Abs(GameSession.GameplayTextPulseScale(beat) - GameSession.GameplayTextMaxPulseScale) < .0001f,
+                    Check(Mathf.Abs(GameplayHud.GameplayTextPulseScale(beat) - GameplayHud.GameplayTextMaxPulseScale) < .0001f,
                         "Music-position pulse stays aligned at " + frameRate + " frames per second");
                 }
-                Check(GameSession.GameplayTextPulseScale(.5f) == 1 &&
-                    GameSession.GameplayTextPulseScale(1) == GameSession.GameplayTextMaxPulseScale,
+                Check(GameplayHud.GameplayTextPulseScale(.5f) == 1 &&
+                    GameplayHud.GameplayTextPulseScale(1) == GameplayHud.GameplayTextMaxPulseScale,
                     "Text expands on the beat and returns to resting size between beats");
             });
         }
@@ -359,19 +359,19 @@ namespace CandyCruisers.Editor
             foreach (int height in new[] { 320, 540, 844, 1278 })
             foreach (float width in new[] { 200f, 300f, 440f })
             {
-                var lives = GameSession.GameplayLifeRowRect(10, 20, width, height);
-                var score = GameSession.GameplayScoreRect(10, 20, width, height);
-                var level = GameSession.GameplayLevelRect(10, 20, width);
-                var combo = GameSession.ComboMultiplierRestRect(10, width, 20, height);
-                var lastLife = PlayerLifeIcons.IconRect(lives, PlayerMovement.MaxExtraLives - 1, PlayerLifeIcons.BeatScale(0));
+                var lives = GameplayHud.GameplayLifeRowRect(10, 20, width, height);
+                var score = GameplayHud.GameplayScoreRect(10, 20, width, height);
+                var level = GameplayHud.GameplayLevelRect(10, 20, width);
+                var combo = GameplayHud.ComboMultiplierRestRect(10, width, 20, height);
+                var lastLife = PlayerLifeIcons.IconRect(lives, PlayerSurvival.MaxExtraLives - 1, PlayerLifeIcons.BeatScale(0));
                 Check(lastLife.center.x + lastLife.width * 1.35f / 2 < combo.xMin,
                     "All four life icons fit to the left of the combo multiplier");
                 Check(Mathf.Abs(score.xMin - PlayerLifeIcons.IconRect(lives, 0).xMin) < .001f && score.yMax < lives.yMin,
                     "Score and first extra life share a left edge in separate rows");
                 Check(Mathf.Abs(combo.xMax - level.xMax) < .001f && Mathf.Abs(level.xMax - (10 + width)) < .001f,
                     "Combo and level share the right edge of the available playfield heading");
-                Check(Mathf.Abs(GameSession.GameplayHeadingFontSize(height) - (height < 600 ? 11 : 13) * 1.5f) <= .5f &&
-                    Mathf.Abs(GameSession.GameplayComboFontSize(height) - (height < 400 ? 11 : height < 600 ? 13 : 16) * 1.5f) <= .5f,
+                Check(Mathf.Abs(GameplayHud.GameplayHeadingFontSize(height) - (height < 600 ? 11 : 13) * 1.5f) <= .5f &&
+                    Mathf.Abs(GameplayHud.GameplayComboFontSize(height) - (height < 400 ? 11 : height < 600 ? 13 : 16) * 1.5f) <= .5f,
                     "Score, level and combo fonts are fifty percent larger, rounded to whole font pixels");
                 Check(combo.yMin >= level.yMax && combo.yMax < 20 + PlayerLifeIcons.ProgressOffset(height),
                     "Enlarged combo clears both the level heading and progress bar");
@@ -380,9 +380,6 @@ namespace CandyCruisers.Editor
 
         private static void CheckScoreCalculation()
         {
-            Check(GameSession.ScoreCalculation(200, 3, 0) == "200 x3 = +600", "Score calculation explicitly multiplies by the combo");
-            Check(GameSession.ScoreCalculation(20, 3, 1200) == "20 x3 + " + 1200.ToString("N0") + " = +" + 1260.ToString("N0"),
-                "Fleet bonus is added after the multiplier, matching awarded points");
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 var session = grid.gameObject.AddComponent<GameSession>();
@@ -392,17 +389,15 @@ namespace CandyCruisers.Editor
                 {
                     AdvanceCombo(session, 2);
                     var red = ProgressionChecks.Add(grid, EnemyColor.Red, 2, 0);
-                    player.RefreshColor();
+                    player.Combat.RefreshColor();
                     var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 4, 0);
                     ProgressionChecks.Add(grid, EnemyColor.Green, 0, 0);
-                    Check(player.Fire(), "Score display fixture accepts the shot");
+                    Check(player.Combat.Fire(), "Score fixture accepts the shot");
                     long before = session.Progress.Score;
-                    grid.ClearMatchingChain(red.Id, EnemyColor.Red);
-                    grid.ClearMatchingChain(blue.Id, EnemyColor.Blue);
+                    grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
+                    grid.Combat.ClearMatchingChain(blue.Id, EnemyColor.Blue);
                     long earned = session.Progress.Score - before;
-                    Check(earned == 70 && session.ScoreFeedback == "30 + 10 x4 = +70",
-                        "Multiple clears in one shot accumulate in one accurate combo equation: earned " +
-                        earned + ", feedback " + session.ScoreFeedback);
+                    Check(earned == 70, "Multiple clears in one shot accumulate the awarded points: earned " + earned);
                     tongue.Cancel();
                 }
                 finally
@@ -435,8 +430,8 @@ namespace CandyCruisers.Editor
                     var red = ProgressionChecks.Add(grid, EnemyColor.Red, 2, 5);
                     var sentinel = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 5);
                     player.transform.position = new Vector3(red.transform.position.x, player.transform.position.y, 0);
-                    player.RefreshColor(true);
-                    Check(player.Fire(), "First combo shot fires");
+                    player.Combat.RefreshColor(true);
+                    Check(player.Combat.Fire(), "First combo shot fires");
                     tongue.Tick(10, grid);
                     Check(session.Progress.Score == 10 && session.Progress.ComboStreak == 1 &&
                         session.Progress.ComboMultiplier == 2, "First hit scores base points and starts the streak");
@@ -445,30 +440,29 @@ namespace CandyCruisers.Editor
                     red = ProgressionChecks.Add(grid, EnemyColor.Red, 2, 5);
                     sentinel = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 5);
                     player.transform.position = new Vector3(red.transform.position.x, player.transform.position.y, 0);
-                    player.RefreshColor(true);
-                    Check(player.Fire(), "Second combo shot fires");
+                    player.Combat.RefreshColor(true);
+                    Check(player.Combat.Fire(), "Second combo shot fires");
                     tongue.Tick(10, grid);
                     Check(session.Progress.Score == 30 && session.Progress.ComboStreak == 2 &&
                         session.Progress.ComboMultiplier == 3, "Second hit uses combo x2 and advances the streak");
-                    Check(session.ScoreFeedback == "10 x2 = +20", "Completed shot keeps its actual multiplier after the next combo advances");
                     grid.Unregister(sentinel); UnityEngine.Object.DestroyImmediate(sentinel.gameObject);
-                    Check(!player.Fire() && session.Progress.ComboMultiplier == 3,
+                    Check(!player.Combat.Fire() && session.Progress.ComboMultiplier == 3,
                         "Rejected empty-field fire leaves combo intact");
 
                     var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, GridModel.Columns - 1, 5);
                     player.transform.position = new Vector3(-PlayerMovement.HalfWidth + .1f, player.transform.position.y, 0);
-                    player.RefreshColor(true);
-                    Check(player.Fire() && player.ReadyColor == EnemyColor.Blue, "Miss shot fires with a represented color");
+                    player.Combat.RefreshColor(true);
+                    Check(player.Combat.Fire() && player.Combat.Colors.ReadyColor == EnemyColor.Blue, "Miss shot fires with a represented color");
                     tongue.Tick(.01f, grid);
-                    Check(!tongue.Retracting && !session.ComboBreak.Active && session.Progress.ComboMultiplier == 3,
+                    Check(!tongue.Retracting && !session.Hud.ComboBreak.Active && session.Progress.ComboMultiplier == 3,
                         "The combo remains intact while the missed shot extends");
                     for (int i = 0; i < 200 && !tongue.Retracting; i++) tongue.Tick(.01f, grid);
-                    Check(tongue.Retracting && session.ComboBreak.Active && session.ComboBreak.Multiplier == 3 &&
+                    Check(tongue.Retracting && session.Hud.ComboBreak.Active && session.Hud.ComboBreak.Multiplier == 3 &&
                         session.Progress.ComboStreak == 0, "Combo break starts as soon as the tongue begins returning");
-                    session.ComboBreak.Tick(.1f);
-                    float breakAge = session.ComboBreak.Age;
+                    session.Hud.ComboBreak.Tick(.1f);
+                    float breakAge = session.Hud.ComboBreak.Age;
                     tongue.Tick(10, grid);
-                    Check(session.ComboBreak.Age == breakAge, "Tongue arrival does not restart the combo-break animation");
+                    Check(session.Hud.ComboBreak.Age == breakAge, "Tongue arrival does not restart the combo-break animation");
                     Check(grid.View(blue.Id) == blue && session.Progress.ComboStreak == 0 &&
                         session.Progress.ComboMultiplier == 1, "Shot that hits no enemy resets the combo");
                 }
@@ -515,53 +509,54 @@ namespace CandyCruisers.Editor
                 background.sprite = sprite;
                 var session = sessionRoot.AddComponent<GameSession>();
                 var framing = cameraObject.GetComponent<GameplayFraming>();
-                Check(framing.SolidBlackBackground, "Solid black is the default background");
-                framing.SolidBlackBackground = false;
-                framing.SetBackground(background);
+                Check(framing.Background.SolidBlackBackground, "Solid black is the default background");
+                framing.Background.SolidBlackBackground = false;
+                framing.Background.SetBackground(background);
                 framing.SetSession(session);
-                framing.TickBackground(0);
+                framing.Background.Tick(0);
                 var start = background.transform.localPosition;
                 var firstSprite = background.sprite;
-                Check(framing.DisplayedLevel == 1 && framing.DisplayedBackgroundIndex == 0 &&
-                    Close(background.color, GameplayFraming.TintForLevel(1)), "Background starts at the first generated level-one starfield");
-                framing.TriggerWaveSpawnEffect();
-                framing.TickBackground(.35f);
-                Check(framing.WavePulseRemaining > 0 && framing.LevelTransitionRemaining == 0 &&
-                    background.sprite == firstSprite && !Close(background.color, GameplayFraming.TintForLevel(1)),
+                Check(framing.Background.DisplayedLevel == 1 && framing.Background.DisplayedBackgroundIndex == 0 &&
+                    Close(background.color, GameplayBackground.TintForLevel(1)), "Background starts at the first generated level-one starfield");
+                framing.Background.TriggerWaveSpawnEffect();
+                framing.Background.Tick(.35f);
+                Check(framing.Background.WavePulseRemaining > 0 && framing.Background.LevelTransitionRemaining == 0 &&
+                    background.sprite == firstSprite && !Close(background.color, GameplayBackground.TintForLevel(1)),
                     "Wave spawn pulse brightens the current starfield without changing level backgrounds");
-                framing.TickBackground(2f);
-                Check(framing.WavePulseRemaining == 0 && Close(background.color, GameplayFraming.TintForLevel(1)),
+                framing.Background.Tick(2f);
+                Check(framing.Background.WavePulseRemaining == 0 && Close(background.color, GameplayBackground.TintForLevel(1)),
                     "Wave spawn pulse settles back to the level tint");
-                float levelOneStart = framing.BackgroundSpinAngle;
-                framing.TickBackground(1f);
-                float levelOneSpin = Mathf.Abs(framing.BackgroundSpinAngle - levelOneStart);
-                int levelOneDirection = framing.SpinDirection;
+                float levelOneStart = framing.Background.BackgroundSpinAngle;
+                framing.Background.Tick(1f);
+                float levelOneSpin = Mathf.Abs(framing.Background.BackgroundSpinAngle - levelOneStart);
+                int levelOneDirection = framing.Background.SpinDirection;
                 ProgressionChecks.PrepareFinalFleet(session.Progress);
                 session.Progress.RegisterClear(1, true);
-                framing.TickBackground(.2f);
-                Check(framing.DisplayedLevel == 2 && framing.LevelTransitionRemaining > 0 &&
-                    framing.DisplayedBackgroundIndex == 1 && background.sprite != firstSprite &&
-                    framing.SpinDirection == -levelOneDirection, "Level change starts a new starfield and reverses spin");
-                framing.TickBackground(2f);
-                Check(framing.LevelTransitionRemaining == 0 && Close(background.color, GameplayFraming.TintForLevel(2)),
+                framing.Background.Tick(.2f);
+                Check(framing.Background.DisplayedLevel == 2 && framing.Background.LevelTransitionRemaining > 0 &&
+                    framing.Background.DisplayedBackgroundIndex == 1 && background.sprite != firstSprite &&
+                    framing.Background.SpinDirection == -levelOneDirection, "Level change starts a new starfield and reverses spin");
+                framing.Background.Tick(2f);
+                Check(framing.Background.LevelTransitionRemaining == 0 && Close(background.color, GameplayBackground.TintForLevel(2)),
                     "Cross-fade settles on the new level tint");
-                float levelTwoStart = framing.BackgroundSpinAngle;
-                framing.TickBackground(1f);
-                float levelTwoSpin = Mathf.Abs(framing.BackgroundSpinAngle - levelTwoStart);
+                float levelTwoStart = framing.Background.BackgroundSpinAngle;
+                framing.Background.Tick(1f);
+                float levelTwoSpin = Mathf.Abs(framing.Background.BackgroundSpinAngle - levelTwoStart);
                 Check(levelTwoSpin > levelOneSpin, "Higher levels spin faster than the level-one baseline");
                 Check(Vector3.Distance(start, background.transform.localPosition) > .001f,
                     "Background drifts over time");
-                framing.SolidBlackBackground = true;
+                framing.Background.SolidBlackBackground = true;
                 ProgressionChecks.PrepareFinalFleet(session.Progress);
                 session.Progress.RegisterClear(1, true);
-                framing.TriggerWaveSpawnEffect(); framing.TickBackground(.1f);
+                framing.Background.TriggerWaveSpawnEffect(); framing.Background.Tick(.1f);
                 var camera = cameraObject.GetComponent<Camera>();
                 Check(camera.clearFlags == CameraClearFlags.SolidColor && camera.backgroundColor == Color.black &&
-                    !background.enabled && framing.WavePulseRemaining == 0 && framing.LevelTransitionRemaining == 0,
+                    !background.enabled && framing.Background.WavePulseRemaining == 0 && framing.Background.LevelTransitionRemaining == 0,
                     "Black background keeps ordinary starfields hidden without running a level transition");
                 foreach (var layer in UnityEngine.Object.FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None))
                     if (layer.name == background.name + " Crossfade")
                         Check(!layer.enabled, "Old starfield crossfade is hidden in black mode");
+                CheckBackgroundSession(framing, background, session);
             }
             finally
             {
@@ -573,6 +568,40 @@ namespace CandyCruisers.Editor
             }
         }
 
+        private static void CheckBackgroundSession(GameplayFraming framing, SpriteRenderer background, GameSession original)
+        {
+            original.Progress.Reset(1);
+            original.LevelCatalog = new LevelCatalog { levels = new[] { new LevelDefinition { backgroundImage = background.sprite } } };
+            if (original.TryGetComponent<GameplayMusicPlayer>(out var originalMusic)) originalMusic.PreviewTime = 0;
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var session = grid.gameObject.AddComponent<GameSession>();
+                session.Configure(player);
+                if (!Application.isPlaying) InvokeLifecycle(session, "OnEnable");
+                try
+                {
+                    session.LevelCatalog = original.LevelCatalog;
+                    var music = grid.GetComponent<GameplayMusicPlayer>();
+                    music.PreviewTempo = 120;
+                    music.PreviewTime = .25f;
+                    Check(tongue.TryFire(EnemyColor.Red, 1, true), "Second session starts a magic shot");
+                    var properties = new MaterialPropertyBlock();
+                    framing.SetSession(session);
+                    background.GetPropertyBlock(properties);
+                    Check(Mathf.Approximately(properties.GetVector("_BeatFlash").x, 0) &&
+                        Close(background.color, EnemyPalette.MagicFlashColor(music, Time.time)),
+                        "The second session shows its offbeat and magic tint");
+
+                    framing.SetSession(original);
+                    background.GetPropertyBlock(properties);
+                    Check(Mathf.Approximately(properties.GetVector("_BeatFlash").x, 1) &&
+                        Close(background.color, GameplayBackground.TintForLevel(1)),
+                        "Switching back restores the original beat and tint while the other player still has magic");
+                }
+                finally { if (!Application.isPlaying) InvokeLifecycle(session, "OnDisable"); }
+            });
+        }
+
         private static bool Close(Color a, Color b) =>
             Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) + Mathf.Abs(a.a - b.a) < .01f;
         private static bool Close(Vector2 a, Vector2 b) => Vector2.Distance(a, b) < .01f;
@@ -580,13 +609,13 @@ namespace CandyCruisers.Editor
             Close(a.position, b.position) && Close(a.size, b.size);
 
         private static bool ComboMilestoneActive(GameSession session) =>
-            ComboMilestoneMultiplier(session) > 1 && ComboMilestoneElapsed(session) < GameSession.ComboMilestoneAnimationSeconds;
-        private static int ComboMilestoneMultiplier(GameSession session) => (int)typeof(GameSession)
+            ComboMilestoneMultiplier(session) > 1 && ComboMilestoneElapsed(session) < GameplayHud.ComboMilestoneAnimationSeconds;
+        private static int ComboMilestoneMultiplier(GameSession session) => (int)typeof(GameplayHud)
             .GetField("comboMilestoneMultiplier", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
-            .GetValue(session);
-        private static float ComboMilestoneElapsed(GameSession session) => (float)typeof(GameSession)
+            .GetValue(session.Hud);
+        private static float ComboMilestoneElapsed(GameSession session) => (float)typeof(GameplayHud)
             .GetField("comboMilestoneElapsed", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
-            .GetValue(session);
+            .GetValue(session.Hud);
 
         private static void InvokeLifecycle(GameSession session, string method) => typeof(GameSession)
             .GetMethod(method, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)

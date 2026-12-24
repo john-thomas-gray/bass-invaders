@@ -64,7 +64,7 @@ namespace CandyCruisers
                         foreach (var mimic in performanceMimics) if (mimic != null && Grid.Model.IsAttached(mimic.Id)) attached++;
                         return $"Attached: {attached}   Resolution passes: {Grid.MimicCoverageBuildCount - mimicBaseline}";
                     case PerformanceIssue.PlayerReachability:
-                        return $"Reachability builds: {Player.ColorReachabilityBuildCount - reachBaseline}   Weight builds: {Player.ColorWeightBuildCount - weightBaseline}";
+                        return $"Reachability builds: {Player.Combat.Colors.ColorReachabilityBuildCount - reachBaseline}   Weight builds: {Player.Combat.Colors.ColorWeightBuildCount - weightBaseline}";
                     default: return "";
                 }
             }
@@ -143,7 +143,7 @@ namespace CandyCruisers
                         float time = start + 2 + key * 1.25f;
                         string phase = "Prepared key " + (key + 1) + "/12: " + KeyNames[key];
                         At(time, () => { PerformancePhase = phase; PreviewKeyField.SetValue(music, BoxedKeys[tonic]);
-                            Player.SetCelebrationColor(EnemyPalette.Get((EnemyColor)(tonic % 6)));
+                            Player.Combat.SetCelebrationColor(EnemyPalette.Get((EnemyColor)(tonic % 6)));
                             var sounds = Grid.GetComponent<SoundEffects>();
                             sounds.PlayCue(playable[tonic * 2 % playable.Count]);
                             sounds.PlayCue(playable[(tonic * 2 + 1) % playable.Count]); });
@@ -191,10 +191,10 @@ namespace CandyCruisers
                         Grid.TryMove(reachBlocker.Id, 1, 3); PerformanceReachabilityEvents++; });
                     At(start + 16, PrepareReachPromotionFixture);
                     At(start + 18, () => { PerformancePhase = "Third Blue arrives: promotion blocks the held Red"; reachPromoter = Add(EnemyColor.Blue, 2, 5);
-                        Grid.RefreshSpecials(); Player.RefreshColor(); PerformanceReachabilityEvents++; });
+                        Grid.RefreshSpecials(); Player.Combat.RefreshColor(); PerformanceReachabilityEvents++; });
                     At(start + 21, () => { PerformancePhase = "Change the blocking shield color: Red is exposed again";
                         Grid.SetColor(Grid.Model.At(0, 5).Id, EnemyColor.Purple);
-                        Player.PrepareNextWave(new[] { EnemyColor.Red }, EnemyColor.Red); PerformanceReachabilityEvents++; });
+                        Player.Combat.Colors.PrepareNextWave(new[] { EnemyColor.Red }, EnemyColor.Red); PerformanceReachabilityEvents++; });
                     break;
             }
             At(start + duration, () => CompletePerformanceIssue(issue));
@@ -209,7 +209,7 @@ namespace CandyCruisers
             performanceMimics.Clear(); performanceHosts.Clear(); performanceHostHomes.Clear();
             SetupPerformanceFixture(() =>
             {
-                Player.ResetForRun(); Player.SetCelebrationColor(null);
+                Player.ResetForRun(); Player.Combat.SetCelebrationColor(null);
                 Player.transform.position = new Vector3(0, -4.6f, 0);
                 Grid.transform.position = new Vector3(0, 4, 0);
                 PreviewKeyField.SetValue(music, BoxedKeys[0]);
@@ -243,8 +243,8 @@ namespace CandyCruisers
             soundBaseline = Grid.GetComponent<SoundEffects>().GeneratedClipCount;
             poolBaseline = Grid.GetComponent<EnemyDeathBurstPool>().AllocationCount;
             mimicBaseline = Grid.MimicCoverageBuildCount;
-            reachBaseline = Player.ColorReachabilityBuildCount;
-            weightBaseline = Player.ColorWeightBuildCount;
+            reachBaseline = Player.Combat.Colors.ColorReachabilityBuildCount;
+            weightBaseline = Player.Combat.Colors.ColorWeightBuildCount;
             PerformancePhase = "Settling, then steady baseline";
         }
 
@@ -256,8 +256,8 @@ namespace CandyCruisers
             Player.Tongue.Cancel();
             ClearEnemies();
             populate();
-            Grid.RefreshSpecials(); Grid.RefreshMimicCoverage(); Player.RefreshColor();
-            spawner.enabled = false; Player.ControlsLocked = true;
+            Grid.RefreshSpecials(); Grid.RefreshMimicCoverage(); Player.Combat.RefreshColor();
+            spawner.enabled = false; Player.Survival.ControlsLocked = true;
             PerformanceSetupMilliseconds = (float)timer.Elapsed.TotalMilliseconds;
             // Scene/fixture construction and its first render are identified separately.
             performanceSkipFrames = 2;
@@ -266,10 +266,10 @@ namespace CandyCruisers
         private void FirePerformanceShieldShot()
         {
             PerformancePhase = "Fire a Red tongue into the shield: repeat cached collision queries";
-            Player.PrepareNextWave(new[] { EnemyColor.Red }, EnemyColor.Red);
-            Player.ControlsLocked = false;
-            if (Player.Fire()) ShotsFired++;
-            Player.ControlsLocked = true;
+            Player.Combat.Colors.PrepareNextWave(new[] { EnemyColor.Red }, EnemyColor.Red);
+            Player.Survival.ControlsLocked = false;
+            if (Player.Combat.Fire()) ShotsFired++;
+            Player.Survival.ControlsLocked = true;
         }
 
         private void PrepareHeavyPoolFixture()
@@ -285,7 +285,7 @@ namespace CandyCruisers
         private void ClearPerformancePool(string phase)
         {
             PerformancePhase = phase;
-            Grid.ClearMatchingChain(poolTarget.Id, EnemyColor.Blue);
+            Grid.Combat.ClearMatchingChain(poolTarget.Id, EnemyColor.Blue);
             PerformancePoolClears++;
         }
 
@@ -338,7 +338,7 @@ namespace CandyCruisers
             SetupPerformanceFixture(() =>
             {
                 Grid.transform.position = new Vector3(0, 4, 0); Player.transform.position = new Vector3(0, -4.6f, 0);
-                Add(EnemyColor.Red, 0, 2); Player.RefreshColor();
+                Add(EnemyColor.Red, 0, 2); Player.Combat.RefreshColor();
                 Add(EnemyColor.Blue, 0, 5); Add(EnemyColor.Blue, 1, 5);
             });
             PerformancePhase = "Hold Red behind two ordinary Blues; wait for promotion";

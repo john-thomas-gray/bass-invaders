@@ -47,7 +47,7 @@ namespace CandyCruisers.Editor
                     var session = grid.gameObject.AddComponent<GameSession>();
                     session.Configure(player);
                     if (!Application.isPlaying) Lifecycle(session, "OnEnable");
-                    if (session.OpeningWarningActive) session.HandleMenuKey(KeyCode.Return);
+                    if (session.Warning.Active) session.MenuInput.HandleKey(KeyCode.Return);
                     var music = grid.GetComponent<GameplayMusicPlayer>();
                     var clip = AudioClip.Create("AnotherJoe", 44100 * 8, 1, 44100, false);
                     try
@@ -114,7 +114,7 @@ namespace CandyCruisers.Editor
                         }
                         int fallsBeforeOrdinary = UnityEngine.Object.FindObjectsByType<GreenTempoFall>(FindObjectsSortMode.None).Length;
                         var ordinary = ProgressionChecks.Add(grid, EnemyColor.Green, 4, 4);
-                        grid.ClearMatchingChain(ordinary.Id, EnemyColor.Green);
+                        grid.Combat.ClearMatchingChain(ordinary.Id, EnemyColor.Green);
                         Check(UnityEngine.Object.FindObjectsByType<GreenTempoFall>(FindObjectsSortMode.None).Length == fallsBeforeOrdinary,
                             "Destroyed ordinary greens never show down arrows");
                         float beatDuration = music.BeatDuration;
@@ -133,7 +133,7 @@ namespace CandyCruisers.Editor
                         grid.RefreshSpecials();
                         Check(unactivated.IsSpecial && !unactivated.GetComponent<EnemyAbilities>().GreenTempoActive,
                             "Group contains an unactivated special");
-                        int cleared = grid.ClearMatchingChain(second.Id, EnemyColor.Green);
+                        int cleared = grid.Combat.ClearMatchingChain(second.Id, EnemyColor.Green);
                         Check(cleared == 3, "Activated and unactivated specials clear as one group");
                         session.Tick(0); music.UpdatePlayback();
                         Near(session.TempoMultiplier, 1.06f, "Group removal also ramps smoothly");

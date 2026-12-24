@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
@@ -337,14 +338,14 @@ namespace CandyCruisers.Editor
                             "Menu skipping visits every other soundtrack song once before repeating");
                         var selected = music.Source.clip;
                         music.UpdatePlayback();
-                        Check(session.State == GameSession.RunState.MainMenu && !session.MenuArriving &&
+                        Check(session.State == GameSession.RunState.MainMenu && !session.Menu.Arriving &&
                             music.Source.clip == selected && music.MenuTrack == selected && music.Source.loop,
                             "Skipping stays on the menu and preserves the selected song");
                     }
                     var last = music.Source.clip;
                     Check(music.SkipCurrentSong() && music.Source.clip != last,
                         "Menu shuffle avoids immediate repeats at the bag boundary");
-                    Check(!session.HandleMenuKey(KeyCode.F8) && session.State == GameSession.RunState.MainMenu,
+                    Check(!session.MenuInput.HandleKey(KeyCode.F8) && session.State == GameSession.RunState.MainMenu,
                         "The music shortcut cannot activate the menu's start command");
                     var carried = music.Source.clip;
                     session.StartRun();
@@ -523,21 +524,7 @@ namespace CandyCruisers.Editor
                         Check(!music.SkipCurrentSong(), "Developer skip stays unavailable without local soundtrack resources");
                         session.Pause(); session.Resume();
                     }
-                    // Apply any pending shuffle transition before checking the active clip's
-                    // loading state; an asynchronous replacement is not a finished song.
-                    music.UpdatePlayback();
-                    if (HasBundledSoundtrack() && Application.isPlaying &&
-                        music.Source.clip.loadState == AudioDataLoadState.Loaded && music.Source.isPlaying)
-                    {
-                        var finished = music.Source.clip;
-                        music.Source.Stop();
-                        music.UpdatePlayback(); music.UpdatePlayback();
-                        Check(music.Source.clip != finished && music.Source.clip == music.Track,
-                            "A finished gameplay song automatically selects and loads the next song");
-                        var resumed = music.Track;
-                        session.Pause(); session.Resume();
-                        Check(music.Track == resumed, "Pause/resume does not advance the playlist");
-                    }
+                    // RuntimeGameplayChecks runs CheckPlaylistAdvance across real playback frames.
                     typeof(GameSession).GetMethod("EndGame", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
                         .Invoke(session, null);
                     Check(!music.InGameplayRun && !music.ShouldPlayMusic && music.Source.volume == 0 && !music.Source.isPlaying,
@@ -557,6 +544,62 @@ namespace CandyCruisers.Editor
                 }
             });
         }
+
+        internal static IEnumerator CheckPlaylistAdvance(GameSession session)
+        {
+            var music = session.GetComponent<GameplayMusicPlayer>();
+            var source = music.Source;
+            if (!HasBundledSoundtrack())
+            {
+                Check(source.clip == null, "A music-free build has no active playlist");
+                Debug.Log("Playlist advance check skipped because no local soundtrack is installed.");
+                yield break;
+            }
+
+            // With two eligible songs the shuffle has exactly one valid successor.
+            var songs = new[] { GameplayMusicPlayer.DefaultResourceName, GameplayMusicPlayer.MenuResourceName };
+            var level = new LevelDefinition { possibleSoundtrackTracks = songs };
+            var previousCatalog = session.LevelCatalog;
+            session.LevelCatalog = new LevelCatalog { levels = new[] { level } };
+            try
+            {
+                session.Pause();
+                Check(music.SkipCurrentSong() && session.IsPaused, "Skipping a song keeps the game paused");
+                session.Resume();
+
+                const double timeoutSeconds = 5;
+                double deadline = EditorApplication.timeSinceStartup + timeoutSeconds;
+                while (!HasStartedPlaying(source))
+                {
+                    Check(EditorApplication.timeSinceStartup < deadline, "Timed out waiting for playback after the paused skip");
+                    yield return null;
+                }
+                var finished = source.clip;
+                Check(Array.IndexOf(songs, finished.name) >= 0 && music.Track == finished,
+                    "The selected level song starts playing after resume");
+                var expected = Resources.Load<AudioClip>(finished.name == songs[0] ? songs[1] : songs[0]);
+
+                // Stopping a streamed clip can unload it. Let the player's normal Update handle loading.
+                source.Stop();
+                deadline = EditorApplication.timeSinceStartup + timeoutSeconds;
+                while (source.clip == finished || !HasStartedPlaying(source))
+                {
+                    Check(EditorApplication.timeSinceStartup < deadline,
+                        $"Timed out waiting for {expected.name} to play after {finished.name}");
+                    yield return null;
+                }
+                Check(source.clip == expected && music.Track == expected,
+                    $"Expected {expected.name} after {finished.name}, got {source.clip.name}");
+                session.Pause();
+                session.Resume();
+                Check(source.clip == expected && music.Track == expected, "Pause/resume does not advance the playlist");
+                Debug.Log("Playlist advance check passed: paused skip, streamed playback, automatic advance and resume.");
+            }
+            finally { session.LevelCatalog = previousCatalog; }
+        }
+
+        private static bool HasStartedPlaying(AudioSource source) => source.clip != null &&
+            source.clip.loadState == AudioDataLoadState.Loaded && source.isPlaying && source.timeSamples > 0;
 
         private static void CheckDeathMusic()
         {
@@ -583,12 +626,12 @@ namespace CandyCruisers.Editor
                     int position = source.timeSamples;
                     typeof(GameSession).GetMethod("BeginPlayerDeath",
                         System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(session, null);
-                    float duration = session.GameOverBlackoutSeconds;
+                    float duration = session.GameOver.BlackoutSeconds;
                     Check(source.clip == clip && source.pitch == 1 && Mathf.Abs(source.volume - .23f) < .0001f &&
                         source.timeSamples >= position && source.timeSamples - position < clip.frequency / 10,
                         "Fatal slowdown continues the original recording without restarting, seeking or dropping its volume");
                     session.Tick(0); session.Tick(-1);
-                    Check(source.pitch == 1 && session.GameOverMusicGain == 1,
+                    Check(source.pitch == 1 && session.GameOver.MusicGain == 1,
                         "Nonpositive ticks do not advance the music collapse");
                     float previousPitch = source.pitch, previousVolume = source.volume;
                     for (int step = 1; step <= 8; step++)
@@ -600,7 +643,7 @@ namespace CandyCruisers.Editor
                             source.pitch < previousPitch && source.volume < previousVolume,
                             "Every fade step continuously lowers both playback speed and normalized volume");
                         Check(source.clip == clip && source.mute == muted && !source.loop &&
-                            session.GameOverBlackoutSeconds == duration && !music.SkipCurrentSong() && !music.PlayCountingMetronome(),
+                            session.GameOver.BlackoutSeconds == duration && !music.SkipCurrentSong() && !music.PlayCountingMetronome(),
                             "Slowdown preserves the track, mute and captured duration without looping, shuffling or developer skips");
                         if (step < 8 && Application.isPlaying)
                             Check(source.isPlaying, "The real audio source keeps playing throughout the collapse");

@@ -24,7 +24,7 @@ namespace CandyCruisers.Editor
                 var before = UnityEngine.Object.FindObjectsByType<EnemyDeathBurst>(FindObjectsSortMode.None);
                 var progress = new RunProgress();
                 var weights = new List<int>();
-                grid.MatchCleared += (count, all, weight) =>
+                grid.Combat.MatchCleared += (count, all, weight) =>
                 { weights.Add(weight); progress.RegisterClear(count, all, weight); };
                 Check(tongue.TryFire(EnemyColor.Yellow, 10, true), "Start magic shot");
                 for (int i = 0; tongue.Active && i < 1000; i++) tongue.Tick(step, grid);
@@ -84,10 +84,10 @@ namespace CandyCruisers.Editor
                 if (size == 2) Add(grid, EnemyColor.Red, 1, 5);
                 var before = UnityEngine.Object.FindObjectsByType<EnemyDeathBurst>(FindObjectsSortMode.None);
                 int weight = 0;
-                grid.MatchCleared += (count, all, value) => weight = value;
+                grid.Combat.MatchCleared += (count, all, value) => weight = value;
                 int id = grid.Model.At(2, 5).Id;
-                if (magic) Check(grid.ClearMagicChain(id, 7) == 0, "Small chains add nothing to an existing magic multiplier");
-                else Check(grid.ClearMatchingChain(id, EnemyColor.Red) == size, "Ordinary small chain clears normally");
+                if (magic) Check(grid.Combat.ClearMagicChain(id, 7) == 0, "Small chains add nothing to an existing magic multiplier");
+                else Check(grid.Combat.ClearMatchingChain(id, EnemyColor.Red) == size, "Ordinary small chain clears normally");
                 Check(weight == size && grid.Model.Count == 0, "Small chains award exactly base points per enemy");
                 if (Application.isPlaying)
                 {
@@ -115,18 +115,18 @@ namespace CandyCruisers.Editor
                 var positions = ids.Select(id => grid.View(id).Visuals.Body.transform.position).ToArray();
                 var before = UnityEngine.Object.FindObjectsByType<EnemyDeathBurst>(FindObjectsSortMode.None);
                 var weights = new List<int>();
-                grid.MatchCleared += (count, all, weight) => weights.Add(weight);
+                grid.Combat.MatchCleared += (count, all, weight) => weights.Add(weight);
                 if (magic)
                 {
-                    int peak = grid.ClearMagicChain(ids[1], 0);
+                    int peak = grid.Combat.ClearMagicChain(ids[1], 0);
                     Check(peak == 5, "First chain peaks at five rather than six kills");
-                    peak += grid.ClearMagicChain(ids[7], peak);
+                    peak += grid.Combat.ClearMagicChain(ids[7], peak);
                     Check(peak == 8, "Second chain raises the peak to eight");
                 }
                 else
                 {
-                    grid.ClearMatchingChain(ids[1], EnemyColor.Red);
-                    grid.ClearMatchingChain(ids[7], EnemyColor.Green);
+                    grid.Combat.ClearMatchingChain(ids[1], EnemyColor.Red);
+                    grid.Combat.ClearMatchingChain(ids[7], EnemyColor.Green);
                 }
                 Check(weights.SequenceEqual(new[] { 17, magic ? 28 : 8 }), "Example score follows distance plus preceding peak");
                 if (Application.isPlaying)

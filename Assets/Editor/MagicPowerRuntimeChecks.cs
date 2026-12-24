@@ -79,15 +79,15 @@ namespace CandyCruisers.Editor
                     var colors = EnemyPalette.Colors.Where(color => color != EnemyColor.Red).ToArray();
                     for (int i = 0; i < colors.Length; i++)
                         Check(grid.SetColor(enemies[i].Id, colors[i]), "Prepare each color-clear bar");
-                    for (int i = 0; i < colors.Length; i++) grid.ClearMatchingChain(enemies[i].Id, colors[i]);
+                    for (int i = 0; i < colors.Length; i++) grid.Combat.ClearMatchingChain(enemies[i].Id, colors[i]);
                     music.PreviewTime = 0;
                     changed = EditorApplication.timeSinceStartup;
                     stage = 2;
                 }
                 else if (stage == 2 && EditorApplication.timeSinceStartup - changed > .6)
                 {
-                    Check(player.ActiveMagicBars == 5 && Mathf.Abs(session.MagicTextGrowthScale - 1.30f) < .00001f,
-                        $"Live gameplay peaks at 30 percent for five lit bars: bars={player.ActiveMagicBars}, charges={player.MagicCharges}, pulse={session.MagicTextGrowthScale}, state={session.State}, beat={music.BeatPosition}");
+                    Check(player.Combat.ActiveMagicBars == 5 && Mathf.Abs(session.MagicTextGrowthScale - 1.30f) < .00001f,
+                        $"Live gameplay peaks at 30 percent for five lit bars: bars={player.Combat.ActiveMagicBars}, charges={player.Combat.MagicCharges}, pulse={session.MagicTextGrowthScale}, state={session.State}, beat={music.BeatPosition}");
                     Check(effect != null && effect.PupilScale == 1.4f, "Live pupils finish their eased enlargement");
                     stage = 22;
                     session.StartCoroutine(CheckDevelopmentReadouts(session, player, phone));
@@ -122,7 +122,7 @@ namespace CandyCruisers.Editor
         private static IEnumerator CheckDevelopmentReadouts(GameSession session, PlayerMovement player, bool phone)
         {
             float previousTimeScale = Time.timeScale;
-            int charges = player.MagicCharges;
+            int charges = player.Combat.MagicCharges;
             Texture2D powered = null, normal = null;
             try
             {
@@ -131,9 +131,9 @@ namespace CandyCruisers.Editor
                 Time.timeScale = 0;
                 yield return new WaitForEndOfFrame();
                 yield return new WaitForEndOfFrame();
-                var rectangles = session.DeveloperOverlayRects;
+                var rectangles = session.Hud.DeveloperOverlayRects;
                 float scale = GameSession.GuiScaleFor(phone, Screen.width, Screen.height);
-                var field = session.DevelopmentPlayfieldScreenRect();
+                var field = session.Hud.DevelopmentPlayfieldScreenRect();
                 var blocked = new Rect(field.x / scale, (Screen.height - field.yMax) / scale, field.width / scale, field.height / scale);
                 Check(rectangles.Clock.width > 0 && rectangles.Metronome.width > 0 &&
                     !rectangles.Clock.Overlaps(blocked) && !rectangles.Metronome.Overlaps(blocked) &&
@@ -141,7 +141,7 @@ namespace CandyCruisers.Editor
                 powered = ScreenCapture.CaptureScreenshotAsTexture();
                 Directory.CreateDirectory("TestResults");
                 System.IO.File.WriteAllBytes("TestResults/magic-power-" + (phone ? "phone" : "desktop") + ".png", powered.EncodeToPNG());
-                typeof(PlayerMovement).GetProperty(nameof(PlayerMovement.MagicCharges)).SetValue(player, 0);
+                typeof(PlayerCombat).GetProperty(nameof(PlayerCombat.MagicCharges)).SetValue(player.Combat, 0);
                 yield return new WaitForEndOfFrame();
                 yield return new WaitForEndOfFrame();
                 normal = ScreenCapture.CaptureScreenshotAsTexture();
@@ -158,7 +158,7 @@ namespace CandyCruisers.Editor
                         if (!first[y * Screen.width + x].Equals(second[y * Screen.width + x])) changedPixels++;
                     Check(changedPixels == 0, "Development clock and metronome render identically with and without the magic pulse: " + changedPixels);
                 }
-                typeof(PlayerMovement).GetProperty(nameof(PlayerMovement.MagicCharges)).SetValue(player, charges);
+                typeof(PlayerCombat).GetProperty(nameof(PlayerCombat.MagicCharges)).SetValue(player.Combat, charges);
                 var music = session.GetComponent<GameplayMusicPlayer>();
                 float downbeat = music.CurrentDownbeatOffsetBeats;
                 var phases = new[] { .5f, downbeat + 1, downbeat };
@@ -178,7 +178,7 @@ namespace CandyCruisers.Editor
             }
             finally
             {
-                typeof(PlayerMovement).GetProperty(nameof(PlayerMovement.MagicCharges)).SetValue(player, charges);
+                typeof(PlayerCombat).GetProperty(nameof(PlayerCombat.MagicCharges)).SetValue(player.Combat, charges);
                 session.GetComponent<GameplayMusicPlayer>().PreviewTime = 0;
                 Time.timeScale = previousTimeScale;
                 if (powered != null) UnityEngine.Object.Destroy(powered);
@@ -197,7 +197,7 @@ namespace CandyCruisers.Editor
             var lifeArea = new Rect(icon.center - icon.size * .9f, icon.size * 1.8f);
             float progressY = y + PlayerLifeIcons.ProgressOffset(viewHeight);
             var barArea = new Rect(x - 4, progressY - 8, (right.x - left.x) / scale - 12,
-                GameSession.LevelProgressBaseHeight + 16);
+                GameplayHud.LevelProgressBaseHeight + 16);
             var areas = new[] { lifeArea, barArea };
             for (int i = 0; i < areas.Length; i++)
             {

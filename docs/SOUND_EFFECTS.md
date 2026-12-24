@@ -267,7 +267,7 @@ reload.
 The `SoundEffects` component exposes replaceable clips and per-cue volume for
 missile flight, shield power-up, Yellow transform/hide/reveal, Purple warps, enemy
 defeat, level changes, extra lives, and game over. Green movement
-pulses and dashes are visual-only.
+pulses are silent.
 Missing clips use distinct synthesized arcade tones from `ArcadeSoundClips`.
 One-shots share a 24-voice pool, separate from the continuously animated tongue
 voice. They follow the existing master volume, mute and pause settings.
@@ -297,8 +297,8 @@ cadence remains available for explicit use but the session no longer plays it.
 ## Missile Flight
 
 Red launches no longer play a firing cue. `RedFire` retains its serialized enum
-value but is retired from playable cues. Regular, aimed and homing Red missiles
-instead own a `MissileFlight` beep voice, independent of their shooter and the
+value but is retired from playable cues. Regular and aimed Red missiles
+each own a `MissileFlight` beep voice, independent of their shooter and the
 one-shot pool.
 
 Missile visuals flash from the soundtrack beat clock. A far missile completes one

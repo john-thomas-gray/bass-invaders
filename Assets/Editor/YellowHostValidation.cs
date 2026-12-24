@@ -76,7 +76,7 @@ namespace CandyCruisers.Editor
             yellows[1].GetComponent<EnemyAbilities>().BeginImitation(yellows[2]);
             yellows[0].GetComponent<EnemyAbilities>().BeginImitation(yellows[1]);
             GameplayChecks.Capture(960, 540, "yyyrr-before-reveal");
-            grid.ResolveTongueHit(yellows[2].Id, EnemyColor.Red);
+            grid.Combat.ResolveTongueHit(yellows[2].Id, EnemyColor.Red);
             foreach (var yellow in yellows) yellow.GetComponent<EnemyPresentation>().Tick(.6f, EnemyColor.Yellow, 0);
             GameplayChecks.Capture(960, 540, "yyyrr-after-reveal");
             GameplayChecks.Capture(390, 844, "yyyrr-after-reveal-phone");

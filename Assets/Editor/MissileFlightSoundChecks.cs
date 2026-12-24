@@ -70,8 +70,8 @@ namespace CandyCruisers.Editor
                 "The configurable hearing range concentrates volume sharply near the player");
             CheckBeatClock();
             CheckDirectionalGate();
-            foreach (int mode in new[] { 0, 1, 2 }) CheckProjectile(mode);
-            Debug.Log("Missile flight sound checks passed: beat flash tempo, beep samples, proximity, cutoff, panning, all projectile types, pause, mute and cleanup.");
+            foreach (bool aimed in new[] { false, true }) CheckProjectile(aimed);
+            Debug.Log("Missile flight sound checks passed: flash timing across frame rates, beep samples, proximity, cutoff, panning, all projectile types, pause, mute and cleanup.");
         }
 
         private static void CheckBeatClock()
@@ -104,6 +104,7 @@ namespace CandyCruisers.Editor
                     float nearPeriod = missile.CurrentFlashPeriodBeats;
                     Check(nearPeriod < farPeriod && Mathf.Abs(nearPeriod - EnemyMissile.DefaultNearFlashBeats) < .01f,
                         "The missile flash period shortens in beats as it nears the player");
+                    CheckFlashFrameRates(music);
                 }
                 finally
                 {
@@ -112,6 +113,58 @@ namespace CandyCruisers.Editor
                     UnityEngine.Object.DestroyImmediate(clip);
                 }
             });
+        }
+
+        private static void CheckFlashFrameRates(GameplayMusicPlayer music)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Red Missile.prefab");
+            const int seconds = 2;
+            music.PreviewTempo = 120;
+            // At 50 frames per second the final movement step is shorter than the others.
+            foreach (int rate in new[] { 30, 50, 60, 120 })
+            {
+                music.PreviewTime = 0;
+                var root = UnityEngine.Object.Instantiate(prefab, Vector3.up * 2.4f, Quaternion.identity);
+                try
+                {
+                    var missile = root.GetComponent<EnemyMissile>();
+                    missile.SetTarget(null); // Hold the flash period at the prefab's far setting.
+                    missile.ConfigureFlashClock(music);
+                    float period = missile.CurrentFlashPeriodBeats;
+                    float cyclesPerSecond = music.PreviewTempo / 60f / period;
+                    int beeps = 0;
+                    for (int frame = 1; frame <= seconds * rate; frame++)
+                    {
+                        music.PreviewTime = (float)frame / rate;
+                        missile.Tick(1f / rate);
+                        beeps += missile.ConsumeFlashBeeps();
+                        float expected = (float)frame / rate * cyclesPerSecond;
+                        Near(missile.FlashCycles, expected,
+                            $"At {rate} frames per second, frame {frame} expected {expected} flash cycles, got {missile.FlashCycles}");
+                        Check(beeps == Mathf.FloorToInt(expected + .5f),
+                            $"Each flash peak queues one beep on time at {rate} frames per second, frame {frame}");
+                    }
+                    Check(!missile.Finished, "The missile must stay in flight for the timing check");
+
+                    // The clock can repeat a sample, then report several frames of music at once.
+                    missile.Tick(1f / rate);
+                    music.PreviewTime += 3f / rate;
+                    missile.Tick(1f / rate);
+                    Near(missile.FlashCycles, (seconds + 3f / rate) * cyclesPerSecond,
+                        "A catch-up sample counts the elapsed song beats exactly once");
+
+                    float beforePause = missile.FlashCycles;
+                    missile.Suspended = true;
+                    music.PreviewTime += .2f;
+                    missile.Tick(.2f);
+                    missile.Suspended = false;
+                    music.PreviewTime += 1f / rate;
+                    missile.Tick(1f / rate);
+                    Near(missile.FlashCycles, beforePause + cyclesPerSecond / rate,
+                        "Resuming skips any song time that elapsed while the missile was suspended");
+                }
+                finally { UnityEngine.Object.DestroyImmediate(root); }
+            }
         }
 
         private static void CheckDirectionalGate()
@@ -155,7 +208,7 @@ namespace CandyCruisers.Editor
             });
         }
 
-        private static void CheckProjectile(int mode)
+        private static void CheckProjectile(bool aimed)
         {
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
@@ -164,8 +217,12 @@ namespace CandyCruisers.Editor
                 try
                 {
                     var missile = root.GetComponent<EnemyMissile>();
-                    if (mode == 2) missile.LaunchAimed(player, Vector3.down);
-                    else missile.SetTarget(player, mode == 1);
+                    void TargetPlayer()
+                    {
+                        if (aimed) missile.LaunchAimed(player, Vector3.down);
+                        else missile.SetTarget(player);
+                    }
+                    TargetPlayer();
                     root.transform.position = player.transform.position + Vector3.up * 4;
                     var flight = root.GetComponent<MissileFlightSound>();
                     Check(flight != null, "The missile prefab exposes its proximity settings");
@@ -266,8 +323,7 @@ namespace CandyCruisers.Editor
                     missile.SetTarget(null);
                     flight.Refresh();
                     Check(voice.volume == 0 && !voice.isPlaying, "A missing player is silent");
-                    if (mode == 2) missile.LaunchAimed(player, Vector3.down);
-                    else missile.SetTarget(player, mode == 1);
+                    TargetPlayer();
                     flight.Refresh();
                     flight.enabled = false;
                     if (!Application.isPlaying) typeof(MissileFlightSound).GetMethod("OnDisable",

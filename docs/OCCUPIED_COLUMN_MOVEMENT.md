@@ -30,10 +30,10 @@ is spent after the turn unless the callback stops or resets movement.
 Each movement tick sparks one live Green using `EnemyPresentation.MovementPulse`.
 The rotation starts in row/column order, then repeats; removed or recolored
 Greens are skipped and newly appearing Greens join the queue. Both ordinary
-and special Greens participate. The pulse changes only presentation tint and
-electrical arcs without arrows. Collision geometry and ability cooldowns stay
-the same. Special-Green dashes remain a separate ability. Pause preserves partial
-beat progress; a new wave resets it.
+and special Greens participate. The selected Green shows an arrow pointing in
+the direction of travel. An activated special's arrow then returns to pointing up.
+The pulse leaves collision geometry and ability cooldowns unchanged. Pause
+preserves partial beat progress. A new wave resets it.
 
 ## Geometry
 

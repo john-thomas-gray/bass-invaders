@@ -38,7 +38,7 @@ namespace CandyCruisers
         public void ResetSweep()
         {
             Initialize();
-            grid.FinishFormationMotion();
+            grid.Formation.FinishFormationMotion();
             Direction = 1;
             beatPosition = 0;
             beatClockInitialized = false;
@@ -64,9 +64,9 @@ namespace CandyCruisers
         {
             Initialize();
             if (!enabled || seconds <= 0 || double.IsNaN(seconds) || double.IsInfinity(seconds)) return;
-            if (grid.FormationMoving)
+            if (grid.Formation.FormationMoving)
             {
-                grid.TickFormationMotion((float)seconds);
+                grid.Formation.TickFormationMotion((float)seconds);
                 lastMovementBeat = (int)System.Math.Floor(AdvanceBeatClock(seconds, CurrentBeatDuration, out _));
                 GetComponent<GameSession>()?.CheckPlayerContact();
                 return;
@@ -107,7 +107,7 @@ namespace CandyCruisers
                 // Spend one completed beat of travel on every beat.
                 float elapsedBeat = beatClockUsesMusic && music != null ? music.CompletedBeatDuration(lastMovementBeat) : beatDuration;
                 AdvanceDistance(currentSpeed * elapsedBeat);
-                if (grid.FormationMoving) return;
+                if (grid.Formation.FormationMoving) return;
             }
         }
 
@@ -189,7 +189,7 @@ namespace CandyCruisers
         public void AdvanceDistance(double remaining)
         {
             Initialize();
-            if (!enabled || grid.FormationMoving || remaining < 0 || double.IsNaN(remaining) || double.IsInfinity(remaining)) return;
+            if (!enabled || grid.Formation.FormationMoving || remaining < 0 || double.IsNaN(remaining) || double.IsInfinity(remaining)) return;
             if (grid.MovementGreenCount == 0) return;
             int version = resetVersion;
             while (remaining >= 0 && enabled && version == resetVersion)
@@ -208,7 +208,7 @@ namespace CandyCruisers
                 remaining = System.Math.Max(0, remaining - distance);
                 Direction = -Direction;
                 SweepEnded?.Invoke();
-                if (remaining <= 0 || grid.FormationMoving) return;
+                if (remaining <= 0 || grid.Formation.FormationMoving) return;
                 // A callback may spawn, reindex, end the run, or reset the fleet.
                 // Re-read occupancy before spending the frame's remaining movement.
                 if (grid.MovementGreenCount == 0) return;

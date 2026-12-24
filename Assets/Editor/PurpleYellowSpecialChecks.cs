@@ -29,7 +29,7 @@ namespace CandyCruisers.Editor
                 if (summoned.Row == 4) { summoned.GetComponent<EnemyAbilities>().Tick(.25f); break; }
                 Remove(grid, summoned);
             }
-            GameObject.Find("Player").GetComponent<PlayerMovement>().RefreshColor();
+            GameObject.Find("Player").GetComponent<PlayerMovement>().Combat.RefreshColor();
             GameplayChecks.Capture(540, 960, "special-disguise-portrait");
             GameplayChecks.Capture(960, 540, "special-disguise-landscape");
             ability.RevealDisguise(EnemyColor.Red);
@@ -116,7 +116,7 @@ namespace CandyCruisers.Editor
                     Add(grid, EnemyColor.Purple, 2, 0);
                     var red = Add(grid, EnemyColor.Red, 4, 2);
                     grid.RefreshSpecials();
-                    grid.ClearMatchingChain(red.Id, EnemyColor.Red);
+                    grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
                     Check(grid.GetComponent<EnemyRowSpawner>().TrySummon(source) == null,
                         "Special forward-row summons still respect color-clear locks and override restrictions");
                 });
@@ -375,7 +375,7 @@ namespace CandyCruisers.Editor
                     var red = Add(grid, EnemyColor.Red, 3, 1);
                     var spawner = grid.GetComponent<EnemyRowSpawner>();
                     var portal = spawner.BeginSummon(source); portal.SetProgress(.98f);
-                    grid.ClearMatchingChain(red.Id, EnemyColor.Red);
+                    grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
                     SpawnOverride.Types = 1 << (int)EnemyColor.Purple;
                     portal.Tick(0);
                     Check(portal.Dispersing && spawner.CompleteSummon(portal) == null,
@@ -405,7 +405,7 @@ namespace CandyCruisers.Editor
                         var portal = grid.GetComponentInChildren<SummonPortal>();
                         music.PreviewTime = 60 / tempo;
                         ability.Tick(0);
-                        grid.ClearMatchingChain(red.Id, EnemyColor.Red);
+                        grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
                         SpawnOverride.Types = 1 << (int)EnemyColor.Purple;
                         Check(grid.IsColorCleared(EnemyColor.Red) && grid.View(source.Id) == source && portal.IsValid,
                             "Clearing the originally available color leaves the living caster's portal intact");

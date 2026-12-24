@@ -31,7 +31,7 @@ namespace CandyCruisers.Editor
                 var music = grid.GetComponent<GameplayMusicPlayer>();
                 music.Source.Stop(); music.Source.clip = null;
                 Add(grid, EnemyColor.Red, 0, 0);
-                player.RefreshColor(true);
+                player.Combat.RefreshColor(true);
                 var blue = Add(grid, EnemyColor.Blue, 2, 3);
                 if (special)
                 {
@@ -50,19 +50,19 @@ namespace CandyCruisers.Editor
                 }
                 session.Tick(0);
                 bool? completedHit = null;
-                player.ShotCompleted += hit => completedHit = hit;
+                player.Combat.ShotCompleted += hit => completedHit = hit;
                 Action<bool> retraction = hit =>
                 {
                     Check(!hit && session.Progress.ComboStreak == (special ? 0 : 4),
                         "Regular shield contact preserves the streak as the tongue begins returning");
-                    Check(session.ComboBreak.Active == special, "Only the special shield starts the combo-break animation");
+                    Check(session.Hud.ComboBreak.Active == special, "Only the special shield starts the combo-break animation");
                 };
-                player.ShotRetractionStarted += retraction;
+                player.Combat.ShotRetractionStarted += retraction;
                 player.transform.position = new Vector3(blue.transform.position.x, -4.6f, 0);
-                Check(player.Fire() && tongue.ShotColor == EnemyColor.Red && !tongue.IsMagic,
+                Check(player.Combat.Fire() && tongue.ShotColor == EnemyColor.Red && !tongue.IsMagic,
                     "Fire a mismatched ordinary shot at the shield");
                 for (int i = 0; tongue.Active && i < 2000; i++) tongue.Tick(step, grid);
-                player.ShotRetractionStarted -= retraction;
+                player.Combat.ShotRetractionStarted -= retraction;
                 Check(!tongue.Active && completedHit == false && session.Progress.Score == 0 && session.Progress.EnemiesCleared == 0,
                     "A shield-only shot awards no kills, score or successful enemy-hit credit");
                 Check(tongue.HitRegularShield == !special && session.Progress.ComboStreak == (special ? 0 : 4),
@@ -72,15 +72,15 @@ namespace CandyCruisers.Editor
                 if (special) return;
 
                 var red = Add(grid, EnemyColor.Red, 2, 5);
-                for (int i = 0; i < 100 && player.ReadyColor != EnemyColor.Red; i++) player.RefreshColor(true);
-                Check(player.Fire() && !tongue.HitRegularShield, "The next accepted shot clears the shield-contact flag");
+                for (int i = 0; i < 100 && player.Combat.Colors.ReadyColor != EnemyColor.Red; i++) player.Combat.RefreshColor(true);
+                Check(player.Combat.Fire() && !tongue.HitRegularShield, "The next accepted shot clears the shield-contact flag");
                 tongue.Tick(2, grid);
                 Check(grid.View(red.Id) == null && session.Progress.Score == 50 && session.Progress.ComboStreak == 5,
                     "The next enemy clear uses the preserved x5 multiplier and advances the streak once");
                 player.transform.position = new Vector3(-2.9f, -4.6f, 0);
-                Check(player.Fire(), "Fire the next shot down an empty column");
+                Check(player.Combat.Fire(), "Fire the next shot down an empty column");
                 tongue.Tick(2, grid);
-                Check(!tongue.Active && session.Progress.ComboStreak == 0 && session.ComboBreak.Active,
+                Check(!tongue.Active && session.Progress.ComboStreak == 0 && session.Hud.ComboBreak.Active,
                     "A later real miss still breaks the combo");
             });
         }
@@ -92,8 +92,8 @@ namespace CandyCruisers.Editor
                 var music = grid.GetComponent<GameplayMusicPlayer>();
                 music.Source.Stop(); music.Source.clip = null;
                 var host = Add(grid, color, 3, 3);
-                player.RefreshColor(true);
-                Check(player.ReadyColor == color, "Reveal shot begins with the host color");
+                player.Combat.RefreshColor(true);
+                Check(player.Combat.Colors.ReadyColor == color, "Reveal shot begins with the host color");
                 var mimic = Add(grid, EnemyColor.Yellow, 2, 3);
                 Add(grid, EnemyColor.Yellow, 1, 3); Add(grid, EnemyColor.Yellow, 0, 3);
                 var upper = multiple ? Add(grid, EnemyColor.Yellow, 2, 2) : null;
@@ -125,21 +125,21 @@ namespace CandyCruisers.Editor
                     retractions++;
                     Check(tongue.Length > mimic.HitBounds.max.y - tongue.transform.position.y,
                         "The tongue travels entirely beyond the revealed Yellow before returning");
-                    Check(hit == hitBehind && session.Progress.ComboStreak == (hitBehind ? 5 : 0) && session.ComboBreak.Active != hitBehind,
+                    Check(hit == hitBehind && session.Progress.ComboStreak == (hitBehind ? 5 : 0) && session.Hud.ComboBreak.Active != hitBehind,
                         "Only a real matching hit beyond the reveal preserves the combo at retraction");
                 };
                 Action<bool> completed = hit =>
                 {
                     completions++;
-                    Check(hit == hitBehind && session.Progress.ComboStreak == (hitBehind ? 5 : 0) && session.ComboBreak.Active != hitBehind,
+                    Check(hit == hitBehind && session.Progress.ComboStreak == (hitBehind ? 5 : 0) && session.Hud.ComboBreak.Active != hitBehind,
                         "Completion retains the result of the real hit or miss beyond the reveal");
                 };
-                player.ShotRetractionStarted += retracting;
-                player.ShotCompleted += completed;
-                Check(player.Fire() && !tongue.IsMagic, "Fire an ordinary reveal shot");
+                player.Combat.ShotRetractionStarted += retracting;
+                player.Combat.ShotCompleted += completed;
+                Check(player.Combat.Fire() && !tongue.IsMagic, "Fire an ordinary reveal shot");
                 for (int i = 0; tongue.Active && i < 2000; i++) tongue.Tick(step, grid);
-                player.ShotRetractionStarted -= retracting;
-                player.ShotCompleted -= completed;
+                player.Combat.ShotRetractionStarted -= retracting;
+                player.Combat.ShotCompleted -= completed;
                 Check(!tongue.Active && tongue.RevealedYellow && tongue.HitRegularShield == (finish == 2) && !ability.IsDisguised &&
                     (upper == null || !upper.GetComponent<EnemyAbilities>().IsDisguised) &&
                     session.Progress.Score == (hitBehind ? 50 : 0) && session.Progress.EnemiesCleared == (hitBehind ? 1 : 0) &&
@@ -147,9 +147,9 @@ namespace CandyCruisers.Editor
                 Check(grid.View(mimic.Id) == mimic && grid.View(host.Id) == host &&
                     (behind == null || (grid.View(behind.Id) == null) == hitBehind), "Only the matching enemy beyond the reveal is destroyed");
                 player.transform.position = new Vector3(10, -4.6f, 0);
-                Check(player.Fire() && !tongue.RevealedYellow && !tongue.HitRegularShield,
+                Check(player.Combat.Fire() && !tongue.RevealedYellow && !tongue.HitRegularShield,
                     "The next accepted shot resets reveal and shield flags"); tongue.Tick(2, grid);
-                Check(session.Progress.ComboStreak == 0 && session.ComboBreak.Active,
+                Check(session.Progress.ComboStreak == 0 && session.Hud.ComboBreak.Active,
                     "A later genuine miss also breaks the combo");
             });
         }
@@ -169,17 +169,17 @@ namespace CandyCruisers.Editor
                 var multipliers = new List<int>();
                 var scores = new List<long>();
                 var streaks = new List<int>();
-                grid.MatchCleared += (count, all, weight) =>
+                grid.Combat.MatchCleared += (count, all, weight) =>
                 {
                     multipliers.Add(session.Progress.ScoringComboMultiplier);
                     scores.Add(session.Progress.Score);
                 };
-                grid.MatchColorScored += color =>
+                grid.Combat.MatchColorScored += color =>
                 {
                     Check(tongue.Active, "The streak updates while the magic shot is still in flight");
                     streaks.Add(session.Progress.ComboStreak);
                 };
-                Check(player.Fire() && tongue.IsMagic, "Fire the real magic shot");
+                Check(player.Combat.Fire() && tongue.IsMagic, "Fire the real magic shot");
                 for (int i = 0; tongue.Active && i < 2000; i++) tongue.Tick(step, grid);
                 Check(!tongue.Active && grid.Model.Count == (fullClear ? 0 : 1), "All crossed contacts resolve exactly once");
                 Check(multipliers.SequenceEqual(new[] { 1, 2, 3 }) && streaks.SequenceEqual(new[] { 1, 2, 2 }),
@@ -189,8 +189,6 @@ namespace CandyCruisers.Editor
                     "Existing chain digits combine with the combo active at each contact");
                 Check(session.Progress.ComboStreak == 2 && session.Progress.ComboMultiplier == 3,
                     "Return and fleet refill cannot add an extra streak point");
-                Check(session.ScoreFeedback.StartsWith(GameSession.ScoreCalculation(10, 3, fullClear ? 2400 : 0, 70)),
-                    "Score feedback preserves previously awarded points instead of multiplying them again");
                 Check(tongue.MagicMultiplier == 2, "Streak advancement does not alter the separate magic-chain peak");
             });
         }
@@ -203,13 +201,13 @@ namespace CandyCruisers.Editor
                 if (hitYellow)
                 {
                     yellow = Add(grid, EnemyColor.Yellow, 2, 5);
-                    player.RefreshColor(true);
+                    player.Combat.RefreshColor(true);
                 }
                 var green = Add(grid, EnemyColor.Green, 3, 5);
                 Add(grid, EnemyColor.Green, 4, 5);
                 if (!hitYellow)
                 {
-                    player.RefreshColor(true);
+                    player.Combat.RefreshColor(true);
                     yellow = Add(grid, EnemyColor.Yellow, 2, 5);
                 }
                 var first = hitYellow ? yellow : green;
@@ -217,11 +215,11 @@ namespace CandyCruisers.Editor
                 Add(grid, EnemyColor.Purple, 0, 0);
                 if (magic) GrantMagic(grid, player, session);
                 player.transform.position = new Vector3(first.transform.position.x, -4.6f, 0);
-                Check(player.Fire() && tongue.IsMagic == magic, "Accept the intended shot before Yellow starts merging");
+                Check(player.Combat.Fire() && tongue.IsMagic == magic, "Accept the intended shot before Yellow starts merging");
                 var ability = yellow.GetComponent<EnemyAbilities>();
                 Check(!yellow.IsSpecial && ability.BeginImitation(green), "Basic Yellow links to the other color group in flight");
                 var colors = new List<EnemyColor>();
-                grid.MatchColorScored += colors.Add;
+                grid.Combat.MatchColorScored += colors.Add;
                 while (session.Progress.Score == 0 && tongue.Active) tongue.Tick(.001f, grid);
                 int firstWeight = hitYellow ? 6 : 2;
                 int firstStreak = hitYellow ? 2 : 1;
@@ -256,17 +254,17 @@ namespace CandyCruisers.Editor
                     session.Progress.FinishShot(true);
                 }
                 player.transform.position = new Vector3(red.transform.position.x, -4.6f, 0);
-                Check(player.Fire(), "Start a magic shot with an existing streak");
+                Check(player.Combat.Fire(), "Start a magic shot with an existing streak");
                 tongue.Tick(.02f, grid);
                 Check(tongue.Active && session.Progress.Score == 40 && session.Progress.ComboMultiplier == 5,
                     "A milestone multiplier advances before the shot finishes");
-                int milestone = (int)typeof(GameSession).GetField("comboMilestoneMultiplier",
-                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(session);
+                int milestone = (int)typeof(GameplayHud).GetField("comboMilestoneMultiplier",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(session.Hud);
                 Check(milestone == 5, "Immediate streak updates trigger milestone presentation during flight");
-                Check(!player.Fire() && session.Progress.ComboMultiplier == 5, "Rejected fire cannot reset per-shot colors or streak");
-                Check(player.Hit() && !tongue.Active && session.Progress.ComboStreak == 0 &&
-                    session.Progress.ActiveComboMultiplier == 1 && session.ComboBreak.Active &&
-                    session.ComboBreak.Multiplier == 5 && player.LifeIcons.Active,
+                Check(!player.Combat.Fire() && session.Progress.ComboMultiplier == 5, "Rejected fire cannot reset per-shot colors or streak");
+                Check(player.Survival.Hit() && !tongue.Active && session.Progress.ComboStreak == 0 &&
+                    session.Progress.ActiveComboMultiplier == 1 && session.Hud.ComboBreak.Active &&
+                    session.Hud.ComboBreak.Multiplier == 5 && player.Survival.LifeIcons.Active,
                     "Damage resets the combo and plays its break alongside life loss");
                 Check(!session.Progress.RegisterShotColor(EnemyColor.Blue), "A canceled shot cannot award late color credit");
             });
@@ -275,8 +273,8 @@ namespace CandyCruisers.Editor
         private static void GrantMagic(EnemyGrid grid, PlayerMovement player, GameSession session)
         {
             var charge = Add(grid, EnemyColor.Orange, 5, 0);
-            grid.ClearMatchingChain(charge.Id, EnemyColor.Orange);
-            Check(player.MagicCharges > 0 && session.Progress.ComboStreak == 0,
+            grid.Combat.ClearMatchingChain(charge.Id, EnemyColor.Orange);
+            Check(player.Combat.MagicCharges > 0 && session.Progress.ComboStreak == 0,
                 "A setup clear outside a shot can grant magic but cannot advance its combo");
             session.Progress.Reset();
         }

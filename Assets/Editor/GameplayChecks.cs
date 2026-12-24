@@ -99,7 +99,7 @@ namespace CandyCruisers.Editor
             Capture(960, 540, "landscape");
             Capture(390, 844, "tall-phone");
             var player = GameObject.Find("Player").GetComponent<PlayerMovement>();
-            player.Fire();
+            player.Combat.Fire();
             var tongue = player.GetComponentInChildren<TongueShot>();
             tongue.Tick(0.4f);
             Capture(540, 960, "tongue-extended");
@@ -148,6 +148,7 @@ namespace CandyCruisers.Editor
             try
             {
                 camera.targetTexture = texture;
+                camera.ResetAspect();
                 camera.GetComponent<GameplayFraming>().Refresh();
                 var border = GameObject.Find("Playfield Border").GetComponent<LineRenderer>();
                 border.GetComponent<PlayfieldFrame>().Refresh();

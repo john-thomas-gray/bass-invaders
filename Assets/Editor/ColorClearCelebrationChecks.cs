@@ -73,27 +73,27 @@ namespace CandyCruisers.Editor
             for (int i = 0; i < majorScale.Length; i++)
                 Check(Mathf.Abs(ColorClearBarAnimation.TonePitch(i + 1) - Mathf.Pow(2, majorScale[i] / 12f)) < .00001f,
                     "Bar notes follow the first six degrees of the major scale");
-            var dim = GameSession.ColorClearBarTint(EnemyColor.Red, false);
-            var powered = GameSession.ColorClearBarTint(EnemyColor.Red, true);
+            var dim = GameplayHud.ColorClearBarTint(EnemyColor.Red, false);
+            var powered = GameplayHud.ColorClearBarTint(EnemyColor.Red, true);
             Check(dim.a < powered.a && dim.r < powered.r, "Powered-down bars are dimmer and more transparent than lit bars");
-            var high = GameSession.ColorClearBarLevelRect(slot, 0, 0);
-            var low = GameSession.ColorClearBarLevelRect(slot, .25f, 0);
-            var offset = GameSession.ColorClearBarLevelRect(slot, 0, 1);
+            var high = GameplayHud.ColorClearBarLevelRect(slot, 0, 0);
+            var low = GameplayHud.ColorClearBarLevelRect(slot, .25f, 0);
+            var offset = GameplayHud.ColorClearBarLevelRect(slot, 0, 1);
             Check(high.height > low.height && Mathf.Abs(high.height - offset.height) > .01f,
                 "Powered bars visualize the beat with staggered level heights");
 
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 var spawner = grid.GetComponent<EnemyRowSpawner>();
-                Check(GameSession.ColorClearBarColors(spawner, grid).Count == 0,
+                Check(GameplayHud.ColorClearBarColors(spawner, grid).Count == 0,
                     "An empty unplanned fleet has no invented unlocked-color slots");
                 ProgressionChecks.Add(grid, EnemyColor.Green, 0, 0);
-                Check(GameSession.ColorClearBarColors(spawner, grid).SequenceEqual(new[] { EnemyColor.Green }),
+                Check(GameplayHud.ColorClearBarColors(spawner, grid).SequenceEqual(new[] { EnemyColor.Green }),
                     "Actual enemy colors create slots regardless of legacy unlock gates");
                 var session = grid.gameObject.AddComponent<GameSession>();
                 session.Configure(player);
                 session.Progress.Reset(6);
-                Check(GameSession.ColorClearBarColors(spawner, grid)
+                Check(GameplayHud.ColorClearBarColors(spawner, grid)
                     .SequenceEqual(new[] { EnemyColor.Green }),
                     "Changing the level cannot invent colors in the active fleet");
             });
@@ -109,11 +109,11 @@ namespace CandyCruisers.Editor
                 var redLast = ProgressionChecks.Add(grid, EnemyColor.Red, 3, 0);
                 var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 1, 1);
                 var green = ProgressionChecks.Add(grid, EnemyColor.Green, 4, 2);
-                grid.ClearMatchingChain(red.Id, EnemyColor.Red);
+                grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
                 Check(pitches.Count == 0, "Partial color clear has no reward tone");
-                grid.ClearMatchingChain(redLast.Id, EnemyColor.Red);
+                grid.Combat.ClearMatchingChain(redLast.Id, EnemyColor.Red);
                 Check(pitches.Count == 1 && pitches[0] == 1, "First bar sounds at base pitch");
-                grid.ClearMatchingChain(blue.Id, EnemyColor.Blue);
+                grid.Combat.ClearMatchingChain(blue.Id, EnemyColor.Blue);
                 Check(pitches.Count == 2 && pitches[1] > pitches[0], "Second color-clear event sounds higher");
                 if (Application.isPlaying)
                 {
@@ -125,7 +125,7 @@ namespace CandyCruisers.Editor
                 grid.SetColor(yellow.Id, EnemyColor.Purple);
                 Check(pitches.Count == 3 && pitches[2] == 1 && grid.HasColorClearBar(EnemyColor.Yellow),
                     "Converting the last Yellow awards its bar at base pitch after a streak reset");
-                grid.ClearMatchingChain(green.Id, EnemyColor.Green);
+                grid.Combat.ClearMatchingChain(green.Id, EnemyColor.Green);
                 Check(pitches.Count == 4 && pitches.Last() > pitches[2], "The next earned bar raises pitch in the new sequence");
                 var source = yellow.Visuals.Body;
                 var dust = EnemyDeathBurst.Create(source, EnemyColor.Purple, 2, 4, true);
@@ -191,7 +191,7 @@ namespace CandyCruisers.Editor
                         Check(visible <= remaining, "Absorbed particles never reappear");
                         for (int i = visible; i < remaining; i++) arrivals.Add(time);
                         remaining = visible;
-                        var target = player.MagicAbsorptionTarget.position;
+                        var target = player.Combat.MagicAbsorptionTarget.position;
                         Check(grains.All(grain => grain.enabled || Vector3.Distance(grain.transform.position, target) < .001f),
                             "Each particle disappears at the player's current position");
                         Check(grains.Count(grain => grain.enabled && Vector3.Distance(grain.transform.position, target) < .18f) <= 8,
@@ -220,7 +220,7 @@ namespace CandyCruisers.Editor
                     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(session, null);
                 var red = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
                 ProgressionChecks.Add(grid, EnemyColor.Blue, 4, 0);
-                grid.ClearMatchingChain(red.Id, EnemyColor.Red);
+                grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
                 int cues = 0;
                 grid.GetComponent<SoundEffects>().CuePlayed += (cue, pitch) =>
                 { if (cue == SoundEffect.BarPowerDown) cues++; };
@@ -228,15 +228,15 @@ namespace CandyCruisers.Editor
                 try
                 {
                     DeveloperOptions.PlayerInvincible = false;
-                    if (damage) Check(player.Hit(true), "Damage fixture accepts a player hit");
+                    if (damage) Check(player.Survival.Hit(true), "Damage fixture accepts a player hit");
                     else
                     {
                         player.transform.position = new Vector3(-2.9f, -4.6f, 0);
-                        Check(player.Fire() && tongue.IsMagic && cues == 0,
+                        Check(player.Combat.Fire() && tongue.IsMagic && cues == 0,
                             "Spending magic waits for the shot outcome before powering down bars");
                         tongue.Tick(10, grid);
                     }
-                    Check(cues == 1 && session.LostBarAnimation.SimultaneousPowerDown && !grid.HasColorClearBar(EnemyColor.Red),
+                    Check(cues == 1 && session.Hud.LostBarAnimation.SimultaneousPowerDown && !grid.HasColorClearBar(EnemyColor.Red),
                         "A missed magic shot or player hit powers down the lost bars exactly once");
                 }
                 finally { DeveloperOptions.PlayerInvincible = invincible; }
@@ -254,36 +254,36 @@ namespace CandyCruisers.Editor
                 var red = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
                 var green = ProgressionChecks.Add(grid, EnemyColor.Green, 2, 0);
                 ProgressionChecks.Add(grid, EnemyColor.Blue, 4, 0);
-                grid.ClearMatchingChain(red.Id, EnemyColor.Red);
-                grid.ClearMatchingChain(green.Id, EnemyColor.Green);
+                grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
+                grid.Combat.ClearMatchingChain(green.Id, EnemyColor.Green);
                 grid.ResetColorClearStreak();
-                Check(powerDownCues == 1 && session.LostBarAnimation.SimultaneousPowerDown &&
-                    session.LostBarAnimation.Visible(EnemyColor.Red) && session.LostBarAnimation.Visible(EnemyColor.Green) &&
-                    !session.LostBarAnimation.Visible(EnemyColor.Blue),
+                Check(powerDownCues == 1 && session.Hud.LostBarAnimation.SimultaneousPowerDown &&
+                    session.Hud.LostBarAnimation.Visible(EnemyColor.Red) && session.Hud.LostBarAnimation.Visible(EnemyColor.Green) &&
+                    !session.Hud.LostBarAnimation.Visible(EnemyColor.Blue),
                     "Losing the streak powers down exactly the earned bars with the partial-stage sound");
-                Check(grid.Fleet.ClearedColorCount == 0 && session.State == GameSession.RunState.Playing && !session.ClearCelebration.Active,
+                Check(grid.Fleet.ClearedColorCount == 0 && session.State == GameSession.RunState.Playing && !session.Transition.Celebration.Active,
                     "Power-down releases spawn locks immediately and keeps gameplay running");
                 grid.ResetColorClearStreak();
                 Check(powerDownCues == 1, "Resetting an empty streak cannot repeat its sound");
                 var slot = new Rect(20, 500, 80, 5);
                 session.Tick(step);
-                Check(session.DisplayedColorClearBarRect(EnemyColor.Red, slot, 0, 0).height > slot.height,
+                Check(session.Hud.DisplayedColorClearBarRect(EnemyColor.Red, slot, 0, 0).height > slot.height,
                     "Lost bars retain the shared partial-stage rise and fall while no longer logically powered");
-                var progress = session.LostBarAnimation.PowerDownProgress;
+                var progress = session.Hud.LostBarAnimation.PowerDownProgress;
                 session.Pause(); session.Tick(10);
-                Check(session.LostBarAnimation.PowerDownProgress == progress, "Pause freezes lost-bar power-down");
+                Check(session.Hud.LostBarAnimation.PowerDownProgress == progress, "Pause freezes lost-bar power-down");
                 session.Resume();
                 // Re-earning a bar during the fade takes precedence over the old loss snapshot.
                 var returningRed = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 1);
-                grid.ClearMatchingChain(returningRed.Id, EnemyColor.Red);
+                grid.Combat.ClearMatchingChain(returningRed.Id, EnemyColor.Red);
                 Check(grid.HasColorClearBar(EnemyColor.Red) &&
-                    session.DisplayedColorClearBarRect(EnemyColor.Red, slot, 0, 0) == slot,
+                    session.Hud.DisplayedColorClearBarRect(EnemyColor.Red, slot, 0, 0) == slot,
                     "A newly earned bar immediately restarts from its slot instead of its previous power-down");
                 session.Tick(ColorClearBarAnimation.Duration * .5f);
-                Check(Mathf.Abs(session.DisplayedColorClearBarRect(EnemyColor.Red, slot, 0, 0).height - slot.height * 10) < .001f,
+                Check(Mathf.Abs(session.Hud.DisplayedColorClearBarRect(EnemyColor.Red, slot, 0, 0).height - slot.height * 10) < .001f,
                     "Re-earning a bar triggers the full celebration bounce during gameplay");
                 for (float time = 0; time < 3; time += step) session.Tick(step);
-                Check(!session.LostBarAnimation.Active && grid.HasColorClearBar(EnemyColor.Red),
+                Check(!session.Hud.LostBarAnimation.Active && grid.HasColorClearBar(EnemyColor.Red),
                     "Power-down finishes at every frame rate without removing newly earned progress");
             });
         }
@@ -443,30 +443,30 @@ namespace CandyCruisers.Editor
                 ProgressionChecks.PrepareFinalFleet(session.Progress);
                 var red = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
                 var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
-                var before = session.DisplayedColorClearBarColors;
-                var original = session.DisplayedColorClearBarSlotRect(row, 0);
+                var before = session.Hud.DisplayedColorClearBarColors;
+                var original = session.Hud.DisplayedColorClearBarSlotRect(row, 0);
                 int arrivals = 0; session.WaveSpawned += () => arrivals++;
-                grid.ClearMatchingChain(red.Id, EnemyColor.Red);
+                grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
                 if (partial) grid.ResetColorClearStreak();
-                grid.ClearMatchingChain(blue.Id, EnemyColor.Blue);
-                Check(session.Progress.Level == level + 1 && session.DisplayedColorClearBarColors.SequenceEqual(before),
+                grid.Combat.ClearMatchingChain(blue.Id, EnemyColor.Blue);
+                Check(session.Progress.Level == level + 1 && session.Hud.DisplayedColorClearBarColors.SequenceEqual(before),
                     "Level changes and reservations keep the outgoing fleet's exact bars");
-                session.Tick(session.ClearCelebration.PlaybackDuration - .001f);
-                Check(!session.ClearCelebration.Finished && session.DisplayedColorClearBarColors.SequenceEqual(before) &&
-                    session.DisplayedColorClearBarSlotRect(row, 0) == original,
+                session.Tick(session.Transition.Celebration.PlaybackDuration - .001f);
+                Check(!session.Transition.Celebration.Finished && session.Hud.DisplayedColorClearBarColors.SequenceEqual(before) &&
+                    session.Hud.DisplayedColorClearBarSlotRect(row, 0) == original,
                     "Old colors and widths stay fixed through the last celebration frame");
                 session.Pause(); session.Tick(10);
-                Check(session.DisplayedColorClearBarSlotRect(row, 0) == original, "Pause preserves the current fleet slots");
+                Check(session.Hud.DisplayedColorClearBarSlotRect(row, 0) == original, "Pause preserves the current fleet slots");
                 session.Resume(); music.StopPlayback();
                 session.Tick(.002f); session.Tick(10); session.Tick(10);
-                grid.FinishFormationMotion();
+                grid.Formation.FinishFormationMotion();
                 var target = grid.Fleet.PresentColors();
                 Check(arrivals == 1 && session.State == GameSession.RunState.Playing &&
-                    session.DisplayedColorClearBarColors.SequenceEqual(target),
+                    session.Hud.DisplayedColorClearBarColors.SequenceEqual(target),
                     "The logical palette switches once to actual spawned colors: level=" + level + ", partial=" + partial + ", arrivals=" + arrivals + ", state=" + session.State);
                 for (int i = 0; i < target.Count; i++)
-                    Check(session.DisplayedColorClearBarSlotRect(row, i) ==
-                        GameSession.ColorClearBarSlotRect(row.x, row.y, row.width, target.Count, i),
+                    Check(session.Hud.DisplayedColorClearBarSlotRect(row, i) ==
+                        GameplayHud.ColorClearBarSlotRect(row.x, row.y, row.width, target.Count, i),
                         "The incoming fleet immediately reserves its final equal-width slots");
             });
         }
@@ -487,7 +487,7 @@ namespace CandyCruisers.Editor
                 const float duration = .4f;
                 layout.Begin(from, to, duration);
                 Check(layout.Active && layout.Colors.SequenceEqual(new[] { red, blue, purple, yellow }) &&
-                    layout.Present(row, red) == GameSession.ColorClearBarSlotRect(row.x, row.y, row.width, 2, 0) &&
+                    layout.Present(row, red) == GameplayHud.ColorClearBarSlotRect(row.x, row.y, row.width, 2, 0) &&
                     layout.Present(row, purple).width == 0, "A new palette starts from the outgoing geometry and introduces zero-width bars");
                 layout.Tick(duration * .25f);
                 var first = layout.Present(row, red);
@@ -514,8 +514,8 @@ namespace CandyCruisers.Editor
                     previousPurpleWidth = layout.Present(row, purple).width;
                 }
                 for (int i = 0; i < to.Length; i++)
-                    Check(Vector2.Distance(layout.Present(row, to[i]).position, GameSession.ColorClearBarSlotRect(row.x, row.y, row.width, to.Length, i).position) < .001f &&
-                        Mathf.Abs(layout.Present(row, to[i]).width - GameSession.ColorClearBarSlotRect(row.x, row.y, row.width, to.Length, i).width) < .001f,
+                    Check(Vector2.Distance(layout.Present(row, to[i]).position, GameplayHud.ColorClearBarSlotRect(row.x, row.y, row.width, to.Length, i).position) < .001f &&
+                        Mathf.Abs(layout.Present(row, to[i]).width - GameplayHud.ColorClearBarSlotRect(row.x, row.y, row.width, to.Length, i).width) < .001f,
                         "Animation finishes at the incoming equal-width slots");
                 layout.Begin(to, new[] { purple }, duration);
                 layout.Tick(duration / 2);
@@ -561,7 +561,7 @@ namespace CandyCruisers.Editor
 
             var far = EnemyDeathBurst.Create(source, EnemyColor.Purple, 1, 1, true);
             var saved = source.transform.position;
-            source.transform.position = player.MagicAbsorptionTarget.position + Vector3.up * 2;
+            source.transform.position = player.Combat.MagicAbsorptionTarget.position + Vector3.up * 2;
             var near = EnemyDeathBurst.Create(source, EnemyColor.Purple, 1, 1, true);
             source.transform.position = saved;
             try

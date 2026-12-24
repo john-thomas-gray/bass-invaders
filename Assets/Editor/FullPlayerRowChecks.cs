@@ -19,7 +19,7 @@ namespace CandyCruisers.Editor
                 if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(session, null);
                 session.Progress.Reset(level);
                 int width = grid.GetComponent<EnemyRowSpawner>().CurrentRowWidth;
-                if (recovering) Check(player.Hit(), "Enter recovery before row fills");
+                if (recovering) Check(player.Survival.Hit(), "Enter recovery before row fills");
                 for (int col = 0; col < width - 1; col++)
                     ProgressionChecks.Add(grid, EnemyColor.Blue, col, GridModel.Rows - 1);
                 session.Tick(0);
@@ -29,12 +29,12 @@ namespace CandyCruisers.Editor
                 Check(!session.CheckPlayerContact(), "Pause defers the full-row rule");
                 session.Resume();
                 Check(session.CheckPlayerContact() && session.State == GameSession.RunState.Dying &&
-                    player.FatallyDefeated && player.Lives == 0 && !player.Alive,
+                    player.Survival.FatallyDefeated && player.Survival.Lives == 0 && !player.Survival.Alive,
                     "Full row ends the run regardless of lives, horizontal position or recovery");
                 Check(!session.CheckPlayerContact(), "Full row cannot restart death");
                 Check(CharacterVisuals.Ensure(player.gameObject).Body.enabled,
                     "Full-row defeat restores the intact player during the fade, including from a recoverable death");
-                session.Tick(session.GameOverBlackoutSeconds);
+                session.Tick(session.GameOver.BlackoutSeconds);
                 session.Tick(.45f);
                 Check(session.State == GameSession.RunState.Dying, "Death animation plays before game over");
                 session.Tick(PlayerMeltDeath.Duration - .45f + .01f);

@@ -22,7 +22,7 @@ namespace CandyCruisers.Editor
         {
             foreach (var screen in new[] { new Vector2(390, 844), new Vector2(960, 540), new Vector2(1206, 2622) })
             foreach (int rate in new[] { 30, 60, 120 })
-            for (int slot = 0; slot < PlayerMovement.MaxExtraLives; slot++)
+            for (int slot = 0; slot < PlayerSurvival.MaxExtraLives; slot++)
             {
                 var field = new Rect(0, 0, screen.x, screen.y);
                 var takeoff = new Rect(screen.x * .6f, screen.y * .84f, 40, 32);
@@ -76,7 +76,7 @@ namespace CandyCruisers.Editor
                     var field = PlayerLifeIcons.LossPlayfieldRect(camera, width, height);
                     var header = camera.WorldToViewportPoint(new Vector3(-3, 5.3f));
                     var row = PlayerLifeIcons.RowRect(header.x * width + 10, (1 - header.y) * height, (int)height);
-                    for (int slot = 0; slot < PlayerMovement.MaxExtraLives; slot++)
+                    for (int slot = 0; slot < PlayerSurvival.MaxExtraLives; slot++)
                     for (int frame = 0; frame <= 120; frame++)
                     {
                         float t = frame / 120f;
@@ -107,46 +107,46 @@ namespace CandyCruisers.Editor
                     session.StartLevel = level;
                     Check((bool)prepare.Invoke(session, null), "Each starting level can initialize its life rules");
                     bool tutorial = level >= RunProgress.MinLevel && level <= RunProgress.TutorialCount;
-                    Check(player.TutorialMode == tutorial && player.Lives == PlayerMovement.StartingLives,
+                    Check(player.Survival.TutorialMode == tutorial && player.Survival.Lives == PlayerSurvival.StartingLives,
                         "Every start has two extra lives, with unlimited respawns only in tutorials");
                 }
                 session.StartLevel = RunProgress.MinLevel;
                 Check((bool)prepare.Invoke(session, null), "Tutorial respawn fixture starts");
                 player.Music.StopPlayback();
-                for (int spare = PlayerMovement.StartingExtraLives; spare > 0; spare--)
+                for (int spare = PlayerSurvival.StartingExtraLives; spare > 0; spare--)
                 {
-                    Check(player.Hit(true) && player.ExtraLives == spare - 1 && player.LifeIcons.Active &&
-                        !player.LifeIcons.Gain.Active, "Available tutorial spares use the normal life-loss animation");
-                    player.TickSurvival(4);
+                    Check(player.Survival.Hit(true) && player.Survival.ExtraLives == spare - 1 && player.Survival.LifeIcons.Active &&
+                        !player.Survival.LifeIcons.Gain.Active, "Available tutorial spares use the normal life-loss animation");
+                    player.Survival.TickSurvival(4);
                 }
-                for (int death = 0; death < PlayerMovement.MaxLives + 2; death++)
+                for (int death = 0; death < PlayerSurvival.MaxLives + 2; death++)
                 {
-                    Check(player.Hit(true) && player.Lives == 1 && !player.FatallyDefeated && player.ControlsLocked,
+                    Check(player.Survival.Hit(true) && player.Survival.Lives == 1 && !player.Survival.FatallyDefeated && player.Survival.ControlsLocked,
                         "Tutorial deaths without spares never cause game over");
-                    Check(player.LifeIcons.Gain.Active && player.LifeIcons.Gain.Count == 0 && !player.Fire(),
+                    Check(player.Survival.LifeIcons.Gain.Active && player.Survival.LifeIcons.Gain.Count == 0 && !player.Combat.Fire(),
                         "Tutorial respawn reuses the offscreen replacement entrance");
                     session.Tick(10);
-                    player.TickSurvival(4);
-                    Check(!player.LifeIcons.Gain.Active && !player.ControlsLocked && player.ExtraLives == 0,
+                    player.Survival.TickSurvival(4);
+                    Check(!player.Survival.LifeIcons.Gain.Active && !player.Survival.ControlsLocked && player.Survival.ExtraLives == 0,
                         "Each replacement returns control without adding spare lives");
                 }
                 Clear(grid, true);
                 player.Music.StopPlayback();
-                Check(session.Progress.IsTutorialLevel && player.ExtraLives == 0 &&
-                    !session.ClearCelebration.SimultaneousPowerDown, "Full tutorial bars start the life-reward mini-game");
-                session.Tick(session.ClearCelebration.FinalSpikeTime + .001f);
-                Check(player.ExtraLives == 1 && player.LifeIcons.Gain.Outgoing && player.ControlsLocked,
+                Check(session.Progress.IsTutorialLevel && player.Survival.ExtraLives == 0 &&
+                    !session.Transition.Celebration.SimultaneousPowerDown, "Full tutorial bars start the life-reward mini-game");
+                session.Tick(session.Transition.Celebration.FinalSpikeTime + .001f);
+                Check(player.Survival.ExtraLives == 1 && player.Survival.LifeIcons.Gain.Outgoing && player.Survival.ControlsLocked,
                     "Completing the tutorial mini-game earns a spare life");
                 session.Tick(100);
                 session.Tick(100);
-                Check(player.TutorialMode && player.ExtraLives == 1 && !player.ControlsLocked,
+                Check(player.Survival.TutorialMode && player.Survival.ExtraLives == 1 && !player.Survival.ControlsLocked,
                     "The earned life carries into the next tutorial fleet");
                 SpecialEnemyChecks.FillExtraLives(player);
-                Check(player.ExtraLives == PlayerMovement.MaxExtraLives && !player.GrantLife(),
+                Check(player.Survival.ExtraLives == PlayerSurvival.MaxExtraLives && !player.Survival.GrantLife(),
                     "Tutorials and numbered levels share the same four-spare cap");
                 session.StartLevel = originalStart;
             });
-            for (int spares = 0; spares <= PlayerMovement.MaxExtraLives; spares++)
+            for (int spares = 0; spares <= PlayerSurvival.MaxExtraLives; spares++)
                 CheckTutorialGraduation(spares);
             CheckFinalTutorialMiniGame();
         }
@@ -160,38 +160,38 @@ namespace CandyCruisers.Editor
                 session.Progress.Reset(RunProgress.TutorialCount);
                 player.ResetForRun(true);
                 player.Music.StopPlayback();
-                while (player.ExtraLives > spares)
+                while (player.Survival.ExtraLives > spares)
                 {
-                    Check(player.Hit(true), "Spend a tutorial spare");
-                    player.TickSurvival(4);
+                    Check(player.Survival.Hit(true), "Spend a tutorial spare");
+                    player.Survival.TickSurvival(4);
                 }
-                while (player.ExtraLives < spares)
-                    Check(player.GrantLife(), "Earn a tutorial spare");
+                while (player.Survival.ExtraLives < spares)
+                    Check(player.Survival.GrantLife(), "Earn a tutorial spare");
                 for (int i = 1; i < session.Progress.FleetsToClear; i++)
                     session.Progress.RegisterClear(1, true);
                 Clear(grid, false);
                 // The new level soundtrack can restart playback at the clear.
                 player.Music.StopPlayback();
-                Check(session.Progress.Level == RunProgress.FirstRegularLevel && player.ExtraLives == spares,
+                Check(session.Progress.Level == RunProgress.FirstRegularLevel && player.Survival.ExtraLives == spares,
                     "Completing the tutorial advances to level one with the spares earned so far");
                 session.Tick(100);
-                int missing = Mathf.Max(0, PlayerMovement.StartingExtraLives - spares);
-                var gain = player.LifeIcons.Gain;
+                int missing = Mathf.Max(0, PlayerSurvival.StartingExtraLives - spares);
+                var gain = player.Survival.LifeIcons.Gain;
                 if (missing > 0)
                 {
-                    Check(gain.Outgoing && gain.Count == missing && gain.Slot == spares && player.ControlsLocked &&
-                        !player.TutorialMode, "Graduation only launches the missing spares into empty tally slots");
-                    for (int slot = 0; slot < PlayerMovement.StartingExtraLives; slot++)
+                    Check(gain.Outgoing && gain.Count == missing && gain.Slot == spares && player.Survival.ControlsLocked &&
+                        !player.Survival.TutorialMode, "Graduation only launches the missing spares into empty tally slots");
+                    for (int slot = 0; slot < PlayerSurvival.StartingExtraLives; slot++)
                         Check(gain.PendingSlot(slot) == (slot >= spares), "Existing spares stay visible during the top-up");
                     session.Tick(gain.FlightDuration + .001f);
-                    Check(gain.Entering && player.ControlsLocked, "The added spares settle before the replacement enters");
+                    Check(gain.Entering && player.Survival.ControlsLocked, "The added spares settle before the replacement enters");
                     session.Tick(gain.EntranceDuration + .01f);
                 }
                 else
                     Check(!gain.Active, "Already having two or more spares skips the graduation reward animation");
                 session.Tick(100);
-                Check(!player.ControlsLocked && !player.TutorialMode && session.State == GameSession.RunState.Playing &&
-                    player.ExtraLives == Mathf.Max(spares, PlayerMovement.StartingExtraLives),
+                Check(!player.Survival.ControlsLocked && !player.Survival.TutorialMode && session.State == GameSession.RunState.Playing &&
+                    player.Survival.ExtraLives == Mathf.Max(spares, PlayerSurvival.StartingExtraLives),
                     "Level one keeps all earned spares and guarantees a minimum of two");
             });
         }
@@ -206,23 +206,23 @@ namespace CandyCruisers.Editor
                 session.Progress.Reset(RunProgress.TutorialCount);
                 player.ResetForRun(true);
                 player.Music.StopPlayback();
-                while (player.ExtraLives > spares)
+                while (player.Survival.ExtraLives > spares)
                 {
-                    Check(player.Hit(true), "Spend a spare before the final tutorial mini-game");
-                    player.TickSurvival(4);
+                    Check(player.Survival.Hit(true), "Spend a spare before the final tutorial mini-game");
+                    player.Survival.TickSurvival(4);
                 }
                 for (int i = 1; i < session.Progress.FleetsToClear; i++)
                     session.Progress.RegisterClear(1, true);
                 Clear(grid, true);
                 player.Music.StopPlayback();
-                session.Tick(session.ClearCelebration.FinalSpikeTime + .001f);
-                Check(player.ExtraLives == spares + 1 && player.LifeIcons.Gain.Outgoing && player.TutorialMode,
+                session.Tick(session.Transition.Celebration.FinalSpikeTime + .001f);
+                Check(player.Survival.ExtraLives == spares + 1 && player.Survival.LifeIcons.Gain.Outgoing && player.Survival.TutorialMode,
                     "The final tutorial fleet can still award a mini-game spare");
                 for (int i = 0; i < 5 && session.State == GameSession.RunState.Refilling; i++)
                     session.Tick(100);
-                Check(session.State == GameSession.RunState.Playing && !player.TutorialMode &&
-                    player.ExtraLives == Mathf.Max(spares + 1, PlayerMovement.StartingExtraLives) &&
-                    !player.LifeIcons.Gain.Active,
+                Check(session.State == GameSession.RunState.Playing && !player.Survival.TutorialMode &&
+                    player.Survival.ExtraLives == Mathf.Max(spares + 1, PlayerSurvival.StartingExtraLives) &&
+                    !player.Survival.LifeIcons.Gain.Active,
                     "Graduation preserves the final mini-game reward and tops up only if necessary");
             });
         }
@@ -233,24 +233,24 @@ namespace CandyCruisers.Editor
             {
                 var session = Session(grid, player);
                 player.Music.StopPlayback();
-                if (room) { player.Hit(); player.TickSurvival(4); }
+                if (room) { player.Survival.Hit(); player.Survival.TickSurvival(4); }
                 else SpecialEnemyChecks.FillExtraLives(player);
-                int lives = player.Lives, arrivals = 0;
+                int lives = player.Survival.Lives, arrivals = 0;
                 session.WaveSpawned += () => arrivals++;
                 Clear(grid, full);
                 player.Music.StopPlayback();
                 bool rewarded = full && room;
-                Check(player.Lives == lives && !player.LifeIcons.Gain.Active, "The tally handoff waits for the final successful bounce");
-                float spike = session.ClearCelebration.FinalSpikeTime;
+                Check(player.Survival.Lives == lives && !player.Survival.LifeIcons.Gain.Active, "The tally handoff waits for the final successful bounce");
+                float spike = session.Transition.Celebration.FinalSpikeTime;
                 session.Tick(Mathf.Max(0, spike - .001f));
-                Check(!player.LifeIcons.Gain.Active, "No character leaves the field before the final bounce");
+                Check(!player.Survival.LifeIcons.Gain.Active, "No character leaves the field before the final bounce");
                 session.Tick(.002f);
-                var gain = player.LifeIcons.Gain;
-                Check(gain.Active == rewarded && player.Lives == lives + (rewarded ? 1 : 0),
+                var gain = player.Survival.LifeIcons.Gain;
+                Check(gain.Active == rewarded && player.Survival.Lives == lives + (rewarded ? 1 : 0),
                     "Only the successful mini-game starts the extra-life handoff");
                 if (rewarded)
                 {
-                    Check(gain.Outgoing && player.ControlsLocked && !player.Fire() && Mathf.Abs(player.transform.position.x) < .001f &&
+                    Check(gain.Outgoing && player.Survival.ControlsLocked && !player.Combat.Fire() && Mathf.Abs(player.transform.position.x) < .001f &&
                         !CharacterVisuals.Ensure(player.gameObject).Body.enabled,
                         "The outgoing player is hidden and the handoff locks gameplay input");
                     var position = player.transform.position;
@@ -258,18 +258,18 @@ namespace CandyCruisers.Editor
                     Check(player.transform.position == position, "Movement cannot interrupt the reward");
                     session.Pause();
                     session.Tick(10);
-                    Check(gain.Age == 0 && player.ControlsLocked, "Pause freezes the handoff");
+                    Check(gain.Age == 0 && player.Survival.ControlsLocked, "Pause freezes the handoff");
                     session.Resume();
                     player.Music.StopPlayback();
                     session.Tick(gain.FlightDuration + .001f);
-                    Check(gain.Active && !gain.Outgoing && player.ControlsLocked && arrivals == 0,
+                    Check(gain.Active && !gain.Outgoing && player.Survival.ControlsLocked && arrivals == 0,
                         "The tally settles before the replacement flips in");
                     session.Tick(gain.EntranceDuration + .001f);
-                    Check(!gain.Active && !player.ControlsLocked && CharacterVisuals.Ensure(player.gameObject).Body.enabled,
+                    Check(!gain.Active && !player.Survival.ControlsLocked && CharacterVisuals.Ensure(player.gameObject).Body.enabled,
                         "The new character becomes visible and controllable only after landing");
                 }
-                session.Tick(10); player.TickSurvival(10); session.Tick(10);
-                Check(arrivals == 1 && player.Lives == lives + (rewarded ? 1 : 0), "The next wave and life award complete exactly once");
+                session.Tick(10); player.Survival.TickSurvival(10); session.Tick(10);
+                Check(arrivals == 1 && player.Survival.Lives == lives + (rewarded ? 1 : 0), "The next wave and life award complete exactly once");
             });
         }
 
@@ -279,7 +279,7 @@ namespace CandyCruisers.Editor
             {
                 var session = Session(grid, player);
                 var music = player.Music;
-                music.StopPlayback(); player.Hit(); player.TickSurvival(4);
+                music.StopPlayback(); player.Survival.Hit(); player.Survival.TickSurvival(4);
                 var clip = AudioClip.Create("Reward clock", 44100 * 30, 1, 44100, false);
                 try
                 {
@@ -289,16 +289,16 @@ namespace CandyCruisers.Editor
                     Seek(music, 1.1f);
                     float began = music.PlaybackSeconds;
                     Clear(grid, true);
-                    float launch = began + session.ClearCelebration.FinalSpikeTime;
+                    float launch = began + session.Transition.Celebration.FinalSpikeTime;
                     Seek(music, launch - .01f); session.Tick(100);
-                    Check(!player.LifeIcons.Gain.Active, "Frame time cannot start the handoff before the soundtrack spike");
+                    Check(!player.Survival.LifeIcons.Gain.Active, "Frame time cannot start the handoff before the soundtrack spike");
                     Seek(music, launch + .01f); session.Tick(.001f);
-                    var gain = player.LifeIcons.Gain;
+                    var gain = player.Survival.LifeIcons.Gain;
                     Check(gain.Outgoing && gain.Age == 0, "The soundtrack spike starts the handoff");
                     session.Tick(10);
                     Check(gain.Age == 0, "A stationary soundtrack does not advance the handoff");
                     Seek(music, launch + gain.Duration + .1f); session.Tick(.001f);
-                    Check(!gain.Active && !player.ControlsLocked, "The soundtrack completes the replacement and unlocks control");
+                    Check(!gain.Active && !player.Survival.ControlsLocked, "The soundtrack completes the replacement and unlocks control");
                 }
                 finally { music.StopPlayback(); UnityEngine.Object.DestroyImmediate(clip); }
             });
@@ -309,7 +309,7 @@ namespace CandyCruisers.Editor
             var session = grid.gameObject.AddComponent<GameSession>(); session.Configure(player);
             RewardWaveChecks.FollowCelebrationBars(session, player);
             if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(session, null);
-            if (session.OpeningWarningActive) session.HandleMenuKey(KeyCode.Space);
+            if (session.Warning.Active) session.MenuInput.HandleKey(KeyCode.Space);
             return session;
         }
 
@@ -317,9 +317,9 @@ namespace CandyCruisers.Editor
         {
             var red = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
             var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
-            grid.ClearMatchingChain(blue.Id, EnemyColor.Blue);
+            grid.Combat.ClearMatchingChain(blue.Id, EnemyColor.Blue);
             if (!full) grid.ResetColorClearStreak();
-            grid.ClearMatchingChain(red.Id, EnemyColor.Red);
+            grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
         }
 
         private static void Seek(GameplayMusicPlayer music, float seconds) =>

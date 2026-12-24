@@ -1,5 +1,6 @@
 using System;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -12,8 +13,8 @@ namespace CandyCruisers.Editor
         {
             const string path = "Assets/__PerformancePlatform.unity";
             bool phone = Environment.GetEnvironmentVariable("PERFORMANCE_PLATFORM") == "ios";
-            var group = phone ? BuildTargetGroup.iOS : BuildTargetGroup.Standalone;
-            var previousIdentifier = PlayerSettings.GetApplicationIdentifier(group);
+            var namedTarget = phone ? NamedBuildTarget.iOS : NamedBuildTarget.Standalone;
+            var previousIdentifier = PlayerSettings.GetApplicationIdentifier(namedTarget);
             var previousTarget = EditorUserBuildSettings.activeBuildTarget;
             var previousSdk = PlayerSettings.iOS.sdkVersion;
             var previousArchitecture = PlayerSettings.iOS.simulatorSdkArchitecture;
@@ -31,7 +32,7 @@ namespace CandyCruisers.Editor
                 probe.Shield = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/ShieldArc.png");
                 probe.PlayerSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/PlayerPlaceholder.png");
                 EditorSceneManager.SaveScene(scene, path);
-                PlayerSettings.SetApplicationIdentifier(group, "com.johngray.bassinvaders.performanceprobe");
+                PlayerSettings.SetApplicationIdentifier(namedTarget, "com.johngray.bassinvaders.performanceprobe");
                 var target = phone ? BuildTarget.iOS : BuildTarget.StandaloneOSX;
                 if (phone)
                 {
@@ -47,7 +48,7 @@ namespace CandyCruisers.Editor
             finally
             {
                 AssetDatabase.DeleteAsset(path);
-                PlayerSettings.SetApplicationIdentifier(group, previousIdentifier);
+                PlayerSettings.SetApplicationIdentifier(namedTarget, previousIdentifier);
                 PlayerSettings.iOS.sdkVersion = previousSdk;
                 PlayerSettings.iOS.simulatorSdkArchitecture = previousArchitecture;
                 if (EditorUserBuildSettings.activeBuildTarget != previousTarget)

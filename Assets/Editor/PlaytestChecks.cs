@@ -66,19 +66,19 @@ namespace CandyCruisers.Editor
                     ProgressionChecks.Add(grid, EnemyColor.Red, 2, 2);
                     ProgressionChecks.Add(grid, EnemyColor.Blue, 4, 0);
                     // Select Red before adding a differently colored enemy would randomize it.
-                    for (int i = 0; i < 100 && player.ReadyColor != EnemyColor.Red; i++) player.RefreshColor(true);
+                    for (int i = 0; i < 100 && player.Combat.Colors.ReadyColor != EnemyColor.Red; i++) player.Combat.RefreshColor(true);
                     player.transform.position = new Vector3(target.transform.position.x, -4.6f, 0);
                     var data = new PlaytestRunData { id = "run", controller = "human", startLevel = 1 };
                     using (var recorder = new PlaytestRecorder(session, player, data, root))
                     {
                         recorder.Tick(2);
-                        Require(player.Fire(), "Recorded shot uses the real firing method");
+                        Require(player.Combat.Fire(), "Recorded shot uses the real firing method");
                         for (int i = 0; i < 1000 && tongue.Active; i++) { tongue.Tick(step, grid); recorder.Tick(step); }
                         var stage = data.Stage(1);
                         Require(stage.normal.fired == 1 && stage.normal.completed == 1 && stage.normal.hits == 1 && stage.normal.kills == 2,
                             "Actual chain kills are attributed once to the launch stage");
                         Require(stage.magicAwards == 1 && stage.normal.Efficiency == 1 && stage.normal.contacts == 1, "Earned charge and snapshot-relative efficiency recorded");
-                        Require(player.Fire() && tongue.IsMagic, "Earned charge uses normal magic rules");
+                        Require(player.Combat.Fire() && tongue.IsMagic, "Earned charge uses normal magic rules");
                         tongue.Cancel();
                         Require(stage.magic.interrupted == 1 && stage.magic.completed == 0 && stage.magic.hits == 0,
                             "An interrupted magic shot is not counted as a completed miss");
@@ -100,12 +100,12 @@ namespace CandyCruisers.Editor
                 grid.transform.position = Vector3.up * 3;
                 var target = ProgressionChecks.Add(grid, EnemyColor.Red, 1, 3);
                 ProgressionChecks.Add(grid, EnemyColor.Red, 2, 3);
-                player.RefreshColor(true);
+                player.Combat.RefreshColor(true);
                 ProgressionChecks.Add(grid, EnemyColor.Blue, 1, 0);
                 if (magic)
                 {
                     var charge = ProgressionChecks.Add(grid, EnemyColor.Green, 5, 0);
-                    grid.ClearMatchingChain(charge.Id, EnemyColor.Green);
+                    grid.Combat.ClearMatchingChain(charge.Id, EnemyColor.Green);
                 }
                 var random = UnityEngine.Random.state;
                 int before = grid.Model.Count;
@@ -114,7 +114,7 @@ namespace CandyCruisers.Editor
                 int expected = observation.At(target.transform.position.x);
                 Require(expected == (magic ? 3 : 2) && observation.Best == expected, "Best stationary lane handles ordinary groups and penetrating magic");
                 player.transform.position = new Vector3(target.transform.position.x, -4.6f, 0);
-                Require(player.Fire(), "Opportunity fixture fires");
+                Require(player.Combat.Fire(), "Opportunity fixture fires");
                 tongue.Tick(3, grid);
                 Require(before - grid.Model.Count == expected, "Snapshot agrees with actual stationary combat resolution");
             });
@@ -126,14 +126,14 @@ namespace CandyCruisers.Editor
             {
                 grid.transform.position = Vector3.up * 3;
                 foreach (int column in new[] { 0, 2, 3, 5 }) ProgressionChecks.Add(grid, EnemyColor.Red, column, 0);
-                player.RefreshColor(true);
+                player.Combat.RefreshColor(true);
                 var policy = new PlaytestBenchmark { level = 1, normalHitRate = 1, normalEfficiency = 1,
                     movementFraction = 1, readyDelay = .05f, reactionSeconds = .1f };
                 policy.observed.normal.completed = 10;
                 var profile = new PlaytestProfile { configurationHash = "fixture" }; profile.stages.Add(policy);
                 var driver = new PlaytestDriver(player, grid, profile, true, 54321, "fixture");
-                for (int i = 0; i < 120 && !player.ShotActive; i++) driver.Tick(1f / 30, 1);
-                Require(player.ShotActive && new PlaytestObservation(grid, player).At(player.transform.position.x, .06f) == 2,
+                for (int i = 0; i < 120 && !player.Combat.ShotActive; i++) driver.Tick(1f / 30, 1);
+                Require(player.Combat.ShotActive && new PlaytestObservation(grid, player).At(player.transform.position.x, .06f) == 2,
                     "Bot targets the interior of a group instead of the animated gap between its members");
                 tongue.Tick(3, grid);
                 Require(grid.Model.Count == 2, "Aimed bot shot resolves through actual combat");
@@ -144,20 +144,20 @@ namespace CandyCruisers.Editor
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 grid.transform.position = Vector3.up * 3;
-                ProgressionChecks.Add(grid, EnemyColor.Red, 2, 0); player.RefreshColor(true);
+                ProgressionChecks.Add(grid, EnemyColor.Red, 2, 0); player.Combat.RefreshColor(true);
                 var policy = new PlaytestBenchmark { level = 1, normalHitRate = 1, normalEfficiency = 1,
                     movementFraction = 1, readyDelay = 2, reactionSeconds = .1f, dodgeProbability = 1 };
                 policy.observed.normal.completed = 10;
                 var profile = new PlaytestProfile { configurationHash = "fixture" }; profile.stages.Add(policy);
                 var driver = new PlaytestDriver(player, grid, profile, true, 54321, "fixture");
                 driver.Tick(2.01f, 1);
-                Require(player.ShotActive, "The slow-cadence profile fires through the normal method");
+                Require(player.Combat.ShotActive, "The slow-cadence profile fires through the normal method");
                 float before = player.transform.position.x;
                 var missile = new GameObject("Calibration hazard", typeof(EnemyMissile)).GetComponent<EnemyMissile>();
                 missile.transform.position = player.transform.position + Vector3.up;
                 missile.SetTarget(player);
                 driver.Tick(.11f, 1);
-                Require(Mathf.Abs(PlayerMovement.Wrap(player.transform.position.x - before)) > .1f && player.ShotActive,
+                Require(Mathf.Abs(PlayerMovement.Wrap(player.transform.position.x - before)) > .1f && player.Combat.ShotActive,
                     "The bot reacts to a new missile during its shot instead of waiting for its firing delay");
             });
         }
@@ -166,7 +166,7 @@ namespace CandyCruisers.Editor
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 grid.transform.position = Vector3.up * 3;
-                ProgressionChecks.Add(grid, EnemyColor.Red, 2, 0); player.RefreshColor(true);
+                ProgressionChecks.Add(grid, EnemyColor.Red, 2, 0); player.Combat.RefreshColor(true);
                 var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 3);
                 var shield = blue.GetComponent<EnemyAbilities>(); shield.Tick(shield.CooldownRemaining + EnemyAbilities.DefaultShieldTraceSeconds);
                 Require(new PlaytestObservation(grid, player).Best == 0, "The selected color is fully shielded in the fixture");
@@ -176,7 +176,7 @@ namespace CandyCruisers.Editor
                 var profile = new PlaytestProfile { configurationHash = "fixture" }; profile.stages.Add(policy);
                 var driver = new PlaytestDriver(player, grid, profile, true, 54321, "fixture");
                 driver.Tick(1, 1);
-                Require(player.ShotActive, "A perfect observed hit rate does not freeze the bot when a shot is needed to break a shield or change color");
+                Require(player.Combat.ShotActive, "A perfect observed hit rate does not freeze the bot when a shot is needed to break a shield or change color");
             });
         }
         private static void CheckDriverTracksMovingFleet()
@@ -184,14 +184,14 @@ namespace CandyCruisers.Editor
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 grid.transform.position = Vector3.up * 3;
-                ProgressionChecks.Add(grid, EnemyColor.Red, 2, 0); player.RefreshColor(true);
+                ProgressionChecks.Add(grid, EnemyColor.Red, 2, 0); player.Combat.RefreshColor(true);
                 var policy = new PlaytestBenchmark { level = 1, normalHitRate = 1, normalEfficiency = 1,
                     movementFraction = 1, readyDelay = .1f, reactionSeconds = .1f };
                 policy.observed.normal.completed = 10;
                 var profile = new PlaytestProfile { configurationHash = "fixture" }; profile.stages.Add(policy);
                 var driver = new PlaytestDriver(player, grid, profile, true, 54321, "fixture");
                 driver.Tick(1, 1); tongue.Tick(.1f, grid);
-                Require(player.ShotActive && !tongue.Retracting, "Moving-target fixture has an extending shot");
+                Require(player.Combat.ShotActive && !tongue.Retracting, "Moving-target fixture has an extending shot");
                 float before = player.transform.position.x;
                 grid.transform.position += Vector3.left * .3f;
                 driver.Tick(.11f, 1);
@@ -205,7 +205,7 @@ namespace CandyCruisers.Editor
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 grid.transform.position = Vector3.up * 3;
-                var enemy = ProgressionChecks.Add(grid, EnemyColor.Red, 2, 0); player.RefreshColor(true);
+                var enemy = ProgressionChecks.Add(grid, EnemyColor.Red, 2, 0); player.Combat.RefreshColor(true);
                 var missile = new GameObject("Dodge before firing", typeof(EnemyMissile)).GetComponent<EnemyMissile>();
                 missile.transform.position = new Vector3(enemy.HitBounds.center.x, player.transform.position.y + .5f, 0); missile.SetTarget(player);
                 var policy = new PlaytestBenchmark { level = 1, normalHitRate = 1, normalEfficiency = 1,
@@ -214,10 +214,10 @@ namespace CandyCruisers.Editor
                 var profile = new PlaytestProfile { configurationHash = "fixture" }; profile.stages.Add(policy);
                 var driver = new PlaytestDriver(player, grid, profile, true, 54321, "fixture");
                 driver.Tick(1, 1);
-                Require(!player.ShotActive, "Reaching a safe but empty lane does not waste a deliberate-hit shot");
+                Require(!player.Combat.ShotActive, "Reaching a safe but empty lane does not waste a deliberate-hit shot");
                 UnityEngine.Object.DestroyImmediate(missile.gameObject);
                 driver.Tick(1, 1);
-                Require(player.ShotActive, "The bot resumes firing after the threat clears");
+                Require(player.Combat.ShotActive, "The bot resumes firing after the threat clears");
             });
         }
         private static void CheckShield()
@@ -225,13 +225,13 @@ namespace CandyCruisers.Editor
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 grid.transform.position = Vector3.up * 3;
-                var red = ProgressionChecks.Add(grid, EnemyColor.Red, 1, 0); player.RefreshColor(true);
+                var red = ProgressionChecks.Add(grid, EnemyColor.Red, 1, 0); player.Combat.RefreshColor(true);
                 var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 1, 3);
                 var shield = blue.GetComponent<EnemyAbilities>(); shield.Tick(shield.CooldownRemaining + EnemyAbilities.DefaultShieldTraceSeconds);
                 Require(shield.ShieldActive && new PlaytestObservation(grid, player).At(red.transform.position.x) == 0 && shield.ShieldActive,
                     "Capacity query respects a shield without spending it");
                 player.transform.position = new Vector3(red.transform.position.x, -4.6f, 0);
-                Require(player.Fire(), "Shield fixture fires"); tongue.Tick(3, grid);
+                Require(player.Combat.Fire(), "Shield fixture fires"); tongue.Tick(3, grid);
                 Require(grid.Model.Count == 2 && !shield.ShieldActive, "Actual shield absorbs the shot");
             });
         }
@@ -245,12 +245,12 @@ namespace CandyCruisers.Editor
                 string root = Path.Combine(Path.GetTempPath(), "bass-stage-check-" + Guid.NewGuid().ToString("N"));
                 try
                 {
-                    var red = ProgressionChecks.Add(grid, EnemyColor.Red, 1, 0); player.RefreshColor(true);
+                    var red = ProgressionChecks.Add(grid, EnemyColor.Red, 1, 0); player.Combat.RefreshColor(true);
                     player.transform.position = new Vector3(red.transform.position.x, -4.6f, 0);
                     var data = new PlaytestRunData { id = "stage", startLevel = 1 };
                     using var recorder = new PlaytestRecorder(session, player, data, root);
-                    Require(player.Fire(), "Stage fixture fires"); tongue.Tick(.6f, grid);
-                    player.FinishWaveReturn();
+                    Require(player.Combat.Fire(), "Stage fixture fires"); tongue.Tick(.6f, grid);
+                    player.Combat.FinishWaveReturn();
                     Require(session.Progress.Level == 2 && data.Stage(1).normal.kills == 1 && data.Stage(1).fleetsCleared == 1 &&
                         data.Stage(1).normal.completed == 1 && data.Stage(1).normal.interrupted == 0 && data.Stage(2).normal.fired == 0,
                         "A fleet-clearing shot and shortened successful return stay with the launch stage");

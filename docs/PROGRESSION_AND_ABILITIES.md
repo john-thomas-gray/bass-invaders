@@ -79,15 +79,14 @@ its color must match a different enemy next to the Orange's original position.
 Eligibility uses true colors; mimics remain Yellow until permanent conversion. A missing eligible
 target simply consumes that attempt and waits for the next cooldown.
 
-Spawn and swap destinations cannot put two Oranges in orthogonally adjacent
-cells. Batch/new-row planners keep Orange runs to one enemy and extend an
-existing neighboring color when a vertical conflict would occur. Orange-only
-developer overrides deliberately leave empty cells. Summons filter illegal
-Orange destinations before choosing a color. Swaps update both identities and
-cells atomically, then show orange portal effects at both endpoints.
+Batch, incoming-row and summon spawns enforce the one-Orange limit, including
+pending spawn reservations. Row planners extend an existing neighboring color
+when the Orange slot is taken. Orange-only developer overrides deliberately
+leave empty cells. Swaps update both identities and cells atomically, then show
+orange portal effects at both endpoints.
 
-Retreat is the exception: if it brings Oranges together, their entire connected
-Orange group immediately explodes. Each awards five times the current level's
+For custom fleets containing multiple Oranges, retreat checks for connected
+Orange groups and detonates them. Each awards five times the current level's
 base enemy points. Defeat progression, last-of-color rewards and fleet bonuses
 still apply; shot combos do not multiply these environmental points or receive
 hit credit. Orange explosions never create a special tier. Both ordinary and special Yellow can attach to Orange and gain its ability.
@@ -375,8 +374,7 @@ arrows stay centered on their enemies and follow horizontal fleet direction.
 They grow from 30% to 175% of the enemy size; opacity stays full through 110%
 size, then eases smoothly to zero at 175%. Growth and fade finish together at the
 start of the next soundtrack beat, including when a movement frame arrives late. An activated
-special's arrow points up and stays centered on that enemy. Specials do not spin or
-show fleet-wide speed wakes.
+special's arrow points up and stays centered on that enemy.
 
 As an arrow appears, its Green body fades out over 12% of a beat. Ordinary
 Greens reappear on the next offbeat (the half-beat mark); activated specials
@@ -390,8 +388,6 @@ Lost tempo boosts ease down together over one beat rather than changing speed
 instantly. Pause freezes the decrease and arrows. Transforming or removing an
 activated special also removes its boost with the same easing.
 
-Regular Greens have no dash ability. Their horizontal movement contribution is
-processed on completed musical beats.
 Fleet travel uses `EnemyGridMovement.AdvanceDistance`,
 including occupied-column edge detection, contact, reversal, descent and spawning.
 
@@ -435,15 +431,10 @@ steps per music beat (or ten steps per second outside gameplay or without a musi
 Score, level and combo text, the level-progress fill and miniature life bodies
 follow the player's accent color; reserved return colors, celebration colors and
 life-reward colors retain their existing priority. The text beneath the
-level-progress bar is hidden, including the stored-charge count and score feedback. The frame keeps its white/accent color animation.
-The older spatial border pulse was removed in commit `c171e7f` on October 1,
-2026, before the progressive magic-text work. It used a one-beat sinusoidal
-spawn pulse to swell border thickness to three times normal and compress the
-world projection by up to 8.4%. The current spawn-pulse timer still runs, but
-its value no longer controls border thickness or camera compression. The
-white/accent color flash remains; the return-color preview holds that accent
-color steady. The magic-only inner-border size pulse below is independent of
-this old spawn timer and color animation.
+level-progress bar is hidden, including the stored-charge count and score feedback.
+The frame alternates between white and the player's accent color. The return-color
+preview holds the accent color steady. Fleet arrivals leave the border geometry
+unchanged. Magic animates the inner edge and corners independently of the color flash.
 
 The original pulse movement, timing and anchors remain unchanged. At pulse peaks,
 magic adds size to score, level, combo and combo-break text, the pause shortcut,
@@ -555,15 +546,15 @@ fires from its forward tip, then smoothly returns to its resting downward pose.
 Only the body artwork rotates; grid placement and collision bounds do not.
 Pause freezes the turn, and color changes or disabling the enemy clear the pose.
 
-The aimed shot keeps its launch direction for its entire flight: no tracking,
-turning or loops. It keeps the former special missile's 3.5-unit speed and opaque
-1.5-second white pulse, and retires at the playfield edges or after five seconds.
+The aimed shot keeps its launch direction even when the player moves. It
+accelerates to 3.5 units per second. Ordinary Reds fire straight down and
+accelerate to 5 units per second. Both speeds are set on the Red Missile prefab.
+Both shots flash on the beat. Aimed missiles have a five-second lifetime and
+ordinary missiles have six seconds. Expired missiles stay in flight until
+they leave hearing range. A hit ends the flight immediately.
 Swept collision handles slow frames. If no living player is available or the
 replacement is still falling, both the warning pose and launch direction point
 downward. Aimed fire resumes on landing, even during flashing protection.
-Ordinary Reds retain their steady-colored,
-downward 5-unit-per-second missiles. The legacy homing mode remains available in
-code but is no longer used by special Reds.
 
 ## Color-Clear Cycle
 
@@ -678,10 +669,10 @@ Override edits during the pause apply to later spawning, not the reserved batch.
 
 ## Replaceable Presentation
 
-Five enemy prefabs hold their sprites and base dimensions. `EnemyAbilities`
-owns gameplay timers; `EnemyPresentation` owns rifts, speed wakes, tendrils,
-flashes, and imitation overlays. Its `PhaseIn`, `SpeedShift`, `BeginImitation`,
-and `Tick` entry points are the replacement boundary for hand-drawn animation.
+Enemy prefabs hold their sprites and base dimensions. `EnemyAbilities`
+owns gameplay timers. `EnemyPresentation` draws rifts, movement arrows, tendrils,
+flashes, and imitation overlays. Its `PhaseIn`, `MovementPulse`, `BeginImitation`,
+and `Tick` methods are the entry points for hand-drawn animation.
 Animation callbacks never award score, spawn enemies, or commit imitation.
 
 The current effects are procedural placeholders, not final illustration or

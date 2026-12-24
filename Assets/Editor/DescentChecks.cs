@@ -86,12 +86,12 @@ namespace CandyCruisers.Editor
                     retreating.Row == 4 && ally.Row == 5, "Logical movements preserve all group shapes");
                 Check(anchored.transform.localPosition == anchoredStart && blocked.transform.localPosition == blockedStart &&
                     retreating.transform.localPosition == retreatStart, "Every group begins at its original position");
-                grid.TickFormationMotion(EnemyGrid.DescentBeats * AbilityBeatClock.DefaultBeatSeconds / 2);
+                grid.Formation.TickFormationMotion(EnemyGridFormation.DescentBeats * AbilityBeatClock.DefaultBeatSeconds / 2);
                 Check(Vector3.Distance(anchored.transform.localPosition, anchoredStart + Vector3.down * grid.Spacing / 2) < .001f &&
                     blocked.transform.localPosition == blockedStart &&
                     Vector3.Distance(retreating.transform.localPosition, retreatStart + Vector3.up * grid.Spacing / 2) < .001f,
                     "Descent and safe retreat animate together while blocked enemies stay still");
-                grid.FinishFormationMotion();
+                grid.Formation.FinishFormationMotion();
                 Check(grid.Model.At(0, 0) != null && grid.Model.At(0, 1).Id == anchored.Id &&
                     grid.Model.At(0, 2).Id == blocked.Id && grid.Model.At(4, 4).Id == retreating.Id,
                     "New row materializes without overlapping either group");

@@ -28,8 +28,8 @@ namespace CandyCruisers
         {
             this.grid = grid;
             origin = player.Tongue.transform.position;
-            magic = player.ShotActive ? player.Tongue.IsMagic : player.MagicCharges > 0;
-            var color = player.ShotActive ? player.Tongue.ShotColor : player.ReadyColor ?? EnemyColor.Red;
+            magic = player.Combat.ShotActive ? player.Tongue.IsMagic : player.Combat.MagicCharges > 0;
+            var color = player.Combat.ShotActive ? player.Tongue.ShotColor : player.Combat.Colors.ReadyColor ?? EnemyColor.Red;
             shotColor = color;
             radius = magic ? TongueShot.MagicHitRadius : TongueShot.NormalHitRadius;
             length = Mathf.Max(.1f, 5.3f - origin.y);
@@ -57,7 +57,7 @@ namespace CandyCruisers
             // Contour shields add their own exact horizontal interval boundaries.
             if (groupBlocks) grid.GroupShield.AddShotLaneBoundaries(xs, radius);
             xs.Add(-PlayerMovement.HalfWidth + .0001f); xs.Add(PlayerMovement.HalfWidth - .0001f);
-            var reachable = player.ReachableShotOrigins();
+            var reachable = player.Combat.Colors.ReachableShotOrigins();
             foreach (var interval in reachable) { xs.Add(interval.x + .00001f); xs.Add(interval.y - .00001f); }
             xs.Sort();
             int endpoints = xs.Count;

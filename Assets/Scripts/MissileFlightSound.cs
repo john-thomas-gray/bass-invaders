@@ -53,7 +53,7 @@ namespace CandyCruisers
             if (voice == null || sounds == null || missile == null) return;
             var player = missile.Target;
             bool active = isActiveAndEnabled && missile.isActiveAndEnabled && !missile.Finished &&
-                !missile.Suspended && player != null && player.Alive && sounds.isActiveAndEnabled && !sounds.Paused;
+                !missile.Suspended && player != null && player.Survival.Alive && sounds.isActiveAndEnabled && !sounds.Paused;
             Vector2 offset = player != null ? PlanarOffset(transform.position, player.transform.position) : Vector2.zero;
             bool audible = active && missile.FlightSoundEligible;
             float gain = audible ? DistanceGain(offset.magnitude, fullVolumeDistance, audibleDistance) : 0;

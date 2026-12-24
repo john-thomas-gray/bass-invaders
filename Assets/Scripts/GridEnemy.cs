@@ -66,6 +66,11 @@ namespace CandyCruisers
         public static System.Collections.Generic.IReadOnlyList<EnemyColor> Colors { get; } =
             System.Array.AsReadOnly((EnemyColor[])System.Enum.GetValues(typeof(EnemyColor)));
         public static EnemyColor CycleColor(int index) => Colors[((index % Colors.Count) + Colors.Count) % Colors.Count];
+        public static Color MagicFlashColor(GameplayMusicPlayer music, float time)
+        {
+            float phase = music != null && music.InGameplayRun ? Mathf.Max(0, music.BeatPosition) * 4 : time * 10;
+            return Get(CycleColor(Mathf.FloorToInt(phase)));
+        }
         public static Color Get(EnemyColor color)
         {
             switch (color)

@@ -29,11 +29,11 @@ namespace CandyCruisers
         }
         public void Tick(float seconds, int level)
         {
-            if (seconds <= 0 || !player.Alive || player.ControlsLocked || player.Stunned) return;
+            if (seconds <= 0 || !player.Survival.Alive || player.Survival.ControlsLocked || player.Survival.Stunned) return;
             var measured = profile?.ForLevel(level);
             var policy = measured ?? PlaytestProfile.Bootstrap(skilled);
-            bool magic = player.MagicCharges > 0;
-            if (!player.ShotActive && player.HasFleet) readySeconds += seconds;
+            bool magic = player.Combat.MagicCharges > 0;
+            if (!player.Combat.ShotActive && player.Combat.HasFleet) readySeconds += seconds;
             MeasuredStage = ConfigurationMatches && measured != null && (magic ? measured.HasMagicEvidence : measured.HasNormalEvidence);
             // Never turn zero samples into a zero-success policy. Report these stages as unmeasured.
             float hitRate = magic ? (measured != null && measured.observed.magic.completed > 0 ? policy.magicHitRate : PlaytestProfile.Bootstrap(skilled).magicHitRate)
@@ -48,18 +48,18 @@ namespace CandyCruisers
             }
             float delta = PlayerMovement.Wrap(targetX - player.transform.position.x);
             player.Move(Mathf.Clamp(delta / Mathf.Max(.0001f, 5 * seconds), -policy.movementFraction, policy.movementFraction), seconds);
-            if (fire && readySeconds >= policy.readyDelay && Mathf.Abs(PlayerMovement.Wrap(targetX - player.transform.position.x)) < .005f && !player.ShotActive && !player.ReplacementFalling)
+            if (fire && readySeconds >= policy.readyDelay && Mathf.Abs(PlayerMovement.Wrap(targetX - player.transform.position.x)) < .005f && !player.Combat.ShotActive && !player.Survival.ReplacementFalling)
             {
-                if (plannedColor != player.ReadyColor || plannedMagic != (player.MagicCharges > 0))
+                if (plannedColor != player.Combat.Colors.ReadyColor || plannedMagic != (player.Combat.MagicCharges > 0))
                 { fire = false; remaining = 0; return; }
-                if (player.Fire()) readySeconds = 0;
+                if (player.Combat.Fire()) readySeconds = 0;
                 fire = false;
                 // Firing cadence must not delay observation of new hazards in flight.
             }
         }
         private void Decide(PlaytestBenchmark policy, bool magic, float hitRate)
         {
-            if (player.ShotActive)
+            if (player.Combat.ShotActive)
             {
                 // Follow the last observed target using the same movement limits as the player.
                 var target = grid.View(trackingId);
@@ -73,7 +73,7 @@ namespace CandyCruisers
                 if (dodge && (Danger(player.transform.position.x) > .1f || Danger(targetX) > .1f)) ChooseSafeLane();
                 return;
             }
-            if (!player.HasFleet) { if (dodge) ChooseSafeLane(); return; }
+            if (!player.Combat.HasFleet) { if (dodge) ChooseSafeLane(); return; }
             var observation = new PlaytestObservation(grid, player);
             float efficiency = magic ? policy.magicEfficiency : policy.normalEfficiency;
             bool attemptHit = random.NextDouble() < hitRate;
@@ -102,7 +102,7 @@ namespace CandyCruisers
                     (!dodge || Danger(center) <= .1f)) targetX = center;
                 trackingOffset = targetX - center;
             }
-            plannedColor = player.ReadyColor; plannedMagic = magic;
+            plannedColor = player.Combat.Colors.ReadyColor; plannedMagic = magic;
             // A safe dodge position is not automatically a firing opportunity. When all
             // lanes are blocked, a shot can still break a shield or advance the color.
             fire = observation.lanes.Count > 0 && (!attemptHit || observation.Best == 0 || chosenKills > 0);
@@ -110,7 +110,7 @@ namespace CandyCruisers
         private void ChooseSafeLane()
         {
             float best = float.PositiveInfinity;
-            foreach (var interval in player.ReachableShotOrigins())
+            foreach (var interval in player.Combat.Colors.ReachableShotOrigins())
             for (float x = interval.x + .03f; x <= interval.y - .03f; x += .15f)
             {
                 float score = Danger(x) * 10 + Mathf.Abs(PlayerMovement.Wrap(x - player.transform.position.x)) * .1f;

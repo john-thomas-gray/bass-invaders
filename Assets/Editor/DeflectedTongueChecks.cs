@@ -26,7 +26,7 @@ namespace CandyCruisers.Editor
                 player.transform.position = new Vector3(blue.transform.position.x, -4.6f, 0);
                 tongue.TryFire(EnemyColor.Red, 10);
                 tongue.Tick(.34f, grid);
-                Check(tongue.IsDeflected && player.Stunned && tongue.Retracting, "Special Blue starts the slow stunned return");
+                Check(tongue.IsDeflected && player.Survival.Stunned && tongue.Retracting, "Special Blue starts the slow stunned return");
                 float beat = player.Music != null ? player.Music.SecondsForBeats(1) : TongueShot.ShieldShockSeconds;
                 Check(Mathf.Abs(tongue.ShockDuration - beat) < .0001f,
                     "Shield electricity lasts one soundtrack beat when the tongue has enough return distance");
@@ -39,7 +39,7 @@ namespace CandyCruisers.Editor
                     ColorDistance(tongue.TipBulb.color, tongue.GetComponent<LineRenderer>().colorGradient.Evaluate(1)) < .01f,
                     "Deflected bulb follows the electrically traversed tongue tip");
                 tongue.Tick(100, grid);
-                Check(!tongue.Active && !player.Stunned, "Even high-level deflection finishes and releases stun");
+                Check(!tongue.Active && !player.Survival.Stunned, "Even high-level deflection finishes and releases stun");
                 tongue.TryFire(EnemyColor.Red, 1);
                 tongue.Tick(.1f);
                 Check(!tongue.IsDeflected && Mathf.Abs(tongue.Length - (1 - 20 * (.1f - 1f / 14))) < .0001f,

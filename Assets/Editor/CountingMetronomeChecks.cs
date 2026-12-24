@@ -29,8 +29,8 @@ namespace CandyCruisers.Editor
                 for (int bars = 1; bars <= FullSetCelebration.MaxRewardBars; bars++)
                 for (float beat = 0; beat < 12; beat += .25f)
                 {
-                    float minimumBarBeats = GameSession.MinimumColorClearBarSequenceBeats(bars);
-                    Check(Mathf.Abs(GameSession.RefillArrivalBeat(beat, minimumBarBeats, full) -
+                    float minimumBarBeats = FleetTransition.MinimumColorClearBarSequenceBeats(bars);
+                    Check(Mathf.Abs(FleetTransition.RefillArrivalBeat(beat, minimumBarBeats, full) -
                         (beat + minimumBarBeats + (full ? 4 : 1))) < .001f,
                         "Metronome refills retain the clear phase without waiting for a measure");
                 }

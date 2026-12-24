@@ -152,7 +152,7 @@ namespace CandyCruisers
             music.Source.ignoreListenerPause = true;
             music.Source.Play();
             music.UpdatePlayback();
-            Player.ControlsLocked = true;
+            Player.Survival.ControlsLocked = true;
         }
 
         private void Update()
@@ -164,7 +164,7 @@ namespace CandyCruisers
             float seconds = Time.deltaTime;
             Elapsed += seconds;
             music.PreviewTime = Elapsed;
-            Player.ControlsLocked = Session.State != GameSession.RunState.Playing ||
+            Player.Survival.ControlsLocked = Session.State != GameSession.RunState.Playing ||
                 !(shotMotion || Selected == Animation.MissileGaze);
             Grid.enabled = false;
             Grid.RefreshSpecials();
@@ -180,10 +180,10 @@ namespace CandyCruisers
             if (shotMotion) TickMotion(seconds);
             if (Session.State != GameSession.RunState.MainMenu)
             {
-                Player.TickSurvival(seconds);
+                Player.Survival.TickSurvival(seconds);
                 Player.Tongue.Tick(seconds, Grid);
-                Player.RefreshColor();
-                Player.RefreshPresentation(Elapsed);
+                Player.Combat.RefreshColor();
+                Player.Combat.RefreshPresentation(Elapsed);
             }
             if (gazeMissile != null)
                 gazeMissile.transform.position = Player.transform.position + new Vector3(
@@ -201,24 +201,24 @@ namespace CandyCruisers
             {
                 if ((int)MenuEntrance < 0)
                 {
-                    float pass = GameSession.MenuWordIntroDuration + 2;
-                    Session.SetMenuEntrancePreview(MenuIntroAnimation.Entrance.FlipRight);
-                    At(pass, () => Session.SetMenuEntrancePreview(MenuIntroAnimation.Entrance.SkidLeft));
-                    At(pass * 2, () => Session.SetMenuEntrancePreview(MenuIntroAnimation.Entrance.TractorBeam));
+                    float pass = MainMenu.MenuWordIntroDuration + 2;
+                    Session.Menu.SetEntrancePreview(MenuIntroAnimation.Entrance.FlipRight);
+                    At(pass, () => Session.Menu.SetEntrancePreview(MenuIntroAnimation.Entrance.SkidLeft));
+                    At(pass * 2, () => Session.Menu.SetEntrancePreview(MenuIntroAnimation.Entrance.TractorBeam));
                     ScenarioSeconds = pass * 3;
                 }
                 else
                 {
-                    Session.SetMenuEntrancePreview(MenuEntrance);
-                    ScenarioSeconds = GameSession.MenuWordIntroDuration + 4;
+                    Session.Menu.SetEntrancePreview(MenuEntrance);
+                    ScenarioSeconds = MainMenu.MenuWordIntroDuration + 4;
                 }
                 return;
             }
             if (Selected == Animation.StartGame)
             {
-                Session.Tick(GameSession.MenuWordIntroDuration);
-                At(1.5f, Session.BeginMenuArrival);
-                ScenarioSeconds = 1.5f + GameSession.MenuArrivalSeconds + 5;
+                Session.Tick(MainMenu.MenuWordIntroDuration);
+                At(1.5f, Session.Menu.BeginArrival);
+                ScenarioSeconds = 1.5f + MainMenu.MenuArrivalSeconds + 5;
                 return;
             }
             Session.StartRun();
@@ -227,8 +227,7 @@ namespace CandyCruisers
             { enemy.gameObject.SetActive(false); Destroy(enemy.gameObject); }
             Grid.BeginColorCycle();
             Grid.enabled = false;
-            foreach (var frame in FindObjectsByType<PlayfieldFrame>(FindObjectsSortMode.None)) frame.Tick(10);
-            Camera.main.GetComponent<GameplayFraming>().TickBackground(10);
+            Camera.main.GetComponent<GameplayFraming>().Background.Tick(10);
             if (IsPerformancePreview)
             {
                 PreparePerformanceScenarios();
@@ -242,7 +241,7 @@ namespace CandyCruisers
                 return;
             }
             if (Selected != Animation.LevelTransitions) Add(Color, 2, 1);
-            Player.RefreshColor();
+            Player.Combat.RefreshColor();
             Grid.GetComponent<EnemyGridMovement>().enabled = false;
             switch (Selected)
             {
@@ -259,7 +258,7 @@ namespace CandyCruisers
                         .Where(c => c != Color && c != OtherColor).Take(2))
                     {
                         var reward = Add(color, 0, 0);
-                        Grid.ClearMatchingChain(reward.Id, color);
+                        Grid.Combat.ClearMatchingChain(reward.Id, color);
                     }
                     if (Session.Progress.FleetsToClear > 1) Session.Progress.RegisterClear(1, true);
                     At(3, () => {
@@ -285,27 +284,27 @@ namespace CandyCruisers
                     {
                         var color = (EnemyColor)i;
                         At(.5f + i * 1.3f, () => { foreach (var enemy in Grid.GetComponentsInChildren<GridEnemy>().Where(e => e.Color == color).ToArray())
-                            if (enemy != null && enemy.isActiveAndEnabled) Grid.ClearMatchingChain(enemy.Id, color); });
+                            if (enemy != null && enemy.isActiveAndEnabled) Grid.Combat.ClearMatchingChain(enemy.Id, color); });
                     }
                     ScenarioSeconds = 11;
                     break;
                 case Animation.ColorClear:
                     Add(Color, 3, 1); Add(Color, 4, 1);
                     Add(OtherColor, 0, 4);
-                    At(.5f, () => Grid.ClearMatchingChain(Grid.Model.At(2, 1).Id, Color));
+                    At(.5f, () => Grid.Combat.ClearMatchingChain(Grid.Model.At(2, 1).Id, Color));
                     break;
                 case Animation.WaveTransition:
                 case Animation.LifeGain:
                     ClearEnemies();
                     for (int i = 0; i < 6; i++) Add((EnemyColor)i, 2, i);
-                    if (Player.TutorialMode) Player.ResetForRun();
-                    while (Player.GrantLife()) { }
+                    if (Player.Survival.TutorialMode) Player.ResetForRun();
+                    while (Player.Survival.GrantLife()) { }
                     if (Selected == Animation.LifeGain)
                     {
                         SpendSpare();
-                        Session.ClearCelebration.BarStarted += color =>
+                        Session.Transition.Celebration.BarStarted += color =>
                         {
-                            var colors = Session.DisplayedColorClearBarColors;
+                            var colors = Session.Hud.DisplayedColorClearBarColors;
                             int index = colors.IndexOf(color);
                             if (index < 0) return;
                             var position = Player.transform.position;
@@ -314,21 +313,21 @@ namespace CandyCruisers
                         };
                     }
                     At(.5f, () => { foreach (var enemy in Grid.GetComponentsInChildren<GridEnemy>().ToArray())
-                        Grid.ClearMatchingChain(enemy.Id, enemy.Color); });
+                        Grid.Combat.ClearMatchingChain(enemy.Id, enemy.Color); });
                     ScenarioSeconds = (Selected == Animation.LifeGain ? 18 : 6) * music.BeatDuration + 4;
                     break;
                 case Animation.LifeLoss:
-                    At(.5f, () => { Player.ControlsLocked = false; Player.Hit(); });
+                    At(.5f, () => { Player.Survival.ControlsLocked = false; Player.Survival.Hit(); });
                     break;
                 case Animation.ComboBreak:
-                    At(.5f, () => Session.ComboBreak.Begin(8, EnemyPalette.Get(Color)));
+                    At(.5f, () => Session.Hud.ComboBreak.Begin(8, EnemyPalette.Get(Color)));
                     break;
                 case Animation.GameOver:
                     Session.Progress.RegisterClear(12, false);
-                    if (Player.TutorialMode) Player.ResetForRun();
-                    for (int i = Player.ExtraLives; i > 0; i--) SpendSpare();
-                    At(.5f, () => { Player.ControlsLocked = false; Player.Hit(true); });
-                    ScenarioSeconds = GameSession.GameOverBlackoutBeats * music.BeatDuration + PlayerMeltDeath.Duration + 4;
+                    if (Player.Survival.TutorialMode) Player.ResetForRun();
+                    for (int i = Player.Survival.ExtraLives; i > 0; i--) SpendSpare();
+                    At(.5f, () => { Player.Survival.ControlsLocked = false; Player.Survival.Hit(true); });
+                    ScenarioSeconds = GameOverPresentation.BlackoutBeats * music.BeatDuration + PlayerMeltDeath.Duration + 4;
                     break;
                 case Animation.RedShot:
                     ClearEnemies();
@@ -367,7 +366,7 @@ namespace CandyCruisers
                     var orange = Add(EnemyColor.Orange, 2, 1);
                     Add(EnemyColor.Red, 1, 1); Add(EnemyColor.Green, 3, 1); Add(EnemyColor.Purple, 2, 2);
                     Add(EnemyColor.Blue, 5, 4);
-                    At(.5f, () => Grid.ClearMatchingChain(orange.Id, EnemyColor.Orange));
+                    At(.5f, () => Grid.Combat.ClearMatchingChain(orange.Id, EnemyColor.Orange));
                     break;
                 case Animation.MissileGaze:
                     Player.transform.position = Vector3.zero;
@@ -380,15 +379,15 @@ namespace CandyCruisers
                     {
                         float angle = 45 + i * 90;
                         At(7 + i * 4, () => { Player.ResetForRun(); Player.transform.position = Vector3.zero;
-                            Player.ControlsLocked = false;
+                            Player.Survival.ControlsLocked = false;
                             var direction = Quaternion.Euler(0, 0, angle) * Vector3.up;
                             LaunchMissile(Player.HitBounds.center + direction * 2, -direction); });
                     }
-                    Player.PlayerHit += () => MissileHits++;
+                    Player.Survival.PlayerHit += () => MissileHits++;
                     ScenarioSeconds = 23;
                     break;
             }
-            Player.ControlsLocked = true;
+            Player.Survival.ControlsLocked = true;
         }
 
         private EnemyColor OtherColor => Color == EnemyColor.Red ? EnemyColor.Blue : EnemyColor.Red;
@@ -403,7 +402,7 @@ namespace CandyCruisers
             {
                 Add(EnemyColor.Orange, 5, 0);
                 var primer = Add(EnemyColor.Yellow, 0, 0);
-                Grid.ClearMatchingChain(primer.Id, primer.Color);
+                Grid.Combat.ClearMatchingChain(primer.Id, primer.Color);
             }
             bool deflection = Selected == Animation.ShieldDeflection;
             float windup = deflection ? music.SecondsForBeats(EnemyAbilities.ShieldTraceBeats) + .15f : .65f;
@@ -413,7 +412,7 @@ namespace CandyCruisers
                 int context = i;
                 float start = .5f + i * spacing;
                 At(start, () => BeginShotContext(context, windup - .65f));
-                At(start + windup, () => { Player.ControlsLocked = false; if (Player.Fire()) ShotsFired++; });
+                At(start + windup, () => { Player.Survival.ControlsLocked = false; if (Player.Combat.Fire()) ShotsFired++; });
             }
             ScenarioSeconds = .5f + 5 * spacing;
         }
@@ -428,7 +427,7 @@ namespace CandyCruisers
                 {
                     for (int column = 0; column < 6; column++) Add(EnemyColor.Blue, column, 8);
                     Add(EnemyColor.Red, 5, 9);
-                    Player.PrepareNextWave(new[] { EnemyColor.Red }, EnemyColor.Red);
+                    Player.Combat.Colors.PrepareNextWave(new[] { EnemyColor.Red }, EnemyColor.Red);
                 }
                 else { Add(Color, 0, 0); Add(OtherColor, 5, 0); }
             }
@@ -441,7 +440,7 @@ namespace CandyCruisers
                         Add(colors[group], col, 5 - group * 3);
             }
             Grid.RefreshSpecials();
-            Player.RefreshColor();
+            Player.Combat.RefreshColor();
             float center = Grid.transform.TransformPoint(Grid.CellPosition(2, 5)).x;
             float offset = context == 0 ? 0 : context == 2 ? .78f : -.78f;
             Player.transform.position = new Vector3(center + offset, Player.transform.position.y);
@@ -453,7 +452,7 @@ namespace CandyCruisers
             float axis = motionContext == 0 || age < 0 || age > 1.5f ? 0 :
                 motionContext == 2 ? -1 : motionContext == 3 && age >= .78f ? 0 :
                 motionContext == 4 && age >= .78f ? -1 : 1;
-            Player.ControlsLocked = false;
+            Player.Survival.ControlsLocked = false;
             Player.Move(axis * .24f, seconds);
         }
 
@@ -555,7 +554,7 @@ namespace CandyCruisers
             {
                 if (!summonOverrideHeld) { SpawnOverride.Enabled = enabled; SpawnOverride.Types = types; }
             }
-            Player.RefreshColor();
+            Player.Combat.RefreshColor();
         }
 
         private void ImitateColor(EnemyColor color, bool special)
@@ -625,10 +624,10 @@ namespace CandyCruisers
 
         private void SpendSpare()
         {
-            Player.ControlsLocked = false;
-            Player.Hit(true);
-            Player.TickSurvival(4);
-            Player.ControlsLocked = true;
+            Player.Survival.ControlsLocked = false;
+            Player.Survival.Hit(true);
+            Player.Survival.TickSurvival(4);
+            Player.Survival.ControlsLocked = true;
         }
 
         private void FireMissile(GridEnemy enemy)

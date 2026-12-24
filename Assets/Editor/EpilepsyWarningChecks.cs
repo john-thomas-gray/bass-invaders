@@ -10,18 +10,18 @@ namespace CandyCruisers.Editor
     {
         public static void Run()
         {
-            Check(GameSession.EpilepsyWarningTitle.Contains("WARNING") &&
-                GameSession.EpilepsyWarningMessage.Contains("photosensitive epilepsy") &&
-                GameSession.EpilepsyWarningMessage.Contains("consult a doctor"),
+            Check(OpeningWarning.EpilepsyWarningTitle.Contains("WARNING") &&
+                OpeningWarning.EpilepsyWarningMessage.Contains("photosensitive epilepsy") &&
+                OpeningWarning.EpilepsyWarningMessage.Contains("consult a doctor"),
                 "Opening warning uses standard photosensitive-epilepsy language");
             foreach (var size in new[] { new Vector2(237, 356), new Vector2(289, 625), new Vector2(625, 289),
                 new Vector2(540, 960), new Vector2(1280, 720), new Vector2(1920, 1080) })
             {
-                var warning = GameSession.EpilepsyWarningRect(size.x, size.y);
-                var title = GameSession.EpilepsyWarningTitleRect(size.x, size.y);
-                var message = GameSession.EpilepsyWarningMessageRect(size.x, size.y);
-                var proceed = GameSession.EpilepsyWarningButtonRect(size.x, size.y, false);
-                var disable = GameSession.EpilepsyWarningButtonRect(size.x, size.y, true);
+                var warning = OpeningWarning.EpilepsyWarningRect(size.x, size.y);
+                var title = OpeningWarning.EpilepsyWarningTitleRect(size.x, size.y);
+                var message = OpeningWarning.EpilepsyWarningMessageRect(size.x, size.y);
+                var proceed = OpeningWarning.EpilepsyWarningButtonRect(size.x, size.y, false);
+                var disable = OpeningWarning.EpilepsyWarningButtonRect(size.x, size.y, true);
                 Check(warning.xMin >= 0 && warning.xMax <= size.x && warning.yMin >= 0 && warning.yMax <= size.y &&
                     title.x == warning.x && title.width == warning.width && title.y == warning.y &&
                     message.x == warning.x && message.width == warning.width && message.yMin > title.yMax &&
@@ -38,42 +38,40 @@ namespace CandyCruisers.Editor
         {
             Check(Application.isPlaying && session.State == GameSession.RunState.MainMenu,
                 "Warning checks run in the live opening menu");
-            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
-            var shown = typeof(GameSession).GetField("epilepsyWarningShown", BindingFlags.NonPublic | BindingFlags.Static);
-            var pointer = typeof(GameSession).GetMethod("ActivateMenuTouch", flags);
+            var shown = typeof(OpeningWarning).GetField("epilepsyWarningShown", BindingFlags.NonPublic | BindingFlags.Static);
             var music = session.GetComponent<GameplayMusicPlayer>();
-            float menuElapsed = session.MenuTitleIntroElapsed;
+            float menuElapsed = session.Menu.TitleIntroElapsed;
             void ResetWarning()
             {
                 shown.SetValue(null, false);
-                Check(session.OpeningWarningActive && !music.ShouldPlayMusic, "Warning blocks playback before dismissal");
+                Check(session.Warning.Active && !music.ShouldPlayMusic, "Warning blocks playback before dismissal");
             }
             void CheckDismissed()
             {
-                Check(!session.OpeningWarningActive && session.State == GameSession.RunState.MainMenu &&
-                    !session.MenuArriving && session.MenuTitleIntroElapsed == menuElapsed && session.BlocksGameplayInput &&
+                Check(!session.Warning.Active && session.State == GameSession.RunState.MainMenu &&
+                    !session.Menu.Arriving && session.Menu.TitleIntroElapsed == menuElapsed && session.BlocksGameplayInput &&
                     music.ShouldPlayMusic, "Dismissal releases music without starting the menu or gameplay");
                 // Returning players can skip the intro, so a leaked dismissal event is visible here.
-                var firstLaunch = session.FirstLaunchIntro;
-                var firstLaunchProperty = typeof(GameSession).GetProperty("FirstLaunchIntro");
+                var firstLaunch = session.Menu.FirstLaunchIntro;
+                var firstLaunchProperty = typeof(MainMenu).GetProperty("FirstLaunchIntro");
                 try
                 {
-                    firstLaunchProperty.SetValue(session, false);
+                    firstLaunchProperty.SetValue(session.Menu, false);
                     foreach (var key in new[] { KeyCode.Space, KeyCode.Return, KeyCode.KeypadEnter })
-                        session.HandleMenuKey(key);
-                    pointer.Invoke(session, new object[] { Vector2.zero });
-                    Check(session.MenuTitleIntroElapsed == menuElapsed && !session.MenuArriving,
+                        session.MenuInput.HandleKey(key);
+                    session.MenuInput.ActivateTouch(Vector2.zero);
+                    Check(session.Menu.TitleIntroElapsed == menuElapsed && !session.Menu.Arriving,
                         "Warning dismissal cannot also skip the title intro or start gameplay in the same frame");
                 }
-                finally { firstLaunchProperty.SetValue(session, firstLaunch); }
+                finally { firstLaunchProperty.SetValue(session.Menu, firstLaunch); }
             }
             foreach (var key in new[] { KeyCode.Space, KeyCode.Return, KeyCode.KeypadEnter })
             {
                 ResetWarning();
-                Check(!session.HandleMenuKey(KeyCode.P) && !session.HandleMenuKey(KeyCode.R) &&
-                    !session.HandleMenuKey(KeyCode.Escape) && session.OpeningWarningActive, "Other menu shortcuts leave the warning visible");
+                Check(!session.MenuInput.HandleKey(KeyCode.P) && !session.MenuInput.HandleKey(KeyCode.R) &&
+                    !session.MenuInput.HandleKey(KeyCode.Escape) && session.Warning.Active, "Other menu shortcuts leave the warning visible");
                 session.Tick(.1f);
-                Check(session.HandleMenuKey(key), "Skip key is consumed: " + key);
+                Check(session.MenuInput.HandleKey(key), "Skip key is consumed: " + key);
                 CheckDismissed();
             }
             bool previousMobile = GameSession.ForceMobileMenuForTests;
@@ -88,17 +86,17 @@ namespace CandyCruisers.Editor
                     foreach (var point in new[] { Vector2.zero, new Vector2(Screen.width - 1, Screen.height - 1) })
                     {
                         ResetWarning();
-                        Check((bool)pointer.Invoke(session, new object[] { point }) && session.OpeningWarningActive,
+                        Check(session.MenuInput.ActivateTouch(point) && session.Warning.Active,
                             "Clicks and taps outside the buttons leave the warning visible");
                     }
                     foreach (bool disable in new[] { false, true })
                     {
                         ResetWarning();
-                        var button = GameSession.EpilepsyWarningButtonRect(safe.width / scale, safe.height / scale, disable);
+                        var button = OpeningWarning.EpilepsyWarningButtonRect(safe.width / scale, safe.height / scale, disable);
                         var guiPoint = (origin + button.center) * scale;
                         var point = new Vector2(guiPoint.x, Screen.height - guiPoint.y);
                         var metronome = MetronomeSettings.VisualEnabled;
-                        Check((bool)pointer.Invoke(session, new object[] { point }), "Both buttons consume pointer input");
+                        Check(session.MenuInput.ActivateTouch(point), "Both buttons consume pointer input");
                         CheckDismissed();
                         Check(MetronomeSettings.VisualEnabled == metronome,
                             "Neither choice changes the visual effects setting");
@@ -108,12 +106,12 @@ namespace CandyCruisers.Editor
             finally { GameSession.ForceMobileMenuForTests = previousMobile; }
             ResetWarning();
             session.Tick(3600);
-            Check(session.OpeningWarningActive && session.MenuTitleIntroElapsed == menuElapsed,
+            Check(session.Warning.Active && session.Menu.TitleIntroElapsed == menuElapsed,
                 "Warning waits indefinitely without advancing the main screen");
-            session.HandleMenuKey(KeyCode.Return);
+            session.MenuInput.HandleKey(KeyCode.Return);
             CheckDismissed();
             session.Tick(0);
-            Check(!session.OpeningWarningActive, "Completed warning stays dismissed");
+            Check(!session.Warning.Active, "Completed warning stays dismissed");
             Debug.Log("Epilepsy warning runtime checks passed: both choices, desktop and mobile pointer input, input isolation, music release and no timeout.");
         }
 
@@ -141,32 +139,31 @@ namespace CandyCruisers.Editor
                 {
                     RunRuntime(session);
                     dismissedFrame = Time.frameCount;
-                    introAtDismissal = session.MenuTitleIntroElapsed;
+                    introAtDismissal = session.Menu.TitleIntroElapsed;
                     return;
                 }
                 if (Time.frameCount <= dismissedFrame) return;
                 if (Time.frameCount == dismissedFrame + 1)
                 {
-                    float age = session.MenuTitleIntroElapsed;
-                    session.HandleMenuKey(KeyCode.Return);
-                    typeof(GameSession).GetMethod("ActivateMenuTouch", BindingFlags.NonPublic | BindingFlags.Instance)
-                        .Invoke(session, new object[] { Vector2.zero });
-                    Check(session.MenuTitleIntroElapsed == age && !session.MenuArriving,
+                    float age = session.Menu.TitleIntroElapsed;
+                    session.MenuInput.HandleKey(KeyCode.Return);
+                    session.MenuInput.ActivateTouch(Vector2.zero);
+                    Check(session.Menu.TitleIntroElapsed == age && !session.Menu.Arriving,
                         "The next frame also consumes lingering dismissal input without skipping the animation");
                     return;
                 }
-                Check(session.MenuTitleIntroElapsed > introAtDismissal &&
-                    session.MenuTitleIntroElapsed < GameSession.MenuWordIntroDuration && !session.MenuArriving,
+                Check(session.Menu.TitleIntroElapsed > introAtDismissal &&
+                    session.Menu.TitleIntroElapsed < MainMenu.MenuWordIntroDuration && !session.Menu.Arriving,
                     "Title animation advances normally after the warning closes");
-                var firstLaunch = session.FirstLaunchIntro;
+                var firstLaunch = session.Menu.FirstLaunchIntro;
                 try
                 {
-                    typeof(GameSession).GetProperty("FirstLaunchIntro").SetValue(session, false);
-                    session.HandleMenuKey(KeyCode.Return);
-                    Check(session.MenuTitleIntroElapsed == GameSession.MenuWordIntroDuration && !session.MenuArriving,
+                    typeof(MainMenu).GetProperty("FirstLaunchIntro").SetValue(session.Menu, false);
+                    session.MenuInput.HandleKey(KeyCode.Return);
+                    Check(session.Menu.TitleIntroElapsed == MainMenu.MenuWordIntroDuration && !session.Menu.Arriving,
                         "A fresh activation can still intentionally skip the intro after the guard expires");
                 }
-                finally { typeof(GameSession).GetProperty("FirstLaunchIntro").SetValue(session, firstLaunch); }
+                finally { typeof(MainMenu).GetProperty("FirstLaunchIntro").SetValue(session.Menu, firstLaunch); }
                 Debug.Log("Warning-to-title frame checks passed: dismissal isolated, intro advances, intentional skip preserved.");
                 SessionState.SetBool(PendingKey, false);
                 EditorApplication.Exit(0);

@@ -51,10 +51,10 @@ namespace CandyCruisers.Editor
                 // Fire upward from below: the lower, isolated Red is hit first.
                 Add(grid, sprite, EnemyColor.Blue, 0, 4);
                 shotObject.transform.position = new Vector3(far.transform.position.x, -4, 0);
-                Check(grid.FindMatchingHit(shotObject.transform.position, 0, 12, EnemyColor.Red, 0.055f, out int id, out _)
+                Check(grid.Combat.FindMatchingHit(shotObject.transform.position, 0, 12, EnemyColor.Red, 0.055f, out int id, out _)
                     && id == far.Id, "Nearest matching target despite mismatched blocker");
                 root.transform.position += Vector3.right;
-                Check(!grid.FindMatchingHit(shotObject.transform.position, 0, 12, EnemyColor.Red, 0.055f, out _, out _), "Hit queries follow moving grid");
+                Check(!grid.Combat.FindMatchingHit(shotObject.transform.position, 0, 12, EnemyColor.Red, 0.055f, out _, out _), "Hit queries follow moving grid");
                 root.transform.position -= Vector3.right;
                 var tongue = shotObject.GetComponent<TongueShot>();
                 Check(tongue.TryFire(EnemyColor.Red, 12), "Fixture fires");

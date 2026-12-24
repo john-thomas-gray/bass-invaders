@@ -103,36 +103,36 @@ namespace CandyCruisers.Editor
         private static void Present(GameSession session, PlayerMovement player, GameplayMusicPlayer music, int index)
         {
             music.PreviewTime = Beats[index] * .5f;
-            typeof(PlayerMovement).GetProperty("ReadyColor").SetValue(player, EnemyColor.Green);
-            typeof(PlayerMovement).GetProperty("MagicCharges").SetValue(player, index >= 2 ? 1 : 0);
+            typeof(PlayerColorSelection).GetProperty("ReadyColor").SetValue(player.Combat.Colors, EnemyColor.Green);
+            typeof(PlayerCombat).GetProperty("MagicCharges").SetValue(player.Combat, index >= 2 ? 1 : 0);
             if (index == 4)
             {
                 Check(player.Tongue.TryFire(EnemyColor.Green, 1, true), "Preview starts an active magic shot");
-                typeof(PlayerMovement).GetProperty("MagicCharges").SetValue(player, 0);
+                typeof(PlayerCombat).GetProperty("MagicCharges").SetValue(player.Combat, 0);
             }
-            player.RefreshPresentation(0);
-            player.LifeIcons.Tick(0, music);
+            player.Combat.RefreshPresentation(0);
+            player.Survival.LifeIcons.Tick(0, music);
             var character = CharacterVisuals.Ensure(player.gameObject);
             character.RefreshBeat(Beats[index], true);
             bool onBeat = Beats[index] == Mathf.Floor(Beats[index]);
-            Check((player.LifeIcons.Choreography.Scale > 1) == onBeat &&
+            Check((player.Survival.LifeIcons.Choreography.Scale > 1) == onBeat &&
                 Mathf.Abs(character.BeatScale - (1 + .09f * GameplayMusicPlayer.BeatPulse(Beats[index], true))) < .0001f,
                 "Extra lives follow the main beat while the player keeps its separate beat");
-            var restingBar = new Rect(0, 0, 100, GameSession.LevelProgressBaseHeight);
-            Check((GameSession.LevelProgressSolidRect(restingBar, GameplayMusicPlayer.BeatPulse(Beats[index])).height > restingBar.height) == onBeat,
+            var restingBar = new Rect(0, 0, 100, GameplayHud.LevelProgressBaseHeight);
+            Check((GameplayHud.LevelProgressSolidRect(restingBar, GameplayMusicPlayer.BeatPulse(Beats[index])).height > restingBar.height) == onBeat,
                 "Ordinary progress pulses with the extra lives and text");
             var frame = UnityEngine.Object.FindFirstObjectByType<PlayfieldFrame>();
             frame.RefreshBeat(Beats[index]);
-            Check(session.GameplayTextColor == player.AccentColor && session.ComboColor == player.DisplayColor,
+            Check(session.Hud.GameplayTextColor == player.Combat.AccentColor && session.Hud.ComboColor == player.Combat.DisplayColor,
                 "Rendered text uses the current player color");
             if (index >= 2)
             {
                 var edge = frame.GetComponent<LineRenderer>().startColor;
                 // LineRenderer stores its colors at eight-bit precision.
-                Check(Mathf.Abs(edge.r - session.GameplayTextColor.r) < .005f &&
-                    Mathf.Abs(edge.g - session.GameplayTextColor.g) < .005f &&
-                    Mathf.Abs(edge.b - session.GameplayTextColor.b) < .005f, "Magic text and border share the same hue: frame " +
-                    index + ", fleet " + session.Fleet.Count + ", edge " + edge + ", text " + session.GameplayTextColor);
+                Check(Mathf.Abs(edge.r - session.Hud.GameplayTextColor.r) < .005f &&
+                    Mathf.Abs(edge.g - session.Hud.GameplayTextColor.g) < .005f &&
+                    Mathf.Abs(edge.b - session.Hud.GameplayTextColor.b) < .005f, "Magic text and border share the same hue: frame " +
+                    index + ", fleet " + session.Fleet.Count + ", edge " + edge + ", text " + session.Hud.GameplayTextColor);
             }
         }
 

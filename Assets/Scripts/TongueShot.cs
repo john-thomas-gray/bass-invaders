@@ -277,11 +277,11 @@ namespace CandyCruisers
                     // Pierce successive rows, but never directly hit both sides of a gutter.
                     // Keep the selected rows across frames; chain clears still propagate normally.
                     bool clearedFleet = false;
-                    while (grid.FindMatchingHit(transform.position, travel, nextLength,
+                    while (grid.Combat.FindMatchingHit(transform.position, travel, nextLength,
                         ShotColor, MagicHitRadius, out int magicId, out float magicHitLength, true, magicHitRows))
                     {
                         magicHitRows.Add(grid.View(magicId).Row);
-                        MagicMultiplier += grid.ClearMagicChain(magicId, MagicMultiplier);
+                        MagicMultiplier += grid.Combat.ClearMagicChain(magicId, MagicMultiplier);
                         if (!Active) return;
                         if (grid.Fleet.Count == 0)
                         {
@@ -302,16 +302,16 @@ namespace CandyCruisers
                 {
                     bool stopped = false;
                     // Reveals do not stop extension; keep sweeping for a real matching enemy.
-                    while (grid != null && grid.FindMatchingHit(transform.position, travel, nextLength,
+                    while (grid != null && grid.Combat.FindMatchingHit(transform.position, travel, nextLength,
                         ShotColor, NormalHitRadius, out int id, out float hitLength))
                     {
-                        var result = grid.ResolveTongueHit(id, ShotColor);
+                        var result = grid.Combat.ResolveTongueHit(id, ShotColor);
                         if (!Active) return;
-                        RevealedYellow |= result == EnemyGrid.TongueHitResult.Revealed;
-                        if (result == EnemyGrid.TongueHitResult.PassThrough || result == EnemyGrid.TongueHitResult.Revealed) continue;
-                        HitRegularShield = result == EnemyGrid.TongueHitResult.ShieldAbsorbed;
+                        RevealedYellow |= result == EnemyGridCombat.TongueHitResult.Revealed;
+                        if (result == EnemyGridCombat.TongueHitResult.PassThrough || result == EnemyGridCombat.TongueHitResult.Revealed) continue;
+                        HitRegularShield = result == EnemyGridCombat.TongueHitResult.ShieldAbsorbed;
                         seconds -= (hitLength - travel) / extensionRate;
-                        if (result == EnemyGrid.TongueHitResult.Deflected)
+                        if (result == EnemyGridCombat.TongueHitResult.Deflected)
                         {
                             deflectedRetractSpeed = DeflectedReturnSpeed(grid.GetComponent<GameSession>()?.Progress.Level ?? 1);
                             BeginShock(hitLength, grid.GetComponent<GameplayMusicPlayer>());

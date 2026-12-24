@@ -125,8 +125,8 @@ namespace CandyCruisers.Editor
                     if (index == 0)
                     {
                         leaderboard = LeaderboardSnapshot();
-                        hadIntroPreference = PlayerPrefs.HasKey(GameSession.MenuIntroSeenKey);
-                        introPreference = PlayerPrefs.GetInt(GameSession.MenuIntroSeenKey, 0);
+                        hadIntroPreference = PlayerPrefs.HasKey(MainMenu.MenuIntroSeenKey);
+                        introPreference = PlayerPrefs.GetInt(MainMenu.MenuIntroSeenKey, 0);
                     }
                     stage.Selected = Animations[index];
                     // Idle's progress assertion needs an authored level with multiple fleets.
@@ -179,19 +179,19 @@ namespace CandyCruisers.Editor
                         previewClock.Source.Stop();
                         Check(previewClock.BeatClockRunning, "Preview beats do not depend on a hardware audio voice staying active");
                     }
-                    stage.Player.ShotAccepted += () => { if (stage.Player.Tongue.IsMagic) magicShots++; };
+                    stage.Player.Combat.ShotAccepted += () => { if (stage.Player.Tongue.IsMagic) magicShots++; };
                     stage.Player.Tongue.Deflected += () => deflections++;
-                    stage.Grid.ColorCleared += _ => clears++;
+                    stage.Grid.Combat.ColorCleared += _ => clears++;
                     stage.Player.Tongue.RetractionStarted += () =>
                     {
-                        returnTint = !stage.Player.Tongue.IsDeflected && stage.Player.MagicCharges == 0 ?
+                        returnTint = !stage.Player.Tongue.IsDeflected && stage.Player.Combat.MagicCharges == 0 ?
                             stage.Player.Tongue.GetComponent<LineRenderer>().startColor : (Color?)null;
                     };
-                    stage.Player.ShotCompleted += _ =>
+                    stage.Player.Combat.ShotCompleted += _ =>
                     {
-                        if (returnTint.HasValue && stage.Player.ReadyColor.HasValue)
+                        if (returnTint.HasValue && stage.Player.Combat.Colors.ReadyColor.HasValue)
                         {
-                            Check(Vector4.Distance(returnTint.Value, EnemyPalette.Get(stage.Player.ReadyColor.Value)) < .01f,
+                            Check(Vector4.Distance(returnTint.Value, EnemyPalette.Get(stage.Player.Combat.Colors.ReadyColor.Value)) < .01f,
                                 "Retracting tongue previews the actual next player color");
                             returns++;
                         }
@@ -210,7 +210,7 @@ namespace CandyCruisers.Editor
                     }
                     if (stage.Selected == AnimationPreviewStage.Animation.StartGame)
                         Check(stage.Session.State == GameSession.RunState.MainMenu &&
-                            stage.Session.MenuTitleIntroElapsed >= GameSession.MenuWordIntroDuration,
+                            stage.Session.Menu.TitleIntroElapsed >= MainMenu.MenuWordIntroDuration,
                             "Start Game starts from the fully arrived idle menu");
                 }
                 if (stage.IsPerformancePreview && stage.Selected != AnimationPreviewStage.Animation.PerformanceSuite && !performanceCaptured)
@@ -229,9 +229,9 @@ namespace CandyCruisers.Editor
                     CheckShieldScenario(stage);
                 if (stage.Elapsed < .8f) return;
                 if (stage.Selected == AnimationPreviewStage.Animation.MenuArrival &&
-                    stage.Session.MenuTitleIntroElapsed >= MenuIntroAnimation.CharacterStart &&
-                    stage.Session.MenuTitleIntroElapsed < MenuIntroAnimation.Duration)
-                    menuEntrances.Add(stage.Session.MenuEntrance);
+                    stage.Session.Menu.TitleIntroElapsed >= MenuIntroAnimation.CharacterStart &&
+                    stage.Session.Menu.TitleIntroElapsed < MenuIntroAnimation.Duration)
+                    menuEntrances.Add(stage.Session.Menu.Entrance);
                 if (stage.Selected == AnimationPreviewStage.Animation.GreenTempo)
                     foreach (var enemy in stage.Grid.GetComponentsInChildren<GridEnemy>())
                     {
@@ -239,7 +239,7 @@ namespace CandyCruisers.Editor
                             enemy.GetComponentsInChildren<MeshRenderer>().Any(renderer => renderer.enabled &&
                                 Vector3.Dot(renderer.transform.parent.right, Vector3.up) > .99f);
                     }
-                sawWaveGain |= stage.Player.LifeIcons.Gain.Active && stage.Session.ClearCelebration.Active;
+                sawWaveGain |= stage.Player.Survival.LifeIcons.Gain.Active && stage.Session.Transition.Celebration.Active;
                 if (stage.Selected == AnimationPreviewStage.Animation.YellowImitation)
                     sawDisguiseHold |= stage.Grid.GetComponentsInChildren<EnemyAbilities>().Any(ability =>
                         ability.IsDisguised && !ability.IsTransforming && Vector4.Distance(
@@ -250,15 +250,15 @@ namespace CandyCruisers.Editor
                     music.Source.clip.name == "Animation Preview Clock" && music.BeatClockRunning && music.Source.volume == 0,
                     $"Preview clock follows scaled time without playing a real track: {stage.Selected}, elapsed={stage.Elapsed}, beat={music.BeatPosition}, playing={music.Source.isPlaying}, clip={music.Source.clip?.name}, volume={music.Source.volume}");
                 if (!triggerChecked && stage.Selected == AnimationPreviewStage.Animation.LifeLoss)
-                    Check(stage.Player.ExtraLives == PlayerMovement.StartingExtraLives - 1 && stage.Player.LifeIcons.Active,
+                    Check(stage.Player.Survival.ExtraLives == PlayerSurvival.StartingExtraLives - 1 && stage.Player.Survival.LifeIcons.Active,
                         "Life loss begins without playing through a run");
                 if (!triggerChecked && stage.Selected == AnimationPreviewStage.Animation.ComboBreak)
-                    Check(stage.Session.ComboBreak.Active, "Combo break uses the live animation");
+                    Check(stage.Session.Hud.ComboBreak.Active, "Combo break uses the live animation");
                 if (stage.Selected == AnimationPreviewStage.Animation.GameOver)
                 {
-                    if (stage.Elapsed < .6f + stage.Session.GameOverBlackoutSeconds +
-                        PlayerMeltDeath.Duration + GameSession.GameOverTitleFadeSeconds) return;
-                    Check(stage.Session.GameOverTitleReady && stage.Session.LastLeaderboardRank == 0,
+                    if (stage.Elapsed < .6f + stage.Session.GameOver.BlackoutSeconds +
+                        PlayerMeltDeath.Duration + GameOverPresentation.TitleFadeSeconds) return;
+                    Check(stage.Session.GameOver.TitleReady && stage.Session.LastLeaderboardRank == 0,
                         "Full death sequence completes without recording a score");
                     Check(LeaderboardSnapshot() == leaderboard, "Preview leaves leaderboard entries unchanged");
                 }
@@ -276,7 +276,7 @@ namespace CandyCruisers.Editor
                     Check(stage.ShotsFired == 5 && returns == 5 && magicShots == 0,
                         "All five ordinary shot contexts finish through the real next-color path");
                 if (stage.Selected == AnimationPreviewStage.Animation.MagicTongue)
-                    Check(stage.ShotsFired == 5 && magicShots == 5 && clears >= 5 && stage.Player.MagicCharges == 0,
+                    Check(stage.ShotsFired == 5 && magicShots == 5 && clears >= 5 && stage.Player.Combat.MagicCharges == 0,
                         "Magic shots clear singles and multiple groups, then the final miss depowers magic");
                 if (stage.Selected == AnimationPreviewStage.Animation.ShieldDeflection)
                     Check(stage.ShotsFired == 5 && deflections == 5, "All five shot contexts hit the live shield");
@@ -293,8 +293,8 @@ namespace CandyCruisers.Editor
                 if (stage.Selected == AnimationPreviewStage.Animation.MissileGaze)
                     Check(stage.MissileHits == 4, "Four angled missiles actually collide with the player");
                 if (stage.Selected == AnimationPreviewStage.Animation.MenuArrival)
-                    Check(stage.Session.State == GameSession.RunState.MainMenu && !stage.Session.MenuArriving &&
-                        menuEntrances.Count == 3 && !stage.Session.FirstLaunchIntro,
+                    Check(stage.Session.State == GameSession.RunState.MainMenu && !stage.Session.Menu.Arriving &&
+                        menuEntrances.Count == 3 && !stage.Session.Menu.FirstLaunchIntro,
                         "Menu Arrival visibly plays all three entrances in one preview and never starts gameplay");
                 if (stage.Selected == AnimationPreviewStage.Animation.StartGame)
                     Check(stage.Session.State == GameSession.RunState.Playing && stage.Grid.Model.Count > 0,
@@ -303,12 +303,12 @@ namespace CandyCruisers.Editor
                     Check(stage.Session.Progress.LevelCatalog != null &&
                         stage.Session.Progress.ActiveLevelProgressFraction > 0 && stage.Session.Progress.ActiveLevelProgressFraction < 1 &&
                         Enum.GetValues(typeof(EnemyColor)).Cast<EnemyColor>().Count(stage.Grid.HasColorClearBar) >= 2 &&
-                        !stage.Player.CelebrationColor.HasValue, "Idle includes completed-fleet progress, powered bars and unmasked beat colors");
+                        !stage.Player.Combat.CelebrationColor.HasValue, "Idle includes completed-fleet progress, powered bars and unmasked beat colors");
                 if (stage.Selected == AnimationPreviewStage.Animation.WaveTransition || stage.Selected == AnimationPreviewStage.Animation.LifeGain)
                 {
                     Check(stage.Session.State == GameSession.RunState.Playing && stage.Grid.Model.Count > 0,
                         "Wave preview completes its bars and spawns the next fleet");
-                    Check(stage.Player.ExtraLives == PlayerMovement.MaxExtraLives && !stage.Player.LifeIcons.Gain.Active,
+                    Check(stage.Player.Survival.ExtraLives == PlayerSurvival.MaxExtraLives && !stage.Player.Survival.LifeIcons.Gain.Active,
                         "Wave reward travels to the tally as part of the actual clear sequence");
                     Check(sawWaveGain == (stage.Selected == AnimationPreviewStage.Animation.LifeGain),
                         "Only the life-gain preview includes the bounce mini-game reward");
@@ -381,7 +381,7 @@ namespace CandyCruisers.Editor
                 Check(stage.PerformanceDetachedMimics == 15 && stage.PerformanceConvertedMimics == 10 && stage.ImitationsShown == 40,
                     $"Mimic scenario copies, disconnects, reconnects and converts real actors: detached={stage.PerformanceDetachedMimics}, converted={stage.PerformanceConvertedMimics}, copies={stage.ImitationsShown}");
             if ((expected & 16) != 0)
-                Check(stage.PerformanceReachabilityEvents == 6 && stage.Player.ReadyColor == EnemyColor.Red,
+                Check(stage.PerformanceReachabilityEvents == 6 && stage.Player.Combat.Colors.ReadyColor == EnemyColor.Red,
                     "Reachability scenario moves actors, opens lanes, promotes shields and restores the exposed color");
             foreach (AnimationPreviewStage.PerformanceIssue issue in Enum.GetValues(typeof(AnimationPreviewStage.PerformanceIssue)))
                 if (issue != AnimationPreviewStage.PerformanceIssue.None && (expected & 1 << ((int)issue - 1)) != 0)
@@ -444,8 +444,8 @@ namespace CandyCruisers.Editor
             else if (transportPhase == 8 && stage.Elapsed > .8f)
             {
                 Check(stage.FleetSignature != fleetBefore, "Fleet replays vary configurations while preserving every variant");
-                Check(PlayerPrefs.HasKey(GameSession.MenuIntroSeenKey) == hadIntroPreference &&
-                    PlayerPrefs.GetInt(GameSession.MenuIntroSeenKey, 0) == introPreference,
+                Check(PlayerPrefs.HasKey(MainMenu.MenuIntroSeenKey) == hadIntroPreference &&
+                    PlayerPrefs.GetInt(MainMenu.MenuIntroSeenKey, 0) == introPreference,
                     "No preview consumes or changes first-launch intro history");
                 SessionState.SetBool(Pending, false);
                 Debug.Log("All " + Animations.Length + " animation previews and transport checks passed: complete scenarios, pause, step, slow motion, looping, isolated clocks and protected scores.");

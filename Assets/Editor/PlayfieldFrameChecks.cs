@@ -25,7 +25,7 @@ namespace CandyCruisers.Editor
             // This geometry/color fixture starts from a neutral player presentation.
             var player = GameObject.Find("Player").GetComponent<PlayerMovement>();
             player.ResetForRun();
-            Check(player.ReturnColorPreview == null, "A fresh run clears any previous shot's reserved accent");
+            Check(player.Combat.ReturnColorPreview == null, "A fresh run clears any previous shot's reserved accent");
             var body = CharacterVisuals.Ensure(GameObject.Find("Player")).Body;
             Color original = body.color;
             try
@@ -80,15 +80,13 @@ namespace CandyCruisers.Editor
             try
             {
                 foreach (var size in new[] { new Vector2Int(320, 480), new Vector2Int(540, 960), new Vector2Int(960, 540) })
-                foreach (bool crunch in new[] { false, true })
                 {
                     var target = new RenderTexture(size.x, size.y, 24);
                     var pixels = new Texture2D(size.x, size.y, TextureFormat.RGB24, false);
                     try
                     {
                         camera.targetTexture = target;
-                        frame.TriggerSpawnPulse();
-                        frame.Tick(crunch ? PlayfieldFrame.SpawnPulseSeconds / 2 : PlayfieldFrame.SpawnPulseSeconds);
+                        framing.Refresh();
                         art.RefreshBeat(.5f, true);
                         foreach (bool held in new[] { false, true })
                         {
@@ -119,7 +117,7 @@ namespace CandyCruisers.Editor
                                 var background = ReadFrame(camera, target, pixels);
                                 foreach (var sprite in sprites) sprite.enabled = true;
                                 var clipped = ReadFrame(camera, target, pixels);
-                                if (!held && !crunch)
+                                if (!held)
                                     System.IO.File.WriteAllBytes("TestResults/player-clipped-" + size.x + "x" + size.y + "-" +
                                         (point.x < 0 ? "left" : point.x > 0 ? "right" : point.y > 0 ? "top" : "bottom") + ".png", pixels.EncodeToPNG());
                                 foreach (var sprite in sprites) sprite.maskInteraction = SpriteMaskInteraction.None;
@@ -135,7 +133,7 @@ namespace CandyCruisers.Editor
                                 }
                                 Check(inside > 8 && outside == 0 && unmaskedOutside > 8,
                                     "Only the portion inside the rim is visible at " + size + ", position=" + point +
-                                    ", crunch=" + crunch + ", held=" + held + ", inside=" + inside +
+                                    ", held=" + held + ", inside=" + inside +
                                     ", outside=" + outside + ", unmaskedOutside=" + unmaskedOutside);
                             }
                         }
@@ -168,8 +166,7 @@ namespace CandyCruisers.Editor
                 player.transform.position = originalPosition;
                 for (int i = 0; i < sprites.Length; i++) sprites[i].enabled = visible[i];
                 art.RefreshBeat(0, true);
-                frame.Tick(PlayfieldFrame.SpawnPulseSeconds);
-                framing.SetWaveCrunch(0);
+                framing.Refresh();
                 frame.Refresh();
                 if (!Application.isPlaying)
                 {
@@ -185,7 +182,6 @@ namespace CandyCruisers.Editor
             var framing = camera.GetComponent<GameplayFraming>();
             var previousTarget = camera.targetTexture;
             var previousActive = RenderTexture.active;
-            float previousAspect = camera.aspect;
             var probe = new GameObject("Exterior rendering probe", typeof(SpriteRenderer));
             var sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, Texture2D.whiteTexture.width,
                 Texture2D.whiteTexture.height), Vector2.one / 2, 1);
@@ -240,7 +236,8 @@ namespace CandyCruisers.Editor
             }
             finally
             {
-                camera.aspect = previousAspect;
+                // Let subsequent renders follow their own target dimensions.
+                camera.ResetAspect();
                 framing.Refresh();
                 UnityEngine.Object.DestroyImmediate(probe);
                 UnityEngine.Object.DestroyImmediate(sprite);
@@ -276,9 +273,9 @@ namespace CandyCruisers.Editor
                     for (int count = 1; count <= colors.Length; count++)
                     {
                         var enemy = grid.Model.At(count - 1, 0);
-                        grid.ClearMatchingChain(enemy.Id, colors[count - 1]);
+                        grid.Combat.ClearMatchingChain(enemy.Id, colors[count - 1]);
                         // The last fleet clear consumes charges; exercise the full-bar presentation independently.
-                        typeof(PlayerMovement).GetProperty("MagicCharges").SetValue(player, 1);
+                        typeof(PlayerCombat).GetProperty("MagicCharges").SetValue(player.Combat, 1);
                         float interval = Mathf.Max(.2f, .4f - .04f * (count - 1));
                         Check(interval < previousInterval, "Each earned bar speeds up the flashes");
                         previousInterval = interval;
@@ -292,18 +289,18 @@ namespace CandyCruisers.Editor
                         {
                             frame.RefreshBeat(beat + .1f); CheckTint(frame, Color.white);
                             frame.RefreshBeat(beat + .75f);
-                            CheckTint(frame, player.HasFleet ? player.DisplayColor : Color.white);
+                            CheckTint(frame, player.Combat.HasFleet ? player.Combat.DisplayColor : Color.white);
                         }
                     }
-                    typeof(PlayerMovement).GetProperty("MagicCharges").SetValue(player, 0);
-                    frame.Refresh(.1f); CheckTint(frame, player.DisplayColor);
-                    typeof(PlayerMovement).GetProperty("ReadyColor").SetValue(player, EnemyColor.Red);
-                    player.RefreshPresentation(0);
+                    typeof(PlayerCombat).GetProperty("MagicCharges").SetValue(player.Combat, 0);
+                    frame.Refresh(.1f); CheckTint(frame, player.Combat.DisplayColor);
+                    typeof(PlayerColorSelection).GetProperty("ReadyColor").SetValue(player.Combat.Colors, EnemyColor.Red);
+                    player.Combat.RefreshPresentation(0);
                     grid.ResetColorClearStreak();
                     frame.RefreshBeat(.75f); CheckTint(frame, Color.white);
-                    typeof(PlayerMovement).GetProperty("MagicCharges").SetValue(player, 1);
+                    typeof(PlayerCombat).GetProperty("MagicCharges").SetValue(player.Combat, 1);
                     grid.ResetColorClearStreak();
-                    frame.Refresh(.1f); CheckTint(frame, player.DisplayColor);
+                    frame.Refresh(.1f); CheckTint(frame, player.Combat.DisplayColor);
                 }
                 finally { UnityEngine.Object.DestroyImmediate(root); }
             });
@@ -316,29 +313,29 @@ namespace CandyCruisers.Editor
                 try
                 {
                     ProgressionChecks.Add(grid, EnemyColor.Blue, 0, 0);
-                    typeof(PlayerMovement).GetProperty("ReadyColor").SetValue(player, EnemyColor.Red);
-                    player.RefreshPresentation(0);
+                    typeof(PlayerColorSelection).GetProperty("ReadyColor").SetValue(player.Combat.Colors, EnemyColor.Red);
+                    player.Combat.RefreshPresentation(0);
                     var session = grid.gameObject.AddComponent<GameSession>();
                     session.Configure(player);
                     var frame = frameRoot.GetComponent<PlayfieldFrame>();
                     frame.Configure(player);
-                    Check(player.ReturnColorPreview == null && session.ProgressBarColor == player.DisplayColor,
+                    Check(player.Combat.ReturnColorPreview == null && session.Hud.ProgressBarColor == player.Combat.DisplayColor,
                         "Border and progress start on the player's current color");
                     Check(tongue.TryFire(EnemyColor.Red, 1), "Preview fixture starts a return shot");
-                    Check(!tongue.Retracting && player.ReturnColorPreview == EnemyColor.Blue && tongue.ReturnPreviewFading,
+                    Check(!tongue.Retracting && player.Combat.ReturnColorPreview == EnemyColor.Blue && tongue.ReturnPreviewFading,
                         "Firing prepares the next reachable player color immediately");
                     var expected = EnemyPalette.Get(EnemyColor.Blue);
-                    Check(session.ProgressBarColor == EnemyPalette.Get(EnemyColor.Red),
+                    Check(session.Hud.ProgressBarColor == EnemyPalette.Get(EnemyColor.Red),
                         "Progress bar keeps its previous color at the start of the fade");
                     frame.Refresh(.1f);
                     tongue.Tick(AbilityBeatClock.DefaultBeatSeconds / 2, grid);
                     var halfway = Color.Lerp(EnemyPalette.Get(EnemyColor.Red), expected, .5f);
-                    Check(Mathf.Abs(session.ProgressBarColor.r - halfway.r) + Mathf.Abs(session.ProgressBarColor.g - halfway.g) +
-                        Mathf.Abs(session.ProgressBarColor.b - halfway.b) < .005f &&
-                        player.ReturnColorPreview == EnemyColor.Blue,
+                    Check(Mathf.Abs(session.Hud.ProgressBarColor.r - halfway.r) + Mathf.Abs(session.Hud.ProgressBarColor.g - halfway.g) +
+                        Mathf.Abs(session.Hud.ProgressBarColor.b - halfway.b) < .005f &&
+                        player.Combat.ReturnColorPreview == EnemyColor.Blue,
                         "Preview continues at half progress after a short tongue has returned");
                     tongue.Tick(AbilityBeatClock.DefaultBeatSeconds / 2, grid);
-                    Check(session.ProgressBarColor == expected && player.AccentColor == expected,
+                    Check(session.Hud.ProgressBarColor == expected && player.Combat.AccentColor == expected,
                         "Progress bar reaches the prepared color after one beat");
                     frame.Refresh(.1f); CheckTint(frame, expected);
                     frame.RefreshBeat(0); CheckTint(frame, Color.white);
@@ -360,36 +357,36 @@ namespace CandyCruisers.Editor
                         System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(session, null);
                     var music = grid.GetComponent<GameplayMusicPlayer>(); music.StopPlayback();
                     var frame = root.GetComponent<PlayfieldFrame>(); frame.Configure(player);
-                    Check(tongue.TryFire(EnemyColor.Red, 1) && player.ReturnColorPreview.HasValue,
+                    Check(tongue.TryFire(EnemyColor.Red, 1) && player.Combat.ReturnColorPreview.HasValue,
                         "Celebration fixture has a competing return-color preview");
-                    session.ClearCelebration.Begin(new System.Collections.Generic.List<EnemyColor> {
+                    session.Transition.Celebration.Begin(new System.Collections.Generic.List<EnemyColor> {
                         EnemyColor.Purple, EnemyColor.Red, EnemyColor.Green }, duration: 4, holdDuration: 1,
                         order: FullSetCelebration.BarOrder.ClearOrder);
-                    typeof(GameSession).GetMethod("BeginBatch", System.Reflection.BindingFlags.Instance |
-                        System.Reflection.BindingFlags.NonPublic).Invoke(session, new object[] {
+                    typeof(FleetTransition).GetMethod("BeginBatch", System.Reflection.BindingFlags.Instance |
+                        System.Reflection.BindingFlags.NonPublic).Invoke(session.Transition, new object[] {
                             grid.GetComponent<EnemyRowSpawner>().PlanNextFleet(), 4f, false });
                     void Verify(Color expected)
                     {
-                        player.RefreshPresentation(0);
-                        Check(player.DisplayColor == expected && player.AccentColor == expected &&
-                            session.ProgressBarColor == expected,
+                        player.Combat.RefreshPresentation(0);
+                        Check(player.Combat.DisplayColor == expected && player.Combat.AccentColor == expected &&
+                            session.Hud.ProgressBarColor == expected,
                             "Player and edge accents share the eased celebration tint despite the shot preview");
                         frame.Refresh(0); CheckTint(frame, expected);
                         frame.RefreshBeat(0); CheckTint(frame, expected);
                         frame.RefreshBeat(.75f); CheckTint(frame, expected);
                     }
                     Verify(EnemyPalette.Get(EnemyColor.Purple));
-                    session.Tick(1.001f); Verify(session.ClearCelebration.Color);
-                    var pausedTint = session.ClearCelebration.Color;
+                    session.Tick(1.001f); Verify(session.Transition.Celebration.Color);
+                    var pausedTint = session.Transition.Celebration.Color;
                     session.Pause(); session.Tick(10); Verify(pausedTint);
                     session.Resume(); music.StopPlayback();
-                    session.Tick(1); Verify(session.ClearCelebration.Color);
+                    session.Tick(1); Verify(session.Transition.Celebration.Color);
                     session.Tick(.2f); Verify(EnemyPalette.Get(EnemyColor.Green));
                     var previousTint = frame.GetComponent<LineRenderer>().startColor;
-                    player.SetCelebrationColor(null);
-                    var expected = player.ReturnColorPreview.HasValue ?
-                        Color.Lerp(previousTint, EnemyPalette.Get(player.ReturnColorPreview.Value), tongue.ReturnPreviewProgress) :
-                        player.AccentColor;
+                    player.Combat.SetCelebrationColor(null);
+                    var expected = player.Combat.ReturnColorPreview.HasValue ?
+                        Color.Lerp(previousTint, EnemyPalette.Get(player.Combat.ReturnColorPreview.Value), tongue.ReturnPreviewProgress) :
+                        player.Combat.AccentColor;
                     frame.Refresh(0);
                     CheckTint(frame, expected);
                 }

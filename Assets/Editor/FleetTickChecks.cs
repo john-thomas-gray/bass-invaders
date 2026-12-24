@@ -171,8 +171,6 @@ namespace CandyCruisers.Editor
                     "Regular arrow starts at the enemy center");
                 Check(layers[1].GetComponent<MeshFilter>().sharedMesh.colors.All(color => color.g > color.r && color.g > color.b),
                     "Both ends of the arrow gradient are green");
-                Check(!green.GetComponentsInChildren<LineRenderer>().Any(line => line.name.StartsWith("Green surge")),
-                    "The movement arrow replaces every electrical branch");
                 Vector3 point = arrow.position, scale = arrow.lossyScale;
                 visual.Tick(.06f, EnemyColor.Green, 0);
                 Check(arrow.position == point && arrow.lossyScale.x > scale.x,
@@ -377,7 +375,7 @@ namespace CandyCruisers.Editor
                             "A later position in a replacement clip cannot fast-forward fleet movement");
                         AdvanceAudioBeat();
                         Check(pulses.Count == before + 1 && pulses.All(id => grid.View(id)?.GetComponent<EnemyAbilities>().AbilityColor == EnemyColor.Green),
-                            "Clip replacement preserves every-beat movement and excludes specials from the rotation");
+                            "Clip replacement preserves every-beat movement and only pulses Greens");
                     }
                 }
                 finally

@@ -8,8 +8,8 @@ namespace CandyCruisers.Editor
     {
         public static void Run()
         {
-            bool hadIntro = PlayerPrefs.HasKey(GameSession.MenuIntroSeenKey);
-            int intro = PlayerPrefs.GetInt(GameSession.MenuIntroSeenKey, 0);
+            bool hadIntro = PlayerPrefs.HasKey(MainMenu.MenuIntroSeenKey);
+            int intro = PlayerPrefs.GetInt(MainMenu.MenuIntroSeenKey, 0);
             bool hadHighestLevel = PlayerPrefs.HasKey(GameSession.HighestReachedLevelKey);
             int highestLevel = PlayerPrefs.GetInt(GameSession.HighestReachedLevelKey, RunProgress.MinLevel);
             bool hadLastStart = PlayerPrefs.HasKey(GameSession.LastRunStartLevelKey);
@@ -17,7 +17,7 @@ namespace CandyCruisers.Editor
             var leaderboard = LocalLeaderboard.Entries();
             try
             {
-                PlayerPrefs.SetInt(GameSession.MenuIntroSeenKey, 1);
+                PlayerPrefs.SetInt(MainMenu.MenuIntroSeenKey, 1);
                 PlayerPrefs.DeleteKey(GameSession.HighestReachedLevelKey);
                 LocalLeaderboard.Clear();
                 PlayerPrefs.DeleteKey(GameSession.LastRunStartLevelKey);
@@ -26,8 +26,8 @@ namespace CandyCruisers.Editor
             }
             finally
             {
-                if (hadIntro) PlayerPrefs.SetInt(GameSession.MenuIntroSeenKey, intro);
-                else PlayerPrefs.DeleteKey(GameSession.MenuIntroSeenKey);
+                if (hadIntro) PlayerPrefs.SetInt(MainMenu.MenuIntroSeenKey, intro);
+                else PlayerPrefs.DeleteKey(MainMenu.MenuIntroSeenKey);
                 if (hadHighestLevel) PlayerPrefs.SetInt(GameSession.HighestReachedLevelKey, highestLevel);
                 else PlayerPrefs.DeleteKey(GameSession.HighestReachedLevelKey);
                 if (hadLastStart) PlayerPrefs.SetInt(GameSession.LastRunStartLevelKey, lastStart);
@@ -42,7 +42,7 @@ namespace CandyCruisers.Editor
         {
             MenuBacklightChecks.Run();
             PlayerSlimeChecks.Run();
-            var menuKeys = (KeyCode[])typeof(GameSession).GetField("MenuKeys",
+            var menuKeys = (KeyCode[])typeof(MenuInput).GetField("MenuKeys",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null);
             Check(menuKeys.Contains(KeyCode.Space), "Menu input polls Space");
             Check(GameSession.GuiScaleFor(false, 1179, 2556) == 1, "Desktop builds keep the original interface scale");
@@ -71,42 +71,41 @@ namespace CandyCruisers.Editor
                 Check(session.StartLevel == RunProgress.SpecialLoopLevel, "Menu clamps retired test levels to level S");
                 var red = ProgressionChecks.Add(grid, EnemyColor.Red, 2, 0);
                 var ability = red.GetComponent<EnemyAbilities>();
-                player.RefreshColor();
-                Check(player.Fire(), "Shot in flight before pause");
+                player.Combat.RefreshColor();
+                Check(player.Combat.Fire(), "Shot in flight before pause");
                 tongue.Tick(.1f);
                 float length = tongue.Length, cooldown = ability.CooldownRemaining;
                 float timeScale = Time.timeScale;
                 try
                 {
-                    Check(session.HandleMenuKey(KeyCode.P), "P activates pause");
+                    Check(session.MenuInput.HandleKey(KeyCode.P), "P activates pause");
                     session.Pause();
-                    Check(session.IsPaused && Time.timeScale == 0 && player.ControlsLocked && tongue.Active,
+                    Check(session.IsPaused && Time.timeScale == 0 && player.Survival.ControlsLocked && tongue.Active,
                         "Pause freezes time and controls without canceling the tongue");
-                    Check(!session.HandleMenuKey(KeyCode.Space) && session.IsPaused,
+                    Check(!session.MenuInput.HandleKey(KeyCode.Space) && session.IsPaused,
                         "Space does not resume or navigate away from pause");
                     ability.Tick(100);
                     session.Tick(100);
-                    Check(tongue.Length == length && ability.CooldownRemaining == cooldown && !player.Fire(),
+                    Check(tongue.Length == length && ability.CooldownRemaining == cooldown && !player.Combat.Fire(),
                         "Paused run retains tongue, ability timer and shot lock");
-                    typeof(GameSession).GetMethod("ActivateMenuTouch", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
-                        .Invoke(session, new object[] { new Vector2(Screen.width / 2f, Screen.height / 2f) });
+                    session.MenuInput.ActivateTouch(new Vector2(Screen.width / 2f, Screen.height / 2f));
                     Check(!session.IsPaused && Time.timeScale == timeScale && tongue.Active &&
-                        !player.ControlsLocked && !ability.Suspended, "Resume restores playing state and time scale");
-                    Check(!session.HandleMenuKey(KeyCode.M) && !session.HandleMenuKey(KeyCode.LeftArrow) &&
-                        !session.HandleMenuKey(KeyCode.Alpha4) && !session.HandleMenuKey(KeyCode.Space),
+                        !player.Survival.ControlsLocked && !ability.Suspended, "Resume restores playing state and time scale");
+                    Check(!session.MenuInput.HandleKey(KeyCode.M) && !session.MenuInput.HandleKey(KeyCode.LeftArrow) &&
+                        !session.MenuInput.HandleKey(KeyCode.Alpha4) && !session.MenuInput.HandleKey(KeyCode.Space),
                         "Menu-only hotkeys do not consume gameplay movement or open menus");
-                    session.HandleMenuKey(KeyCode.Escape);
-                    Check(session.IsPaused && session.HandleMenuKey(KeyCode.KeypadEnter) && !session.IsPaused,
+                    session.MenuInput.HandleKey(KeyCode.Escape);
+                    Check(session.IsPaused && session.MenuInput.HandleKey(KeyCode.KeypadEnter) && !session.IsPaused,
                         "Escape pause and keypad Enter resume work");
                     tongue.Cancel();
-                    grid.ClearMatchingChain(red.Id, EnemyColor.Red);
+                    grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
                     Check(session.State == GameSession.RunState.Refilling, "Clear starts refill");
                     session.Pause();
                     session.Tick(100);
                     Check(grid.Model.Count == 0 && session.State == GameSession.RunState.Refilling, "Pause freezes refill delay");
                     session.Resume();
-                    Check(!session.HandleMenuKey(KeyCode.Space), "Space does not navigate during a wave transition");
-                    Check(!grid.enabled && !grid.GetComponent<EnemyGridMovement>().enabled && !player.ControlsLocked,
+                    Check(!session.MenuInput.HandleKey(KeyCode.Space), "Space does not navigate during a wave transition");
+                    Check(!grid.enabled && !grid.GetComponent<EnemyGridMovement>().enabled && !player.Survival.ControlsLocked,
                         "Resume restores refill suspension but allows player movement");
                     session.Pause();
                     if (!Application.isPlaying) InvokeLifecycle(session, "OnDisable");
@@ -128,48 +127,48 @@ namespace CandyCruisers.Editor
                     }
                     PlayerPrefs.SetInt(GameSession.HighestReachedLevelKey, 12);
                     InvokeLifecycle(session, "Start");
-                    session.Tick(GameSession.MenuWordIntroDuration);
+                    session.Tick(MainMenu.MenuWordIntroDuration);
                     Check(session.State == GameSession.RunState.MainMenu, "Empty scene enters the main menu");
-                    Check(session.MainMenuLevelSelectVisible, "Level select appears once the main menu has settled");
+                    Check(session.Menu.LevelSelectVisible, "Level select appears once the main menu has settled");
                     int selected = session.StartLevel;
                     Check(selected == PlayerPrefs.GetInt(GameSession.LastRunStartLevelKey, RunProgress.FirstRegularLevel),
                         "Menu restores the previous run start level");
-                    Check(!session.HandleMenuKey(KeyCode.T) && session.StartLevel == selected,
+                    Check(!session.MenuInput.HandleKey(KeyCode.T) && session.StartLevel == selected,
                         "The retired T shortcut does not select a special level");
-                    Check(session.HandleMenuKey(KeyCode.Alpha1) && session.StartLevel == 5, "Typing one digit selects that start level");
-                    Check(session.HandleMenuKey(KeyCode.Alpha9) && session.StartLevel == 12,
+                    Check(session.MenuInput.HandleKey(KeyCode.Alpha1) && session.StartLevel == 5, "Typing one digit selects that start level");
+                    Check(session.MenuInput.HandleKey(KeyCode.Alpha9) && session.StartLevel == 12,
                         "Typing above the all-time level clamps to the highest reached level");
-                    Check(session.HandleMenuKey(KeyCode.Alpha0) && session.StartLevel == RunProgress.SpecialLoopLevel,
+                    Check(session.MenuInput.HandleKey(KeyCode.Alpha0) && session.StartLevel == RunProgress.SpecialLoopLevel,
                         "Typing after two digits starts a fresh capped menu entry");
-                    Check(session.HandleMenuKey(KeyCode.Keypad7) && session.StartLevel == 11, "Numeric keypad digits continue typed level entry");
+                    Check(session.MenuInput.HandleKey(KeyCode.Keypad7) && session.StartLevel == 11, "Numeric keypad digits continue typed level entry");
                     session.StartLevel = 11;
-                    Check(session.HandleMenuKey(KeyCode.RightArrow) && session.StartLevel == 12, "Right increases starting level");
-                    Check(session.HandleMenuKey(KeyCode.RightArrow) && session.StartLevel == 12, "Right stops at the all-time level");
-                    Check(session.HandleMenuKey(KeyCode.LeftArrow) && session.StartLevel == 11, "Left decreases starting level");
-                    Check(!session.HandleMenuKey(KeyCode.R) && !session.HandleMenuKey(KeyCode.M), "Unavailable menu actions are ignored");
+                    Check(session.MenuInput.HandleKey(KeyCode.RightArrow) && session.StartLevel == 12, "Right increases starting level");
+                    Check(session.MenuInput.HandleKey(KeyCode.RightArrow) && session.StartLevel == 12, "Right stops at the all-time level");
+                    Check(session.MenuInput.HandleKey(KeyCode.LeftArrow) && session.StartLevel == 11, "Left decreases starting level");
+                    Check(!session.MenuInput.HandleKey(KeyCode.R) && !session.MenuInput.HandleKey(KeyCode.M), "Unavailable menu actions are ignored");
                     session.StartLevel = 12;
-                    Check(session.HandleMenuKey(startKey) && session.MenuArriving,
+                    Check(session.MenuInput.HandleKey(startKey) && session.Menu.Arriving,
                         startKey + " starts the selected level");
-                    Check(session.MenuArriving && session.BlocksGameplayInput && grid.Model.Count == 0,
+                    Check(session.Menu.Arriving && session.BlocksGameplayInput && grid.Model.Count == 0,
                         "Menu arrival locks input and leaves the fleet empty");
-                    Check(session.MenuTitleIntroElapsed == GameSession.MenuWordIntroDuration,
+                    Check(session.Menu.TitleIntroElapsed == MainMenu.MenuWordIntroDuration,
                         "Starting from the settled menu preserves the completed entrance");
                     var opening = grid.Fleet.PendingPlan;
-                    Check(opening != null && player.ReadyColor.HasValue && opening.Contains(player.ReadyColor.Value) &&
-                        session.MenuGameplayOpacity == 0, "The opening color is reserved while the title is visible");
-                    var openingColor = player.ReadyColor;
-                    session.Tick(GameSession.MenuArrivalSeconds * .5f);
-                    Check(session.MenuGameplayOpacity > 0 && session.MenuGameplayOpacity < 1,
+                    Check(opening != null && player.Combat.Colors.ReadyColor.HasValue && opening.Contains(player.Combat.Colors.ReadyColor.Value) &&
+                        session.Menu.GameplayOpacity == 0, "The opening color is reserved while the title is visible");
+                    var openingColor = player.Combat.Colors.ReadyColor;
+                    session.Tick(MainMenu.MenuArrivalSeconds * .5f);
+                    Check(session.Menu.GameplayOpacity > 0 && session.Menu.GameplayOpacity < 1,
                         "Gameplay visuals fade in during the menu arrival");
-                    Check(session.HandleMenuKey(startKey), "Repeated start keys are consumed during arrival");
-                    Check(session.State == GameSession.RunState.MainMenu && session.MenuArrivalProgress == .5f,
+                    Check(session.MenuInput.HandleKey(startKey), "Repeated start keys are consumed during arrival");
+                    Check(session.State == GameSession.RunState.MainMenu && session.Menu.ArrivalProgress == .5f,
                         "Repeated start keys do not restart the arrival");
-                    session.Tick(GameSession.MenuArrivalSeconds * .5f);
+                    session.Tick(MainMenu.MenuArrivalSeconds * .5f);
                     Check(session.Progress.Level == 12 && session.Progress.EnemiesCleared == 0 &&
                         session.Progress.Score == 0, "Play starts at the selected level without score");
                     Check(session.State == GameSession.RunState.Refilling && grid.Model.Count == 0,
                         "Selected level start keeps the empty musical opening beat");
-                    Check(grid.Fleet.PendingPlan == opening && player.ReadyColor == openingColor && session.MenuGameplayOpacity == 1,
+                    Check(grid.Fleet.PendingPlan == opening && player.Combat.Colors.ReadyColor == openingColor && session.Menu.GameplayOpacity == 1,
                         "The fully visible gameplay screen retains the previewed opening fleet and player color");
                     var music = grid.GetComponent<GameplayMusicPlayer>();
                     // This synchronous menu fixture advances session time, not real audio time.
@@ -194,18 +193,18 @@ namespace CandyCruisers.Editor
         {
             foreach (var size in new[] { new Vector2(24, 17), new Vector2(42, 30), new Vector2(64, 46) })
             {
-                var perched = GameSession.PerchedPlayerRect(200, 300, size);
+                var perched = MainMenu.PerchedPlayerRect(200, 300, size);
                 Check(perched.size == size && Mathf.Approximately(perched.center.x, 200) &&
                     Mathf.Approximately(perched.yMax, 300),
                     "Menu slime preserves gameplay dimensions with its feet on the title");
             }
-            Check(GameSession.MenuArrivalFadeProgressFor(GameSession.MenuTakeoffSeconds * .9f) == 0 &&
-                GameSession.MenuArrivalFadeProgressFor(GameSession.MenuTakeoffSeconds + .01f) > 0,
+            Check(MainMenu.MenuArrivalFadeProgressFor(MainMenu.MenuTakeoffSeconds * .9f) == 0 &&
+                MainMenu.MenuArrivalFadeProgressFor(MainMenu.MenuTakeoffSeconds + .01f) > 0,
                 "Main menu fade waits until the slime has jumped clear of the title");
-            var jumpResting = GameSession.PerchedPlayerRect(200, 300, new Vector2(42, 30));
-            var crouch = GameSession.MenuJumpRect(jumpResting, .08f);
-            var stretch = GameSession.MenuJumpRect(jumpResting, .82f);
-            var airborne = GameSession.MenuJumpRect(jumpResting, 1);
+            var jumpResting = MainMenu.PerchedPlayerRect(200, 300, new Vector2(42, 30));
+            var crouch = MainMenu.MenuJumpRect(jumpResting, .08f);
+            var stretch = MainMenu.MenuJumpRect(jumpResting, .82f);
+            var airborne = MainMenu.MenuJumpRect(jumpResting, 1);
             Check(crouch.height < jumpResting.height && crouch.yMax < jumpResting.yMax,
                 "Menu takeoff starts with an upward squash");
             Check(stretch.height > jumpResting.height && airborne.yMax < jumpResting.yMax - jumpResting.height * .55f,
@@ -214,16 +213,16 @@ namespace CandyCruisers.Editor
                 "Slime leans its top opposite horizontal travel");
             foreach (var size in new[] { new Vector2(290, 625), new Vector2(540, 960), new Vector2(1280, 720) })
             {
-                var resting = GameSession.MinimalTitleRect(size.x, size.y, 0);
-                var peak = GameSession.MinimalTitleRect(size.x, size.y, 1);
+                var resting = MainMenu.MinimalTitleRect(size.x, size.y, 0);
+                var peak = MainMenu.MinimalTitleRect(size.x, size.y, 1);
                 Check(peak.width > resting.width && peak.yMin < resting.yMin && peak.xMin >= 0 && peak.xMax <= size.x,
                     "Beat title grows upward without leaving the screen");
-                var subtitleRect = GameSession.MinimalSubtitleRect(size.x, size.y);
+                var subtitleRect = MainMenu.MinimalSubtitleRect(size.x, size.y);
                 var subtitle = new GUIStyle { font = Resources.Load<Font>("Fonts/Bungee-Regular"), fontSize = 24,
                     wordWrap = false, padding = new RectOffset() };
-                GameSession.FitMainMenuSubtitle(subtitle, subtitleRect);
+                MainMenu.FitMainMenuSubtitle(subtitle, subtitleRect);
                 Check(subtitleRect.yMax < size.y &&
-                    subtitle.CalcSize(new GUIContent(GameSession.MainMenuSubtitle)).x <= subtitleRect.width,
+                    subtitle.CalcSize(new GUIContent(MainMenu.MainMenuSubtitle)).x <= subtitleRect.width,
                     "Larger subtitle fits closely beneath the title's visible lettering");
             }
             foreach (var screen in new[] { new Vector2(1280, 720), new Vector2(390, 844), new Vector2(844, 390),
@@ -231,14 +230,14 @@ namespace CandyCruisers.Editor
             foreach (bool mobile in new[] { false, true })
             {
                 var canvas = screen / GameSession.GuiScaleFor(mobile, screen.x, screen.y);
-                var title = GameSession.MinimalTitleRect(canvas.x, canvas.y, 0);
-                var subtitle = GameSession.MinimalSubtitleRect(canvas.x, canvas.y);
+                var title = MainMenu.MinimalTitleRect(canvas.x, canvas.y, 0);
+                var subtitle = MainMenu.MinimalSubtitleRect(canvas.x, canvas.y);
                 var titleStyle = new GUIStyle { font = Resources.Load<Font>("Fonts/Bungee-Regular"),
-                    fontSize = GameSession.MainMenuTitleFontSize, wordWrap = false, padding = new RectOffset() };
-                GameSession.FitMainMenuTitle(titleStyle, title);
-                var rows = new[] { GameSession.MainMenuTitleTextRowRect(title, 0, titleStyle),
-                    GameSession.MainMenuTitleTextRowRect(title, 1, titleStyle),
-                    GameSession.MainMenuTextRowRect(subtitle, 0), GameSession.MainMenuTextRowRect(subtitle, 1) };
+                    fontSize = MainMenu.MainMenuTitleFontSize, wordWrap = false, padding = new RectOffset() };
+                MainMenu.FitMainMenuTitle(titleStyle, title);
+                var rows = new[] { MainMenu.MainMenuTitleTextRowRect(title, 0, titleStyle),
+                    MainMenu.MainMenuTitleTextRowRect(title, 1, titleStyle),
+                    MainMenu.MainMenuTextRowRect(subtitle, 0), MainMenu.MainMenuTextRowRect(subtitle, 1) };
                 for (int i = 0; i < rows.Length; i++)
                     Check(Mathf.Approximately(rows[i].center.x, canvas.x / 2) && rows[i].height > 0,
                         "All four title lines remain centered");
@@ -248,72 +247,72 @@ namespace CandyCruisers.Editor
                     "The visible gap between BASS and INVADERS is reduced to forty percent without overlapping letters");
                 foreach (string word in new[] { "BASS", "INVADERS" })
                 {
-                    Check(GameSession.MainMenuTitleWordWidth(word, titleStyle) <= title.width + .01f,
+                    Check(MainMenu.MainMenuTitleWordWidth(word, titleStyle) <= title.width + .01f,
                         "Expanded title character spacing still fits desktop and phone widths");
                     for (int i = 0; i + 1 < word.Length; i++)
                     {
-                        float natural = GameSession.MainMenuTitleCharacterGap(word[i], word[i + 1], titleStyle, 1);
-                        float expanded = GameSession.MainMenuTitleCharacterGap(word[i], word[i + 1], titleStyle,
-                            GameSession.MainMenuTitleCharacterSpacing);
+                        float natural = MainMenu.MainMenuTitleCharacterGap(word[i], word[i + 1], titleStyle, 1);
+                        float expanded = MainMenu.MainMenuTitleCharacterGap(word[i], word[i + 1], titleStyle,
+                            MainMenu.MainMenuTitleCharacterSpacing);
                         Check(Mathf.Approximately(expanded, natural * 2.5f), "Title character gaps expand by two and a half");
                     }
                 }
-                var subtitleStyle = new GUIStyle(titleStyle) { fontSize = GameSession.MainMenuSubtitleFontSize };
-                GameSession.FitMainMenuSubtitle(subtitleStyle, subtitle);
-                Check(subtitleStyle.CalcSize(new GUIContent(GameSession.MainMenuSubtitle)).x <= subtitle.width + .01f &&
-                    subtitleStyle.CalcHeight(new GUIContent(GameSession.MainMenuSubtitle), subtitle.width) <= subtitle.height + .01f,
+                var subtitleStyle = new GUIStyle(titleStyle) { fontSize = MainMenu.MainMenuSubtitleFontSize };
+                MainMenu.FitMainMenuSubtitle(subtitleStyle, subtitle);
+                Check(subtitleStyle.CalcSize(new GUIContent(MainMenu.MainMenuSubtitle)).x <= subtitle.width + .01f &&
+                    subtitleStyle.CalcHeight(new GUIContent(MainMenu.MainMenuSubtitle), subtitle.width) <= subtitle.height + .01f,
                     "Doubled subtitle font fits both centered lines");
                 var previousSubtitle = new Rect(title.x, title.yMax + 6, subtitle.width, subtitle.height);
                 float titleBottom = MenuBacklight.TextInkBounds("INVADERS", rows[1], titleStyle).yMax;
                 float previousTop = MenuBacklight.TextInkBounds("THE RHYTHM IS",
-                    GameSession.MainMenuTextRowRect(previousSubtitle, 0), subtitleStyle).yMin;
+                    MainMenu.MainMenuTextRowRect(previousSubtitle, 0), subtitleStyle).yMin;
                 float currentTop = MenuBacklight.TextInkBounds("THE RHYTHM IS", rows[2], subtitleStyle).yMin;
                 Check(currentTop >= titleBottom &&
                     Mathf.Abs(currentTop - titleBottom - (previousTop - titleBottom) * .2f) < .001f,
                     "The visible INVADERS-to-subtitle gap is reduced by eighty percent across screen sizes");
-                Check(rows[3].yMax < GameSession.MainMenuLevelSelectRect(canvas.x, canvas.y, mobile).yMin,
+                Check(rows[3].yMax < MainMenu.MainMenuLevelSelectRect(canvas.x, canvas.y, mobile).yMin,
                     "Four title lines clear the level controls on desktop and phone layouts");
             }
-            Check(GameSession.MainMenuTitle == "BASS\nINVADERS",
+            Check(MainMenu.MainMenuTitle == "BASS\nINVADERS",
                 "Main menu title uses the requested first two lines");
-            Check(GameSession.MainMenuSubtitle == "THE RHYTHM IS\nOUT THERE",
+            Check(MainMenu.MainMenuSubtitle == "THE RHYTHM IS\nOUT THERE",
                 "Main menu subtitle uses the requested last two lines");
             CheckMenuIntro();
-            Check(GameSession.MainMenuAnimatedWordCount == 7 &&
-                GameSession.MainMenuWordRevealProgress(0, .1f) == 1 &&
-                GameSession.MainMenuWordRevealProgress(1, .1f) == 1 &&
-                GameSession.MainMenuWordRevealProgress(2, MenuIntroAnimation.TitleSeconds) == 0 &&
-                GameSession.MainMenuWordRevealProgress(6, GameSession.MenuWordIntroDuration) > .999f,
+            Check(MainMenu.MainMenuAnimatedWordCount == 7 &&
+                MainMenu.MainMenuWordRevealProgress(0, .1f) == 1 &&
+                MainMenu.MainMenuWordRevealProgress(1, .1f) == 1 &&
+                MainMenu.MainMenuWordRevealProgress(2, MenuIntroAnimation.TitleSeconds) == 0 &&
+                MainMenu.MainMenuWordRevealProgress(6, MainMenu.MenuWordIntroDuration) > .999f,
                 "The whole title descends before the subtitle reveals together");
-            Check(!SameColor(GameSession.MainMenuSubtitleBeatColor(0), GameSession.MainMenuSubtitleBeatColor(1)) &&
-                Mathf.Abs(GameSession.MainMenuSubtitleBeatColor(2, .4f).a - .4f) < .0001f,
+            Check(!SameColor(MainMenu.MainMenuSubtitleBeatColor(0), MainMenu.MainMenuSubtitleBeatColor(1)) &&
+                Mathf.Abs(MainMenu.MainMenuSubtitleBeatColor(2, .4f).a - .4f) < .0001f,
                 "Main menu subtitle changes color on the beat while preserving opacity");
-            var firstCharacterColor = GameSession.MainMenuCharacterColor(0f);
-            Check(SameColor(firstCharacterColor, GameSession.MainMenuCharacterColor(.35f)) &&
+            var firstCharacterColor = MainMenu.MainMenuCharacterColor(0f);
+            Check(SameColor(firstCharacterColor, MainMenu.MainMenuCharacterColor(.35f)) &&
                 !SameColor(firstCharacterColor, Color.white) &&
-                !SameColor(firstCharacterColor, GameSession.MainMenuCharacterColor(1f)) &&
-                SameColor(GameSession.MainMenuCharacterColor(1f), new Color(1f, .025f, .04f)),
+                !SameColor(firstCharacterColor, MainMenu.MainMenuCharacterColor(1f)) &&
+                SameColor(MainMenu.MainMenuCharacterColor(1f), new Color(1f, .025f, .04f)),
                 "Menu character holds a saturated color through the pulse and switches directly to the next color");
             var characterBody = new Rect(40, 20, 40, 30);
-            var desktopEyeTarget = GameSession.MenuEyeTargetFor(false, true, new Vector2(120, 160), 2, 90, characterBody);
+            var desktopEyeTarget = MainMenu.MenuEyeTargetFor(false, true, new Vector2(120, 160), 2, 90, characterBody);
             Check(desktopEyeTarget.HasValue && desktopEyeTarget.Value == new Vector2(60, 10) &&
-                !GameSession.MenuEyeTargetFor(true, true, new Vector2(120, 160), 2, 90, characterBody).HasValue &&
-                !GameSession.MenuEyeTargetFor(false, false, new Vector2(120, 160), 2, 90, characterBody).HasValue,
+                !MainMenu.MenuEyeTargetFor(true, true, new Vector2(120, 160), 2, 90, characterBody).HasValue &&
+                !MainMenu.MenuEyeTargetFor(false, false, new Vector2(120, 160), 2, 90, characterBody).HasValue,
                 "Menu eyes only track a computer mouse");
             foreach (float scale in new[] { 1f, 2f, 3f })
             foreach (float x in new[] { 0f, characterBody.center.x, 200f })
             {
                 Vector2 MouseAt(float y) => new Vector2(x, 90 - y) * scale;
-                Check(GameSession.MenuEyeTargetFor(false, true, MouseAt(characterBody.center.y - 1), scale, 90, characterBody).HasValue &&
-                    !GameSession.MenuEyeTargetFor(false, true, MouseAt(characterBody.center.y), scale, 90, characterBody).HasValue &&
-                    !GameSession.MenuEyeTargetFor(false, true, MouseAt(characterBody.center.y + 1), scale, 90, characterBody).HasValue,
+                Check(MainMenu.MenuEyeTargetFor(false, true, MouseAt(characterBody.center.y - 1), scale, 90, characterBody).HasValue &&
+                    !MainMenu.MenuEyeTargetFor(false, true, MouseAt(characterBody.center.y), scale, 90, characterBody).HasValue &&
+                    !MainMenu.MenuEyeTargetFor(false, true, MouseAt(characterBody.center.y + 1), scale, 90, characterBody).HasValue,
                     "Menu eyes follow only above the character's midsection, across cursor columns and display scales");
             }
             var eye = new GameObject("Pupil", typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
             var mouth = new GameObject("Smile", typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
             try
             {
-                Check(GameSession.IsMenuEyePiece(eye) && !GameSession.IsMenuEyePiece(mouth),
+                Check(MainMenu.IsMenuEyePiece(eye) && !MainMenu.IsMenuEyePiece(mouth),
                     "Menu mouse following is limited to pupil pieces");
             }
             finally
@@ -349,56 +348,55 @@ namespace CandyCruisers.Editor
 
         private static void CheckFirstLaunchIntro()
         {
-            PlayerPrefs.DeleteKey(GameSession.MenuIntroSeenKey);
+            PlayerPrefs.DeleteKey(MainMenu.MenuIntroSeenKey);
             WithMenu(false, (session, grid, player) =>
             {
-                Check(session.FirstLaunchIntro && session.MenuEntrance == MenuIntroAnimation.Entrance.TractorBeam,
+                Check(session.Menu.FirstLaunchIntro && session.Menu.Entrance == MenuIntroAnimation.Entrance.TractorBeam,
                     "First launch always chooses the tractor beam");
                 foreach (float age in new[] { 0f, MenuIntroAnimation.TitleSeconds + .2f,
                     MenuIntroAnimation.CharacterStart + .4f, MenuIntroAnimation.BeamCloseStart + .1f,
                     MenuIntroAnimation.BeamCloseStart + MenuIntroAnimation.BeamCloseSeconds + .1f })
                 {
-                    session.Tick(age - session.MenuTitleIntroElapsed);
+                    session.Tick(age - session.Menu.TitleIntroElapsed);
                     foreach (var key in new[] { KeyCode.Space, KeyCode.Return, KeyCode.KeypadEnter })
-                        Check(session.HandleMenuKey(key), "First-launch start keys are consumed");
-                    typeof(GameSession).GetMethod("ActivateMenuTouch", System.Reflection.BindingFlags.NonPublic |
-                        System.Reflection.BindingFlags.Instance).Invoke(session, new object[] { new Vector2(10, 10) });
-                    session.BeginMenuArrival();
-                    Check(Mathf.Abs(session.MenuTitleIntroElapsed - age) < .0001f && !session.MenuArriving &&
-                        session.State == GameSession.RunState.MainMenu && grid.Model.Count == 0 && player.ControlsLocked && !player.Fire(),
+                        Check(session.MenuInput.HandleKey(key), "First-launch start keys are consumed");
+                    session.MenuInput.ActivateTouch(new Vector2(10, 10));
+                    session.Menu.BeginArrival();
+                    Check(Mathf.Abs(session.Menu.TitleIntroElapsed - age) < .0001f && !session.Menu.Arriving &&
+                        session.State == GameSession.RunState.MainMenu && grid.Model.Count == 0 && player.Survival.ControlsLocked && !player.Combat.Fire(),
                         "No keyboard, tap, click or departure request skips any first-launch phase, including beam closure and zip");
                 }
-                Check(!PlayerPrefs.HasKey(GameSession.MenuIntroSeenKey), "An interrupted first intro is not recorded as seen");
+                Check(!PlayerPrefs.HasKey(MainMenu.MenuIntroSeenKey), "An interrupted first intro is not recorded as seen");
             });
             WithMenu(true, (session, grid, player) =>
             {
-                Check(!session.FirstLaunchIntro, "Animation preview bypasses first-launch restrictions");
+                Check(!session.Menu.FirstLaunchIntro, "Animation preview bypasses first-launch restrictions");
                 foreach (var entrance in new[] { MenuIntroAnimation.Entrance.FlipRight,
                     MenuIntroAnimation.Entrance.SkidLeft, MenuIntroAnimation.Entrance.TractorBeam })
                 {
-                    session.SetMenuEntrancePreview(entrance);
-                    Check(session.MenuEntrance == entrance && session.MenuTitleIntroElapsed == 0,
+                    session.Menu.SetEntrancePreview(entrance);
+                    Check(session.Menu.Entrance == entrance && session.Menu.TitleIntroElapsed == 0,
                         "Preview can restart each of the three entrances");
                     session.Tick(MenuIntroAnimation.Duration + 1);
                 }
-                Check(!PlayerPrefs.HasKey(GameSession.MenuIntroSeenKey), "Preview never consumes the real first-launch intro");
+                Check(!PlayerPrefs.HasKey(MainMenu.MenuIntroSeenKey), "Preview never consumes the real first-launch intro");
             });
             WithMenu(false, (session, grid, player) =>
             {
-                Check(session.FirstLaunchIntro, "An interrupted intro remains mandatory next time");
+                Check(session.Menu.FirstLaunchIntro, "An interrupted intro remains mandatory next time");
                 session.Tick(MenuIntroAnimation.Duration - .01f);
-                Check(!PlayerPrefs.HasKey(GameSession.MenuIntroSeenKey), "Completion waits until the beam has zipped away");
+                Check(!PlayerPrefs.HasKey(MainMenu.MenuIntroSeenKey), "Completion waits until the beam has zipped away");
                 session.Tick(.02f);
-                Check(PlayerPrefs.GetInt(GameSession.MenuIntroSeenKey, 0) == 1 && !session.MenuArriving,
+                Check(PlayerPrefs.GetInt(MainMenu.MenuIntroSeenKey, 0) == 1 && !session.Menu.Arriving,
                     "A completed first intro is saved without starting gameplay");
-                session.HandleMenuKey(KeyCode.Space);
-                Check(session.MenuArriving, "First-launch menu accepts Space once the whole intro finishes");
+                session.MenuInput.HandleKey(KeyCode.Space);
+                Check(session.Menu.Arriving, "First-launch menu accepts Space once the whole intro finishes");
             });
             WithMenu(false, (session, grid, player) =>
             {
-                Check(!session.FirstLaunchIntro, "A new session reads the persisted completed intro");
-                session.HandleMenuKey(KeyCode.Return);
-                Check(session.MenuTitleIntroElapsed == MenuIntroAnimation.Duration && !session.MenuArriving,
+                Check(!session.Menu.FirstLaunchIntro, "A new session reads the persisted completed intro");
+                session.MenuInput.HandleKey(KeyCode.Return);
+                Check(session.Menu.TitleIntroElapsed == MenuIntroAnimation.Duration && !session.Menu.Arriving,
                     "Later launches retain the normal skip-to-menu behavior");
             });
         }
@@ -419,29 +417,27 @@ namespace CandyCruisers.Editor
                     session.Tick(elapsed);
                     var music = grid.GetComponent<GameplayMusicPlayer>();
                     var clip = music.Source.clip;
-                    Func<bool> activate = () => key != KeyCode.None ? session.HandleMenuKey(key) :
-                        (bool)typeof(GameSession).GetMethod("ActivateMenuTouch",
-                            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
-                            .Invoke(session, new object[] { new Vector2(Screen.width / 2f, Screen.height / 2f) });
+                    Func<bool> activate = () => key != KeyCode.None ? session.MenuInput.HandleKey(key) :
+                        session.MenuInput.ActivateTouch(new Vector2(Screen.width / 2f, Screen.height / 2f));
                     Check(activate(), "Keyboard and shared tap/click activation are consumed");
                     if (elapsed < MenuIntroAnimation.Duration)
                     {
-                        Check(session.State == GameSession.RunState.MainMenu && !session.MenuArriving &&
-                            session.MenuTitleIntroElapsed == MenuIntroAnimation.Duration && grid.Model.Count == 0 &&
-                            player.ControlsLocked && !player.Fire() && music.Source.clip == clip &&
-                            MenuIntroAnimation.BeamOpacity(session.MenuTitleIntroElapsed) == 0,
+                        Check(session.State == GameSession.RunState.MainMenu && !session.Menu.Arriving &&
+                            session.Menu.TitleIntroElapsed == MenuIntroAnimation.Duration && grid.Model.Count == 0 &&
+                            player.Survival.ControlsLocked && !player.Combat.Fire() && music.Source.clip == clip &&
+                            MenuIntroAnimation.BeamOpacity(session.Menu.TitleIntroElapsed) == 0,
                             "Skipping any intro phase settles the menu, clears the beam and leaves music/gameplay untouched");
                         session.Tick(.3f);
-                        Check(!session.MenuArriving && session.State == GameSession.RunState.MainMenu,
+                        Check(!session.Menu.Arriving && session.State == GameSession.RunState.MainMenu,
                             "The skipped intro stays idle until a new activation");
                         Check(activate(), "A fresh activation is consumed");
                     }
                     if (key == KeyCode.None)
                     {
-                        Check(!session.MenuArriving, "Background taps cannot start a settled menu");
+                        Check(!session.Menu.Arriving, "Background taps cannot start a settled menu");
                         TapStartButton(session);
                     }
-                    Check(session.MenuArriving && session.MenuArrivalProgress == 0,
+                    Check(session.Menu.Arriving && session.Menu.ArrivalProgress == 0,
                         "The Start button and keyboard shortcuts begin the normal departure immediately");
                 }
                 finally
@@ -494,10 +490,10 @@ namespace CandyCruisers.Editor
             LocalLeaderboard.Clear();
             Check(GameSession.HighestReachedLevel == RunProgress.MinLevel,
                 "Highest reached level defaults to the first level");
-            Check(GameSession.MainMenuLevelSelectVisibleFor(1, GameSession.MenuWordIntroDuration, false) &&
-                !GameSession.MainMenuLevelSelectVisibleFor(2, GameSession.MenuWordIntroDuration - .01f, false) &&
-                !GameSession.MainMenuLevelSelectVisibleFor(2, GameSession.MenuWordIntroDuration, true) &&
-                GameSession.MainMenuLevelSelectVisibleFor(2, GameSession.MenuWordIntroDuration, false),
+            Check(MainMenu.MainMenuLevelSelectVisibleFor(1, MainMenu.MenuWordIntroDuration, false) &&
+                !MainMenu.MainMenuLevelSelectVisibleFor(2, MainMenu.MenuWordIntroDuration - .01f, false) &&
+                !MainMenu.MainMenuLevelSelectVisibleFor(2, MainMenu.MenuWordIntroDuration, true) &&
+                MainMenu.MainMenuLevelSelectVisibleFor(2, MainMenu.MenuWordIntroDuration, false),
                 "Level select includes level S before any unlock once the startup animation has finished");
             Check(GameSession.SelectableMaxStartLevelFor(0) == RunProgress.MinLevel &&
                 GameSession.SelectableMaxStartLevelFor(120) == RunProgress.MaxMenuStartLevel,
@@ -525,10 +521,10 @@ namespace CandyCruisers.Editor
             {
                 float scale = GameSession.GuiScaleFor(mobile, screen.x, screen.y);
                 var size = screen / scale;
-                var row = GameSession.MainMenuLevelSelectRect(size.x, size.y, mobile);
-                var left = GameSession.MainMenuLevelSelectLeftButtonRect(row);
-                var right = GameSession.MainMenuLevelSelectRightButtonRect(row);
-                var value = GameSession.MainMenuLevelSelectValueRect(row);
+                var row = MainMenu.MainMenuLevelSelectRect(size.x, size.y, mobile);
+                var left = MainMenu.MainMenuLevelSelectLeftButtonRect(row);
+                var right = MainMenu.MainMenuLevelSelectRightButtonRect(row);
+                var value = MainMenu.MainMenuLevelSelectValueRect(row);
                 Check(row.xMin >= 0 && row.xMax <= size.x && row.yMin >= 0 && row.yMax <= size.y,
                     "Level select row stays inside desktop and phone menu canvases");
                 Check(left.height == left.width && right.height == right.width && left.xMin == row.xMin &&
@@ -545,7 +541,7 @@ namespace CandyCruisers.Editor
                         "Level " + label + " fits the selector slot in the title font");
                 }
                 Check(!mobile || left.width >= 44, "Phone selector buttons provide a generous square touch target");
-                var button = GameSession.MainMenuStartButtonRect(size.x, size.y, mobile);
+                var button = MainMenu.MainMenuStartButtonRect(size.x, size.y, mobile);
                 Check(button.yMin > row.yMax && button.yMax <= size.y - (mobile ? 16 : 8) && button.xMin == row.xMin &&
                     button.xMax == row.xMax && (!mobile || button.height >= 44),
                     "Start button sits below the level selector and fits desktop and phone canvases: " + size +
@@ -562,10 +558,8 @@ namespace CandyCruisers.Editor
         private static void TapStartButton(GameSession session)
         {
             var screen = new Vector2(1280, 720);
-            var button = GameSession.MainMenuStartButtonRect(screen.x, screen.y);
-            typeof(GameSession).GetMethod("ActivateMainMenuTouch", System.Reflection.BindingFlags.NonPublic |
-                System.Reflection.BindingFlags.Instance).Invoke(session, new object[] {
-                    new Vector2(button.center.x, screen.y - button.center.y), screen, false });
+            var button = MainMenu.MainMenuStartButtonRect(screen.x, screen.y);
+            session.Menu.ActivateTouch(new Vector2(button.center.x, screen.y - button.center.y), screen, false);
         }
 
         private static void CheckLevelSelectTouches()
@@ -582,48 +576,47 @@ namespace CandyCruisers.Editor
                     if (!Application.isPlaying) InvokeLifecycle(session, "OnEnable");
                     PlayerPrefs.SetInt(GameSession.HighestReachedLevelKey, 7);
                     InvokeLifecycle(session, "Start");
-                    session.Tick(GameSession.MenuWordIntroDuration);
+                    session.Tick(MainMenu.MenuWordIntroDuration);
                     session.StartLevel = 2;
                     float scale = GameSession.GuiScaleFor(mobile, screen.x, screen.y);
-                    var row = GameSession.MainMenuLevelSelectRect(screen.x / scale, screen.y / scale, mobile);
-                    var left = GameSession.MainMenuLevelSelectLeftButtonRect(row);
-                    var right = GameSession.MainMenuLevelSelectRightButtonRect(row);
+                    var row = MainMenu.MainMenuLevelSelectRect(screen.x / scale, screen.y / scale, mobile);
+                    var left = MainMenu.MainMenuLevelSelectLeftButtonRect(row);
+                    var right = MainMenu.MainMenuLevelSelectRightButtonRect(row);
                     void Tap(Vector2 point)
                     {
                         var screenPoint = new Vector2(point.x * scale, screen.y - point.y * scale);
                         Check(Vector2.Distance(GameSession.MenuPointFromScreen(screenPoint, screen, mobile), point) < .001f,
                             "Touch pixels map to the same scaled coordinates used to draw the selector");
-                        typeof(GameSession).GetMethod("ActivateMainMenuTouch", System.Reflection.BindingFlags.NonPublic |
-                            System.Reflection.BindingFlags.Instance).Invoke(session, new object[] { screenPoint, screen, mobile });
+                        session.Menu.ActivateTouch(screenPoint, screen, mobile);
                     }
                     Tap(right.center);
-                    Check(session.StartLevel == 3 && !session.MenuArriving, "Right arrow changes level without starting the game");
+                    Check(session.StartLevel == 3 && !session.Menu.Arriving, "Right arrow changes level without starting the game");
                     Tap(left.center);
-                    Check(session.StartLevel == 2 && !session.MenuArriving, "Left arrow changes level without starting the game");
+                    Check(session.StartLevel == 2 && !session.Menu.Arriving, "Left arrow changes level without starting the game");
                     foreach (var point in new[] { row.center, new Vector2(left.xMax + 2, row.center.y),
                         new Vector2(right.xMin - 2, row.center.y) }) Tap(point);
                     if (mobile) Tap(new Vector2(row.xMin - 6, row.center.y));
-                    Check(session.StartLevel == 2 && !session.MenuArriving,
+                    Check(session.StartLevel == 2 && !session.Menu.Arriving,
                         "Number, gaps and mobile touch padding consume taps without starting gameplay");
                     session.StartLevel = 7;
                     Tap(right.center);
-                    Check(session.StartLevel == 7 && !session.MenuArriving, "Upper level limit cannot fall through to start");
+                    Check(session.StartLevel == 7 && !session.Menu.Arriving, "Upper level limit cannot fall through to start");
                     session.StartLevel = 1;
                     Tap(left.center);
-                    Check(session.StartLevel == RunProgress.SpecialLoopLevel && !session.MenuArriving, "Left from T1 selects level S");
+                    Check(session.StartLevel == RunProgress.SpecialLoopLevel && !session.Menu.Arriving, "Left from T1 selects level S");
                     Tap(left.center);
-                    Check(session.StartLevel == RunProgress.SpecialLoopLevel && !session.MenuArriving, "Level S is the lower selector limit");
+                    Check(session.StartLevel == RunProgress.SpecialLoopLevel && !session.Menu.Arriving, "Level S is the lower selector limit");
                     Tap(left.center);
-                    Check(session.StartLevel == RunProgress.SpecialLoopLevel && !session.MenuArriving, "Repeated left taps cannot select retired test levels");
+                    Check(session.StartLevel == RunProgress.SpecialLoopLevel && !session.Menu.Arriving, "Repeated left taps cannot select retired test levels");
                     Tap(right.center);
-                    Check(session.StartLevel == 1 && !session.MenuArriving, "Right from level S returns to T1");
-                    var button = GameSession.MainMenuStartButtonRect(screen.x / scale, screen.y / scale, mobile);
+                    Check(session.StartLevel == 1 && !session.Menu.Arriving, "Right from level S returns to T1");
+                    var button = MainMenu.MainMenuStartButtonRect(screen.x / scale, screen.y / scale, mobile);
                     Tap(new Vector2(row.center.x, (row.yMax + button.yMin) / 2));
                     Tap(new Vector2(10, 10));
                     Tap(new Vector2(button.xMax + 4, button.center.y));
-                    Check(!session.MenuArriving, "Taps outside the Start button cannot start gameplay");
+                    Check(!session.Menu.Arriving, "Taps outside the Start button cannot start gameplay");
                     Tap(button.center);
-                    Check(session.MenuArriving, "The Start button starts the selected game");
+                    Check(session.Menu.Arriving, "The Start button starts the selected game");
                 }
                 finally
                 {
@@ -644,17 +637,17 @@ namespace CandyCruisers.Editor
                     if (!Application.isPlaying) InvokeLifecycle(session, "OnEnable");
                     session.PresentationPreview = true;
                     InvokeLifecycle(session, "Start");
-                    session.Tick(GameSession.MenuWordIntroDuration);
+                    session.Tick(MainMenu.MenuWordIntroDuration);
                     var music = grid.GetComponent<GameplayMusicPlayer>();
                     float measure = music.SecondsForBeats(GameplayMusicPlayer.BeatsPerMeasure);
-                    Check(!session.MenuEyeTrackingReady &&
-                        !GameSession.MenuEyeTargetFor(false, true, new Vector2(120, 160), 2, 90, new Rect(40, 20, 40, 30), false).HasValue,
+                    Check(!session.Menu.EyeTrackingReady &&
+                        !MainMenu.MenuEyeTargetFor(false, true, new Vector2(120, 160), 2, 90, new Rect(40, 20, 40, 30), false).HasValue,
                         "Menu eyes hold still when the animation first finishes");
                     session.Tick(Mathf.Max(0, measure * .75f));
-                    Check(!session.MenuEyeTrackingReady, "Menu eyes wait through the first three beats of the measure");
+                    Check(!session.Menu.EyeTrackingReady, "Menu eyes wait through the first three beats of the measure");
                     session.Tick(Mathf.Max(.002f, measure * .25f + .002f));
-                    Check(session.MenuEyeTrackingReady &&
-                        GameSession.MenuEyeTargetFor(false, true, new Vector2(120, 160), 2, 90, new Rect(40, 20, 40, 30), true).HasValue,
+                    Check(session.Menu.EyeTrackingReady &&
+                        MainMenu.MenuEyeTargetFor(false, true, new Vector2(120, 160), 2, 90, new Rect(40, 20, 40, 30), true).HasValue,
                         "Menu eyes begin following the mouse after a full four-four measure");
                 }
                 finally
@@ -669,7 +662,7 @@ namespace CandyCruisers.Editor
         {
             foreach (var canvas in new[] { new Vector2(290, 625), new Vector2(540, 960), new Vector2(1280, 720) })
             {
-                var resting = GameSession.MinimalTitleRect(canvas.x, canvas.y, 0);
+                var resting = MainMenu.MinimalTitleRect(canvas.x, canvas.y, 0);
                 Check(MenuIntroAnimation.TitleRect(resting, canvas.x, 0).yMax < 0,
                     "Title begins entirely above the screen");
                 Check(MenuIntroAnimation.TitleRect(resting, canvas.x, MenuIntroAnimation.TitleSeconds) == resting,
@@ -731,7 +724,7 @@ namespace CandyCruisers.Editor
                         "Title descends monotonically and stays horizontally inside the screen");
                     lastY = title.y;
                 }
-                var subtitle = GameSession.MinimalSubtitleRect(canvas.x, canvas.y);
+                var subtitle = MainMenu.MinimalSubtitleRect(canvas.x, canvas.y);
                 var flat = MenuIntroAnimation.TransformRect(subtitle, MenuIntroAnimation.SubtitleTransform(subtitle, 0));
                 var tilted = MenuIntroAnimation.TransformRect(subtitle, MenuIntroAnimation.SubtitleTransform(subtitle,
                     MenuIntroAnimation.TitleSeconds + MenuIntroAnimation.SubtitleSeconds / 2));
@@ -741,7 +734,7 @@ namespace CandyCruisers.Editor
                 var finished = MenuIntroAnimation.TransformRect(subtitle, MenuIntroAnimation.SubtitleTransform(subtitle, MenuIntroAnimation.Duration));
                 Check(Vector2.Distance(finished.position, subtitle.position) < .001f && Vector2.Distance(finished.size, subtitle.size) < .001f,
                     "Subtitle keeps its exact resting layout");
-                var player = GameSession.PerchedPlayerRect(resting.center.x, resting.y + 20, new Vector2(30, 22));
+                var player = MainMenu.PerchedPlayerRect(resting.center.x, resting.y + 20, new Vector2(30, 22));
                 float lastAngle = 12;
                 for (int i = 0; i <= 50; i++)
                 {
@@ -805,17 +798,17 @@ namespace CandyCruisers.Editor
 
         private static void CheckMenuEyeDirections()
         {
-            Check(!GameSession.MenuEntranceForwardGazeFor(MenuIntroAnimation.CharacterStart - .001f, false) &&
-                GameSession.MenuEntranceForwardGazeFor(MenuIntroAnimation.CharacterStart, false) &&
-                !GameSession.MenuEntranceForwardGazeFor(GameSession.MenuWordIntroDuration, false) &&
-                !GameSession.MenuEntranceForwardGazeFor(MenuIntroAnimation.CharacterStart + .1f, true),
+            Check(!MainMenu.MenuEntranceForwardGazeFor(MenuIntroAnimation.CharacterStart - .001f, false) &&
+                MainMenu.MenuEntranceForwardGazeFor(MenuIntroAnimation.CharacterStart, false) &&
+                !MainMenu.MenuEntranceForwardGazeFor(MainMenu.MenuWordIntroDuration, false) &&
+                !MainMenu.MenuEntranceForwardGazeFor(MenuIntroAnimation.CharacterStart + .1f, true),
                 "Menu entrance centers the pupils only while the character is coming in");
             foreach (var size in new[] { new Vector2(12, 12), new Vector2(24, 24), new Vector2(30, 18) })
             {
                 var eye = new Rect(new Vector2(200, 300), size);
                 var pupilSize = size * (.085f / .21f);
                 var pupil = new Rect(eye.center - pupilSize / 2 - Vector2.up * size.y * (.04f / .21f), pupilSize);
-                var centered = GameSession.MenuEyeFollowRect(pupil, eye, eye.center);
+                var centered = MainMenu.MenuEyeFollowRect(pupil, eye, eye.center);
                 Check(Vector2.Distance(centered.center, eye.center) < .0001f && centered.size == pupilSize,
                     "Cursor at eye level removes the authored upward pupil offset");
                 var travel = (eye.size - pupilSize) * .4f;
@@ -825,7 +818,7 @@ namespace CandyCruisers.Editor
                     float angle = degrees * Mathf.Deg2Rad;
                     var direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
                     var cursor = eye.center + direction * distance;
-                    var followed = GameSession.MenuEyeFollowRect(pupil, eye, cursor);
+                    var followed = MainMenu.MenuEyeFollowRect(pupil, eye, cursor);
                     var expected = eye.center + Vector2.Scale(direction, travel) * Mathf.Clamp01(distance / 180f);
                     Check(Vector2.Distance(followed.center, expected) < .001f && followed.size == pupilSize,
                         "Menu pupils follow the full circle from eye level, including directly below");
@@ -834,7 +827,7 @@ namespace CandyCruisers.Editor
                     Check(Mathf.Pow(offset.x / innerRadii.x, 2) + Mathf.Pow(offset.y / innerRadii.y, 2) <= .641f,
                         "Menu pupils stay inside the eye with a margin at every cursor angle and distance");
                     var shifted = new Rect(pupil.position + new Vector2(3, 7), pupil.size);
-                    Check(GameSession.MenuEyeFollowRect(shifted, eye, cursor) == followed,
+                    Check(MainMenu.MenuEyeFollowRect(shifted, eye, cursor) == followed,
                         "Existing gameplay gaze cannot bias the title-screen cursor tracking");
                 }
             }
@@ -879,7 +872,7 @@ namespace CandyCruisers.Editor
                 foreach (int frameRate in new[] { 30, 60, 120 })
                 {
                     gaze.Reset();
-                    var target = GameSession.MenuEyeTargetFor(mobile, true, new Vector2(600, 800), 1, 900,
+                    var target = MainMenu.MenuEyeTargetFor(mobile, true, new Vector2(600, 800), 1, 900,
                         new Rect(200, 300, 40, 30));
                     for (int frame = 0; frame < frameRate; frame++) gaze.Tick(1f / frameRate, target);
                     for (int frame = 0; frame < frameRate * 3 / 10; frame++) gaze.Tick(1f / frameRate, null);
@@ -920,9 +913,9 @@ namespace CandyCruisers.Editor
             });
         }
 
-        private static bool PauseButtonVisible(GameSession session) => (bool)typeof(GameSession)
+        private static bool PauseButtonVisible(GameSession session) => (bool)typeof(GameplayHud)
             .GetProperty("PauseButtonVisible", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
-            .GetValue(session);
+            .GetValue(session.Hud);
 
         private static void Check(bool condition, string message)
         { if (!condition) throw new Exception("Menu check failed: " + message); }

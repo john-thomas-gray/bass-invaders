@@ -82,25 +82,25 @@ namespace CandyCruisers.Editor
                 fullBars.Score == 4920 && fullBars.EnemiesCleared == 3 && fullBars.TotalFleetsCleared == 1,
                 "Full bars double the outgoing fleet bonus while preserving weighted enemy and combo points");
             var progressBar = new Rect(10, 20, 100, 9);
-            Check(Mathf.Abs(GameSession.LevelProgressBaseHeight - 9f * 1.5f) < .001f,
+            Check(Mathf.Abs(GameplayHud.LevelProgressBaseHeight - 9f * 1.5f) < .001f,
                 "Level progress bar is 50 percent taller than the old nine-pixel bar");
             foreach (var screen in new[] { new Vector3(960, 540, 0), new Vector3(1179, 2556, 1) })
             {
                 float scale = GameSession.GuiScaleFor(screen.z > 0, screen.x, screen.y);
                 float oldPixels = 9f * scale;
-                float newPixels = GameSession.LevelProgressBaseHeight * scale;
+                float newPixels = GameplayHud.LevelProgressBaseHeight * scale;
                 Check(Mathf.Abs(newPixels / oldPixels - 1.5f) < .001f,
                     "Level progress bar keeps the 50 percent height increase on desktop and iPhone-sized canvases");
             }
-            Check(Mathf.Abs(GameSession.LevelProgressFillRect(progressBar, 2).width - progressBar.width) < .001f,
+            Check(Mathf.Abs(GameplayHud.LevelProgressFillRect(progressBar, 2).width - progressBar.width) < .001f,
                 "Level progress bar clamps the filled current bar");
-            Check(GameSession.LevelProgressSolidRect(progressBar, 0) == progressBar,
+            Check(GameplayHud.LevelProgressSolidRect(progressBar, 0) == progressBar,
                 "Progress bar returns to resting size between beats");
-            var normalPulse = GameSession.LevelProgressSolidRect(progressBar, 1);
+            var normalPulse = GameplayHud.LevelProgressSolidRect(progressBar, 1);
             Check(normalPulse.width == progressBar.width && normalPulse.height > progressBar.height &&
                 normalPulse.center == progressBar.center, "Progress bar pulses vertically on the beat");
             foreach (float fraction in new[] { 0f, .25f, .75f, 1f })
-                Check(Mathf.Abs(GameSession.LevelProgressFillRect(normalPulse, fraction).width / normalPulse.width - fraction) < .0001f,
+                Check(Mathf.Abs(GameplayHud.LevelProgressFillRect(normalPulse, fraction).width / normalPulse.width - fraction) < .0001f,
                     "Pulsing changes presentation without changing the displayed completion fraction");
             for (int level = 1; level <= 7; level++)
             foreach (EnemyColor color in Enum.GetValues(typeof(EnemyColor)))
@@ -113,7 +113,6 @@ namespace CandyCruisers.Editor
             try
             {
                 var grid = root.GetComponent<EnemyGrid>();
-                var movement = root.GetComponent<EnemyGridMovement>();
                 var spawner = root.GetComponent<EnemyRowSpawner>();
                 spawner.Configure(Prefab(EnemyColor.Blue), Prefab(EnemyColor.Red));
                 spawner.ConfigureNewTypes(Prefab(EnemyColor.Green), Prefab(EnemyColor.Purple), Prefab(EnemyColor.Yellow), Prefab(EnemyColor.Orange));
@@ -133,15 +132,6 @@ namespace CandyCruisers.Editor
                     Empty(grid);
                 }
 
-                var green = Add(grid, EnemyColor.Green, 2, 0);
-                var green2 = Add(grid, EnemyColor.Green, 3, 0);
-                var ability = green.GetComponent<EnemyAbilities>();
-                ability.Tick(100);
-                green2.GetComponent<EnemyAbilities>().Tick(100);
-                Check(!ability.IsCasting && !ability.Warning && root.transform.position == Vector3.zero,
-                    "Regular Greens have no independent dash ability");
-                Empty(grid); movement.ResetSweep();
-
                 var yellow = Add(grid, EnemyColor.Yellow, 2, 0);
                 var blue = Add(grid, EnemyColor.Blue, 3, 0);
                 yellow.GetComponent<EnemyAbilities>().Tick(41);
@@ -155,7 +145,7 @@ namespace CandyCruisers.Editor
                 copiedBlue.Tick(copiedBlue.CooldownRemaining + EnemyAbilities.DefaultShieldTraceSeconds);
                 Check(copiedBlue.ShieldActive, "Copied Blue powers up after its cooldown");
                 int yellowId = yellow.Id;
-                grid.ClearMatchingChain(blue.Id, EnemyColor.Blue);
+                grid.Combat.ClearMatchingChain(blue.Id, EnemyColor.Blue);
                 Check(grid.View(yellowId) == yellow && !grid.Model.IsAttached(yellowId), "Host death detaches its surviving Yellow");
                 Empty(grid);
                 yellow = Add(grid, EnemyColor.Yellow, 2, 0);
@@ -194,13 +184,13 @@ namespace CandyCruisers.Editor
                 }
                 Empty(grid);
                 int events = 0, removed = 0;
-                grid.MatchCleared += (n, complete, weight) => { events++; removed += n; };
+                grid.Combat.MatchCleared += (n, complete, weight) => { events++; removed += n; };
                 var red = Add(grid, EnemyColor.Red, 2, 0);
                 int id = red.Id;
-                grid.ClearMatchingChain(id, EnemyColor.Blue);
+                grid.Combat.ClearMatchingChain(id, EnemyColor.Blue);
                 Check(events == 0, "Mismatch awards nothing");
-                grid.ClearMatchingChain(id, EnemyColor.Red);
-                grid.ClearMatchingChain(id, EnemyColor.Red);
+                grid.Combat.ClearMatchingChain(id, EnemyColor.Red);
+                grid.Combat.ClearMatchingChain(id, EnemyColor.Red);
                 Check(events == 1 && removed == 1, "Scoring event exactly once per real removal");
                 red = Add(grid, EnemyColor.Red, 2, 1);
                 Add(grid, EnemyColor.Red, 1, 1);
@@ -208,8 +198,8 @@ namespace CandyCruisers.Editor
                 Add(grid, EnemyColor.Red, 1, 0);
                 Add(grid, EnemyColor.Red, 3, 0);
                 int emittedWeight = 0;
-                grid.MatchCleared += (n, complete, weight) => emittedWeight = weight;
-                grid.ClearMatchingChain(red.Id, EnemyColor.Red);
+                grid.Combat.MatchCleared += (n, complete, weight) => emittedWeight = weight;
+                grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
                 Check(emittedWeight == 11 && removed == 6 && events == 2,
                     "Real branching clear emits the sum of displayed death digits once");
             }
@@ -218,7 +208,7 @@ namespace CandyCruisers.Editor
                 UnityEngine.Object.DestroyImmediate(root);
                 UnityEngine.Random.state = random;
             }
-            Debug.Log("Progression checks passed: scoring, fleet completion, development palettes, passive regular Greens, original imitation and fleet-wide summons.");
+            Debug.Log("Progression checks passed: scoring, fleet completion, development palettes, original imitation and fleet-wide summons.");
         }
 
         private static GameObject Prefab(EnemyColor color) => AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/" + color + " Enemy.prefab");

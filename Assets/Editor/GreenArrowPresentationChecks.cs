@@ -29,7 +29,7 @@ namespace CandyCruisers.Editor
             foreach (var green in greens) SpecialGreenTempoChecks.Activate(green);
             regular.GetComponent<EnemyPresentation>().MovementPulse(1);
             Capture("up");
-            grid.ClearMatchingChain(greens[0].Id, EnemyColor.Green);
+            grid.Combat.ClearMatchingChain(greens[0].Id, EnemyColor.Green);
             foreach (var fall in UnityEngine.Object.FindObjectsByType<GreenTempoFall>(FindObjectsSortMode.None))
                 fall.Tick(FullSetCelebration.StepDuration * .35f);
             Capture("down");

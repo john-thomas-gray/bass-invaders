@@ -23,7 +23,7 @@ namespace CandyCruisers
         public void Begin(int slot, Bounds takeoff, Color color, float flightDuration, float entranceDuration, int count = 1)
         {
             Reset();
-            if (slot < 0 || count <= 0 || slot + count > PlayerMovement.MaxExtraLives) return;
+            if (slot < 0 || count <= 0 || slot + count > PlayerSurvival.MaxExtraLives) return;
             Slot = slot;
             Count = count;
             TakeoffBounds = takeoff;

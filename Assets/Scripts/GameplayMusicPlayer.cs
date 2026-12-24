@@ -160,19 +160,6 @@ namespace CandyCruisers
             return Mathf.Max(0, SecondsAtBeat(BeatPositionAtTime(time) + Mathf.Max(0, count)) - time);
         }
         public float SecondsToNextBeat => Mathf.Max(0, SecondsAtBeat(Mathf.Floor(BeatPosition) + 1) - PlaybackSeconds);
-        public float[] DurationsForBeats(int count)
-        {
-            var durations = new float[Mathf.Max(0, count)];
-            float time = PlaybackSeconds;
-            float beat = BeatPositionAtTime(time);
-            for (int i = 0; i < durations.Length; i++)
-            {
-                float next = SecondsAtBeat(beat + i + 1);
-                durations[i] = next - time;
-                time = next;
-            }
-            return durations;
-        }
         public AudioClip MenuTrack => MetronomeSettings.VoiceEnabled ? CountingTrack :
             menuTrack != null && SongSelectionSettings.IsSelected(menuTrack.name) ? menuTrack :
             resourceMenuTrack != null ? resourceMenuTrack : SelectMenuTrack();
@@ -269,9 +256,9 @@ namespace CandyCruisers
         public bool InGameplayRun => session != null &&
             (session.State == GameSession.RunState.Playing || session.State == GameSession.RunState.Refilling);
         public bool ShouldPlayMusic => session != null && !session.IsPaused &&
-            !session.OpeningWarningActive &&
+            !session.Warning.Active &&
             (InGameplayRun || session.State == GameSession.RunState.MainMenu ||
-                session.State == GameSession.RunState.Dying && session.GameOverMusicGain > 0);
+                session.State == GameSession.RunState.Dying && session.GameOver.MusicGain > 0);
 
         public void Configure(GameSession gameSession)
         {
@@ -295,7 +282,7 @@ namespace CandyCruisers
         public bool PlayCountingMetronome() => SetVoiceMetronome(true);
         public bool SetVoiceMetronome(bool enabled)
         {
-            if (session == null || session.OpeningWarningActive ||
+            if (session == null || session.Warning.Active ||
                 session.State != GameSession.RunState.MainMenu && !InGameplayRun) return false;
             if (enabled && CountingTrack == null) return false;
             MetronomeSettings.VoiceEnabled = enabled;
@@ -305,7 +292,7 @@ namespace CandyCruisers
         public bool SkipCurrentSong()
         {
             if (MetronomeSettings.VoiceEnabled || !(Application.isEditor || Debug.isDebugBuild) || session == null ||
-                session.OpeningWarningActive || soundtrack.Length < 2) return false;
+                session.Warning.Active || soundtrack.Length < 2) return false;
             bool inMenu = session.State == GameSession.RunState.MainMenu;
             if (inMenu ? menuTrack != null : !InGameplayRun || UsesCustomTrack) return false;
             if (inMenu && !menuShuffleStarted)
@@ -339,7 +326,7 @@ namespace CandyCruisers
             if (PreviewTime.HasValue) return;
             if (session == null) session = GetComponent<GameSession>();
             ApplyLevelSoundtrack();
-            if (session != null && session.OpeningWarningActive)
+            if (session != null && session.Warning.Active)
             {
                 source.Stop();
                 source.clip = null;
@@ -352,7 +339,7 @@ namespace CandyCruisers
             {
                 // Keep the current recording in place; the captured fade clock drives the tape stop.
                 ApplySourceSettings();
-                if (session.GameOverMusicGain <= 0)
+                if (session.GameOver.MusicGain <= 0)
                 {
                     StopPlayback();
                     pausedSource = false;
@@ -495,8 +482,8 @@ namespace CandyCruisers
             source.spatialBlend = 0;
             source.dopplerLevel = 0;
             source.pitch = (session != null ? session.MusicTempoMultiplier : 1) *
-                (dying ? Mathf.Pow(DeathMinimumPitch, session.GameOverBlackoutOpacity) : 1);
-            source.volume = volume * MusicLoudness.GainFor(source.clip) * (session != null ? session.GameOverMusicGain : 1);
+                (dying ? Mathf.Pow(DeathMinimumPitch, session.GameOver.BlackoutOpacity) : 1);
+            source.volume = volume * MusicLoudness.GainFor(source.clip) * (session != null ? session.GameOver.MusicGain : 1);
             source.mute = muted;
         }
     }

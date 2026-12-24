@@ -67,9 +67,8 @@ namespace CandyCruisers.Editor
                 red.GetComponent<EnemyAbilities>().Tick(100);
                 var missile = UnityEngine.Object.FindObjectsByType<EnemyMissile>(FindObjectsSortMode.None)
                     .Single(candidate => !previous.Contains(candidate));
-                Check(missile.Aimed == special && !missile.Homing && missile.transform.parent == null, "Fired missile is independent of shooter");
-                if (special) missile.LaunchAimed(player, missile.transform.rotation * Vector3.down);
-                else missile.SetTarget(player);
+                Check(missile.Aimed == special && missile.transform.parent == null, "Fired missile is independent of shooter");
+                Check(missile.Target == player, "Both Red tiers launch with their session's player as the target");
                 var flight = missile.GetComponent<MissileFlightSound>();
                 flight.Refresh();
                 Check(flight.Source != null && !flight.Source.loop, "Both Red tiers launch a beat-beep voice on the missile");
@@ -77,12 +76,12 @@ namespace CandyCruisers.Editor
                 flight.Refresh();
                 TickUntilBeep(missile, flight);
                 Check(flight.Source.clip != null && !flight.Source.loop, "Both Red tiers beep on their first flash peak");
-                grid.ClearMatchingChain(red.Id, EnemyColor.Red);
+                grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
                 Check(missile != null && missile.isActiveAndEnabled && !missile.Finished && !missile.Suspended,
                     "Destroying shooter preserves its fired missile");
                 var beforeBursts = UnityEngine.Object.FindObjectsByType<MissileClearBurst>(FindObjectsSortMode.None);
                 var position = missile.transform.position;
-                grid.ClearMatchingChain(blue.Id, EnemyColor.Blue);
+                grid.Combat.ClearMatchingChain(blue.Id, EnemyColor.Blue);
                 Check(session.State == GameSession.RunState.Refilling && missile.Finished && !missile.gameObject.activeSelf,
                     "Clearing the final enemy immediately retires airborne missiles");
                 Check(!flight.Source.isPlaying && flight.Source.clip == null && flight.Source.volume == 0,
@@ -97,7 +96,7 @@ namespace CandyCruisers.Editor
                     Check(UnityEngine.Object.FindObjectsByType<MissileClearBurst>(FindObjectsSortMode.None).Length == beforeBursts.Length + 1,
                         "Repeated clearing cannot duplicate the explosion");
                     missile.Tick(1);
-                    Check(missile.transform.position == position && player.Alive && player.Lives == PlayerMovement.StartingLives,
+                    Check(missile.transform.position == position && player.Survival.Alive && player.Survival.Lives == PlayerSurvival.StartingLives,
                         "Cleared missiles cannot move or hurt the player during refill");
                     var spark = burst.GetComponentInChildren<SpriteRenderer>();
                     var initial = spark.transform.localPosition;

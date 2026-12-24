@@ -43,7 +43,7 @@ namespace CandyCruisers.Editor
                 int expected = !magic || offset == 0 ? (matchRight ? right.Id : left.Id) :
                     (offset < 0 ? left.Id : right.Id);
                 int contacts = 0;
-                grid.MatchCleared += (count, all, weight) => contacts++;
+                grid.Combat.MatchCleared += (count, all, weight) => contacts++;
                 tongue.TryFire(EnemyColor.Red, 10, magic);
                 for (int i = 0; tongue.Active && i < 1000; i++) tongue.Tick(step, grid);
                 Check(!tongue.Active && grid.Model.Find(expected) == null && grid.Model.Count == 2 && contacts == 1,
@@ -95,18 +95,18 @@ namespace CandyCruisers.Editor
                         Check(!tongue.Active && !bulb.enabled, "A completed return removes the bulb");
                         tongue.TryFire(EnemyColor.Red, 3, magic);
                         tongue.Tick(.02f);
-                        Check(player.Hit(true), "A recoverable hit interrupts the shot");
+                        Check(player.Survival.Hit(true), "A recoverable hit interrupts the shot");
                         Check(!tongue.Active && !bulb.enabled, "Damage cancels the bulb immediately");
                         for (float time = 0; time < 4; time += step)
                         {
-                            player.TickSurvival(step);
+                            player.Survival.TickSurvival(step);
                             Check(!bulb.enabled, "Respawn and invulnerability flashing cannot resurrect the canceled bulb");
                         }
-                        Check(player.Alive && !player.Invulnerable, "Recovery still completes");
+                        Check(player.Survival.Alive && !player.Survival.Invulnerable, "Recovery still completes");
                     }
                     tongue.TryFire(EnemyColor.Red, 3);
                     tongue.Tick(.05f);
-                    player.PrepareFatalDefeat();
+                    player.Survival.PrepareFatalDefeat();
                     Check(!tongue.Active && !bulb.enabled && CharacterVisuals.Ensure(player.gameObject).Body.enabled,
                         "The fatal fade keeps player artwork but not the canceled tongue");
                     player.ResetForRun();

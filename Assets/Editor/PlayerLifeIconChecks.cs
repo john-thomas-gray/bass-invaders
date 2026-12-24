@@ -16,31 +16,31 @@ namespace CandyCruisers.Editor
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
-                player.RefreshColor();
-                Check(player.Lives == PlayerMovement.StartingLives, "A regular player starts with two extra lives");
+                player.Combat.RefreshColor();
+                Check(player.Survival.Lives == PlayerSurvival.StartingLives, "A regular player starts with two extra lives");
                 SpecialEnemyChecks.FillExtraLives(player);
-                Check(player.Lives == PlayerMovement.MaxLives && !player.GrantLife(), "Four extra lives are the cap, for five total lives");
-                for (int hit = 1; hit <= PlayerMovement.MaxExtraLives; hit++)
+                Check(player.Survival.Lives == PlayerSurvival.MaxLives && !player.Survival.GrantLife(), "Four extra lives are the cap, for five total lives");
+                for (int hit = 1; hit <= PlayerSurvival.MaxExtraLives; hit++)
                 {
-                    Check(player.Hit() && player.LifeIcons.Active && !player.FatallyDefeated,
+                    Check(player.Survival.Hit() && player.Survival.LifeIcons.Active && !player.Survival.FatallyDefeated,
                         "A nonfatal hit starts a spare's downward jump");
-                    Check(player.LifeIcons.ConsumedSlot == PlayerMovement.MaxExtraLives - hit && !player.Hit(),
+                    Check(player.Survival.LifeIcons.ConsumedSlot == PlayerSurvival.MaxExtraLives - hit && !player.Survival.Hit(),
                         "Exactly the rightmost spare is spent and repeat damage is ignored");
-                    player.TickSurvival(.1f);
-                    Check(player.LifeIcons.Started && player.LifeIcons.TravelProgress > 0 && !player.Alive,
+                    player.Survival.TickSurvival(.1f);
+                    Check(player.Survival.LifeIcons.Started && player.Survival.LifeIcons.TravelProgress > 0 && !player.Survival.Alive,
                         "Spare jumps down while the player's death animation plays");
-                    float age = player.LifeIcons.Age;
-                    player.TickSurvival(-3);
-                    Check(player.LifeIcons.Age == age, "Negative time cannot reverse the jump");
-                    player.TickSurvival(4);
-                    Check(player.Alive && !player.Invulnerable && !player.LifeIcons.Active,
+                    float age = player.Survival.LifeIcons.Age;
+                    player.Survival.TickSurvival(-3);
+                    Check(player.Survival.LifeIcons.Age == age, "Negative time cannot reverse the jump");
+                    player.Survival.TickSurvival(4);
+                    Check(player.Survival.Alive && !player.Survival.Invulnerable && !player.Survival.LifeIcons.Active,
                         "Spare is consumed once and the player recovers normally");
                 }
-                Check(player.ExtraLives == 0 && player.Fire(), "Final active life remains playable");
-                Check(player.Hit() && player.FatallyDefeated && !player.LifeIcons.Active && !player.GrantLife(),
+                Check(player.Survival.ExtraLives == 0 && player.Combat.Fire(), "Final active life remains playable");
+                Check(player.Survival.Hit() && player.Survival.FatallyDefeated && !player.Survival.LifeIcons.Active && !player.Survival.GrantLife(),
                     "Fatal death creates no phantom spare or late resurrection");
                 player.ResetForRun();
-                Check(player.Lives == PlayerMovement.StartingLives && !player.LifeIcons.Animating,
+                Check(player.Survival.Lives == PlayerSurvival.StartingLives && !player.Survival.LifeIcons.Animating,
                     "Restart clears all life animations and restores the cap");
             });
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
@@ -49,17 +49,17 @@ namespace CandyCruisers.Editor
                 if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable",
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(session, null);
                 player.Music.StopPlayback();
-                player.Hit(); player.TickSurvival(.15f);
+                player.Survival.Hit(); player.Survival.TickSurvival(.15f);
                 session.Pause();
-                float age = player.LifeIcons.Age, beat = player.LifeIcons.Choreography.Beat;
-                player.TickSurvival(10);
-                Check(age == player.LifeIcons.Age && beat == player.LifeIcons.Choreography.Beat,
+                float age = player.Survival.LifeIcons.Age, beat = player.Survival.LifeIcons.Choreography.Beat;
+                player.Survival.TickSurvival(10);
+                Check(age == player.Survival.LifeIcons.Age && beat == player.Survival.LifeIcons.Choreography.Beat,
                     "Pause freezes both the downward jump and group choreography");
                 session.Resume();
                 player.Music.StopPlayback();
-                Check(player.GrantLife(), "A reward during recovery remains allowed");
-                player.TickSurvival(4); player.TickSurvival(4);
-                Check(!player.LifeIcons.Animating && player.Lives == PlayerMovement.StartingLives,
+                Check(player.Survival.GrantLife(), "A reward during recovery remains allowed");
+                player.Survival.TickSurvival(4); player.Survival.TickSurvival(4);
+                Check(!player.Survival.LifeIcons.Animating && player.Survival.Lives == PlayerSurvival.StartingLives,
                     "A granted spare survives recovery without duplicating icons");
             });
             PlayerLifeRewardChecks.Run();
@@ -115,25 +115,25 @@ namespace CandyCruisers.Editor
                 var music = grid.gameObject.AddComponent<GameplayMusicPlayer>();
                 music.PreviewTempo = 120;
                 music.Source.Stop();
-                var dance = player.LifeIcons.Choreography;
+                var dance = player.Survival.LifeIcons.Choreography;
                 var character = CharacterVisuals.Ensure(player.gameObject);
                 var art = new GameObject("Pulse test artwork", typeof(SpriteRenderer));
                 art.transform.SetParent(player.transform, false);
                 var body = art.GetComponent<SpriteRenderer>();
                 body.sprite = player.GetComponent<SpriteRenderer>().sprite;
                 character.Configure(body, art.transform);
-                var resting = new Rect(10, 80, 200, GameSession.LevelProgressBaseHeight);
+                var resting = new Rect(10, 80, 200, GameplayHud.LevelProgressBaseHeight);
                 foreach (float beat in new[] { 0f, .5f, 1f, 9.5f, 10f })
                 {
                     music.PreviewTime = beat * .5f;
                     dance.Tick(.17f, music);
                     character.RefreshBeat(beat, true);
                     bool onBeat = beat == Mathf.Floor(beat);
-                    var bar = GameSession.LevelProgressSolidRect(resting, GameplayMusicPlayer.BeatPulse(beat));
+                    var bar = GameplayHud.LevelProgressSolidRect(resting, GameplayMusicPlayer.BeatPulse(beat));
                     Check(Mathf.Abs(dance.Beat - beat) < .0001f &&
                         Mathf.Abs(dance.Scale - (onBeat ? 1.09f : 1)) < .0001f,
                         "Extra lives use the main music beat even after a seek or without audible playback");
-                    Check((GameSession.GameplayTextPulseScale(beat) > 1) == onBeat &&
+                    Check((GameplayHud.GameplayTextPulseScale(beat) > 1) == onBeat &&
                         (bar.height > resting.height) == onBeat,
                         "Lives, text and ordinary progress peak together on integer beats");
                     Check(Mathf.Abs(character.BeatScale - (onBeat ? 1 : 1.09f)) < .0001f,
@@ -175,56 +175,56 @@ namespace CandyCruisers.Editor
             {
                 ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
                 float ground = player.transform.position.y;
-                player.Hit(); player.TickSurvival(PlayerLifeIcons.ApexSeconds - .001f);
-                Check(!player.Alive && !player.Invulnerable, "No control or protection before apex");
-                player.TickSurvival(.002f);
-                Check(player.Alive && player.ReplacementFalling && player.LifeIcons.LossHandedOff && player.Invulnerable &&
-                    !player.RespawnProtectionActive, "Apex hands control to an invincible actor without starting landing protection");
+                player.Survival.Hit(); player.Survival.TickSurvival(PlayerLifeIcons.ApexSeconds - .001f);
+                Check(!player.Survival.Alive && !player.Survival.Invulnerable, "No control or protection before apex");
+                player.Survival.TickSurvival(.002f);
+                Check(player.Survival.Alive && player.Survival.ReplacementFalling && player.Survival.LifeIcons.LossHandedOff && player.Survival.Invulnerable &&
+                    !player.Survival.RespawnProtectionActive, "Apex hands control to an invincible actor without starting landing protection");
                 float x = player.transform.position.x;
                 player.Move(1, .01f);
-                Check(player.transform.position.x != x && player.Fire(), "Falling player can move and fire");
-                player.TickSurvival(PlayerLifeIcons.Duration - PlayerLifeIcons.ApexSeconds);
-                Check(!player.ReplacementFalling && player.Invulnerable && player.RespawnProtectionActive &&
+                Check(player.transform.position.x != x && player.Combat.Fire(), "Falling player can move and fire");
+                player.Survival.TickSurvival(PlayerLifeIcons.Duration - PlayerLifeIcons.ApexSeconds);
+                Check(!player.Survival.ReplacementFalling && player.Survival.Invulnerable && player.Survival.RespawnProtectionActive &&
                     Mathf.Abs(player.transform.position.y - ground) < .001f,
                     "Landing begins protection at the original ground height");
-                player.TickSurvival(1.49f); Check(player.Invulnerable, "Landing protection lasts a full interval");
-                player.TickSurvival(.02f); Check(!player.Invulnerable, "Landing protection expires normally");
+                player.Survival.TickSurvival(1.49f); Check(player.Survival.Invulnerable, "Landing protection lasts a full interval");
+                player.Survival.TickSurvival(.02f); Check(!player.Survival.Invulnerable, "Landing protection expires normally");
             });
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
                 ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
                 float ground = player.transform.position.y;
-                player.Hit(); player.TickSurvival(PlayerLifeIcons.ApexSeconds + .1f);
-                int lives = player.Lives;
+                player.Survival.Hit(); player.Survival.TickSurvival(PlayerLifeIcons.ApexSeconds + .1f);
+                int lives = player.Survival.Lives;
                 for (int i = 0; i < 8; i++)
                 {
-                    Check(player.Invulnerable && !player.RespawnProtectionActive && !player.Hit() && player.Lives == lives &&
+                    Check(player.Survival.Invulnerable && !player.Survival.RespawnProtectionActive && !player.Survival.Hit() && player.Survival.Lives == lives &&
                         player.GetComponentsInChildren<SpriteRenderer>().Where(sprite => sprite.GetComponentInParent<TongueShot>() == null)
                             .All(sprite => sprite.enabled),
                         "Falling replacement rejects hits and stays solid without consuming landing protection");
-                    player.TickSurvival(.1f);
+                    player.Survival.TickSurvival(.1f);
                 }
                 var missile = new GameObject("Airborne protection missile", typeof(EnemyMissile)).GetComponent<EnemyMissile>();
                 try
                 {
                     missile.transform.position = player.transform.position;
                     missile.SetTarget(player); missile.Tick(.01f);
-                    Check(missile.Finished && player.Lives == lives && player.ReplacementFalling,
+                    Check(missile.Finished && player.Survival.Lives == lives && player.Survival.ReplacementFalling,
                         "A direct missile collision cannot consume a falling extra life");
                 }
                 finally { if (missile != null) UnityEngine.Object.DestroyImmediate(missile.gameObject); }
-                player.TickSurvival(PlayerLifeIcons.Duration - PlayerLifeIcons.ApexSeconds - .9f);
-                Check(!player.ReplacementFalling && player.RespawnProtectionActive &&
+                player.Survival.TickSurvival(PlayerLifeIcons.Duration - PlayerLifeIcons.ApexSeconds - .9f);
+                Check(!player.Survival.ReplacementFalling && player.Survival.RespawnProtectionActive &&
                     Mathf.Abs(player.transform.position.y - ground) < .001f, "Landing starts the timed protection interval");
-                player.TickSurvival(.05f);
-                Check(player.Invulnerable && player.GetComponentsInChildren<SpriteRenderer>().All(sprite => !sprite.enabled),
+                player.Survival.TickSurvival(.05f);
+                Check(player.Survival.Invulnerable && player.GetComponentsInChildren<SpriteRenderer>().All(sprite => !sprite.enabled),
                     "Invincibility flashing starts after landing, not in the air");
-                player.TickSurvival(1.43f);
-                Check(player.Invulnerable, "The airborne descent does not shorten the landing interval");
-                player.TickSurvival(.03f);
-                Check(!player.Invulnerable && player.GetComponentsInChildren<SpriteRenderer>()
+                player.Survival.TickSurvival(1.43f);
+                Check(player.Survival.Invulnerable, "The airborne descent does not shorten the landing interval");
+                player.Survival.TickSurvival(.03f);
+                Check(!player.Survival.Invulnerable && player.GetComponentsInChildren<SpriteRenderer>()
                     .Where(sprite => sprite.GetComponentInParent<TongueShot>() == null).All(sprite => sprite.enabled) &&
-                    player.Hit(), "Protection ends normally and restores the solid, damageable player");
+                    player.Survival.Hit(), "Protection ends normally and restores the solid, damageable player");
             });
         }
 
@@ -249,7 +249,7 @@ namespace CandyCruisers.Editor
                     "Jump starts, hands off and ends at neutral scale");
             CheckAnimatedGuiTransform();
             foreach (var size in new[] { new Vector2(320, 320), new Vector2(390, 844), new Vector2(960, 540), new Vector2(1179, 2556) })
-            for (int slot = 0; slot < PlayerMovement.MaxExtraLives; slot++)
+            for (int slot = 0; slot < PlayerSurvival.MaxExtraLives; slot++)
             {
                 var row = PlayerLifeIcons.RowRect(12, 0, (int)size.y);
                 var resting = PlayerLifeIcons.IconRect(row, slot);
@@ -257,7 +257,7 @@ namespace CandyCruisers.Editor
                 float originalSize = size.y < 400 ? 10 : size.y < 600 ? 14 : 18;
                 Check(Mathf.Abs(resting.width - originalSize * 1.3f) < .001f,
                     "Extra lives are thirty percent larger at each layout size");
-                Check(pulsing.yMin > GameSession.GameplayHeadingHeight && pulsing.yMax < PlayerLifeIcons.ProgressOffset((int)size.y) - 3,
+                Check(pulsing.yMin > GameplayHud.GameplayHeadingHeight && pulsing.yMax < PlayerLifeIcons.ProgressOffset((int)size.y) - 3,
                     "Normal life pulses do not cover the score or progress bar");
                 var destination = new Rect(size.x / 2 - 20, size.y - 70, 40, 32);
                 Check(PlayerLifeIcons.LossDisplayRect(resting, destination, 0) == resting,

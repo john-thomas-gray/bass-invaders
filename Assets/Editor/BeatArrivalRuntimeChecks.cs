@@ -52,7 +52,7 @@ namespace CandyCruisers.Editor
                     if (session.State != GameSession.RunState.MainMenu) return;
                     session.LevelCatalog = null;
                     session.StartLevel = RunProgress.MinLevel;
-                    if (session.OpeningWarningActive) session.HandleMenuKey(KeyCode.Space);
+                    if (session.Warning.Active) session.MenuInput.HandleKey(KeyCode.Space);
                     if (!music.Source.isPlaying) return;
                     DeveloperOptions.PlayerInvincible = true;
                     session.WaveSpawned += () => { if (stage == 1) openingStartedBeat = music.BeatPosition; };
@@ -61,10 +61,10 @@ namespace CandyCruisers.Editor
                 }
                 else if (stage == 1 && session.State == GameSession.RunState.Playing && grid.Model.Count > 0)
                 {
-                    if (grid.FormationMoving) return;
+                    if (grid.Formation.FormationMoving) return;
                     foreach (var presentation in grid.GetComponentsInChildren<EnemyPresentation>())
                         if (presentation.IsPhasing) return;
-                    openingLandingBeat = openingStartedBeat + EnemyGrid.FleetEntranceBeats;
+                    openingLandingBeat = openingStartedBeat + EnemyGridFormation.FleetEntranceBeats;
                     Require(Mathf.Abs(music.BeatPosition - openingLandingBeat) < .12f,
                         "The opening fleet finishes after one beat");
                     Debug.Log($"Real opening arrival: warp started at {openingStartedBeat:F3}; full fleet at {music.BeatPosition:F3}; landing beat {openingLandingBeat:F3}.");
@@ -79,11 +79,11 @@ namespace CandyCruisers.Editor
                     var player = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
                     DeveloperOptions.PlayerInvincible = false;
                     player.ResetForRun();
-                    player.Hit(true); player.TickSurvival(4);
+                    player.Survival.Hit(true); player.Survival.TickSurvival(4);
                     DeveloperOptions.PlayerInvincible = true;
                     RewardWaveChecks.FollowCelebrationBars(session, player);
                     clearBeat = music.BeatPosition;
-                    plannedArrivalBeat = GameSession.RefillArrivalBeat(music, clearBeat, GameSession.MinimumColorClearBarSequenceBeats(bars), true);
+                    plannedArrivalBeat = FleetTransition.RefillArrivalBeat(music, clearBeat, FleetTransition.MinimumColorClearBarSequenceBeats(bars), true);
                     grid.GetComponent<SoundEffects>().CuePlayed += (cue, pitch) =>
                     {
                         if (cue != SoundEffect.BarPowerUp) return;
@@ -93,7 +93,7 @@ namespace CandyCruisers.Editor
                         Debug.Log($"Real bar cue {barCues + 1}: count {music.CurrentBeatInMeasure}, beat {music.BeatPosition:F3}.");
                         barCues++;
                     };
-                    session.ClearCelebration.BarSpiked += (color, duration) =>
+                    session.Transition.Celebration.BarSpiked += (color, duration) =>
                     {
                         int count = music.CurrentBeatInMeasure;
                         Require(barCues == barSpikes + 1, "The bar cue and apex occur in the same update");
@@ -101,15 +101,15 @@ namespace CandyCruisers.Editor
                             FullSetCelebration.SpikePhase * (barSpikes == 1 ? 1.5f : 2))) < .15f,
                             "Visible spikes follow the scheduled jumps without downbeat rounding");
                         var resting = new Rect(0, 100, 40, 5);
-                        Require(session.ClearCelebration.Present(color, resting).height > resting.height,
+                        Require(session.Transition.Celebration.Present(color, resting).height > resting.height,
                             "The counted bar is visibly rising on its spoken beat");
                         Debug.Log($"Real bar pulse {barSpikes + 1}: count {count}, beat {music.BeatPosition:F3}.");
                         ScreenCapture.CaptureScreenshot($"TestResults/beat-countoff-bar-{barSpikes + 1}.png");
                         barSpikes++;
                     };
-                    foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>()) grid.ClearMagicChain(enemy.Id, 0);
+                    foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>()) grid.Combat.ClearMagicChain(enemy.Id, 0);
                     Require(session.State == GameSession.RunState.Refilling, "Clearing the fleet starts the countdown");
-                    session.WaveSpawned += () => { startedBeat = music.BeatPosition; landingBeat = startedBeat + EnemyGrid.FleetEntranceBeats; };
+                    session.WaveSpawned += () => { startedBeat = music.BeatPosition; landingBeat = startedBeat + EnemyGridFormation.FleetEntranceBeats; };
                     stage = 3;
                 }
                 else if (stage == 3)
@@ -120,10 +120,10 @@ namespace CandyCruisers.Editor
                     if (session.State != GameSession.RunState.Playing) return;
                     Require(barSpikes == 2 && barCues == 2, "Both bars visibly pulse and sound on three and four before the fleet grows in");
                     var player = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
-                    Require(startedBeat >= plannedArrivalBeat && !player.LifeIcons.Gain.Active && !player.ControlsLocked,
+                    Require(startedBeat >= plannedArrivalBeat && !player.Survival.LifeIcons.Gain.Active && !player.Survival.ControlsLocked,
                         $"Fleet grows in after the replacement has landed (start={startedBeat}, one={landingBeat})");
                     var presentations = grid.GetComponentsInChildren<EnemyPresentation>();
-                    bool complete = grid.Model.Count > 0 && !grid.FormationMoving && Array.TrueForAll(presentations, presentation => !presentation.IsPhasing && AtFullSize(presentation));
+                    bool complete = grid.Model.Count > 0 && !grid.Formation.FormationMoving && Array.TrueForAll(presentations, presentation => !presentation.IsPhasing && AtFullSize(presentation));
                     if (complete && float.IsNaN(firstFullBeat))
                     {
                         firstFullBeat = beat;
@@ -132,7 +132,7 @@ namespace CandyCruisers.Editor
                     }
                     if (beat < landingBeat - .08f)
                     {
-                        Require(grid.FormationMoving, "The fleet cannot sweep before the full beat finishes");
+                        Require(grid.Formation.FormationMoving, "The fleet cannot sweep before the full beat finishes");
                         Require(grid.Model.Count == 0 && presentations.Length == 0 && grid.Fleet.PendingSpawnCount > 0, "Only portals exist during the fleet entrance");
                         if (!capturedBefore && beat >= landingBeat - .45f)
                         {

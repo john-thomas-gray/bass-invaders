@@ -193,8 +193,8 @@ namespace CandyCruisers
         {
             colorClearPlayer = FindFirstObjectByType<PlayerMovement>();
             if (colorClearPlayer == null) return;
-            colorClearTarget = colorClearPlayer.MagicAbsorptionTarget != null ?
-                colorClearPlayer.MagicAbsorptionTarget : colorClearPlayer.transform;
+            colorClearTarget = colorClearPlayer.Combat.MagicAbsorptionTarget != null ?
+                colorClearPlayer.Combat.MagicAbsorptionTarget : colorClearPlayer.transform;
         }
 
         private Vector3 DriftPosition(int index, float dustProgress)
@@ -233,7 +233,7 @@ namespace CandyCruisers
         {
             if (appliedAbsorption) return;
             appliedAbsorption = true;
-            colorClearPlayer?.CompleteMagicAbsorption();
+            colorClearPlayer?.Combat.CompleteMagicAbsorption();
         }
     }
 }

@@ -65,12 +65,12 @@ namespace CandyCruisers.Editor
                 var session = UnityEngine.Object.FindFirstObjectByType<GameSession>();
                 var player = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
                 if (session == null || player == null) return;
-                if (session.OpeningWarningActive) session.HandleMenuKey(KeyCode.Return);
+                if (session.Warning.Active) session.MenuInput.HandleKey(KeyCode.Return);
                 if (since == 0) since = EditorApplication.timeSinceStartup;
                 if (EditorApplication.timeSinceStartup - since < .4) return;
                 if (stage == 0)
                 {
-                    if (session.MenuTitleIntroElapsed < GameSession.MenuWordIntroDuration) return;
+                    if (session.Menu.TitleIntroElapsed < MainMenu.MenuWordIntroDuration) return;
                     Require(session.State == GameSession.RunState.MainMenu, "Menu starts empty");
                     var art = CharacterVisuals.Ensure(player.gameObject);
                     Require(player.GetComponent<PlayerSlimeVisual>() != null && art.Body.sprite.name.Contains("slime"),
@@ -84,18 +84,18 @@ namespace CandyCruisers.Editor
                     var music = session.GetComponent<GameplayMusicPlayer>();
                     departureClip = music.Source.clip;
                     departureSeconds = music.PlaybackSeconds;
-                    session.BeginMenuArrival();
-                    departureColor = player.ReadyColor;
+                    session.Menu.BeginArrival();
+                    departureColor = player.Combat.Colors.ReadyColor;
                     Require(departureColor.HasValue && session.Fleet.PendingPlan.Contains(departureColor.Value) &&
-                        session.MenuGameplayOpacity == 0, "Player has an eligible opening color before the gameplay fade");
-                    Require(session.BlocksGameplayInput && !player.Fire(), "Arrival cannot fire a shot");
+                        session.Menu.GameplayOpacity == 0, "Player has an eligible opening color before the gameplay fade");
+                    Require(session.BlocksGameplayInput && !player.Combat.Fire(), "Arrival cannot fire a shot");
                     stage++;
                 }
                 else if (stage == 2)
                 {
-                    Require(session.MenuArriving && session.State == GameSession.RunState.MainMenu,
+                    Require(session.Menu.Arriving && session.State == GameSession.RunState.MainMenu,
                         "Character floats down before gameplay");
-                    Require(session.MenuGameplayOpacity > 0 && session.MenuGameplayOpacity < 1,
+                    Require(session.Menu.GameplayOpacity > 0 && session.Menu.GameplayOpacity < 1,
                         "The gameplay frame and interface fade in during the arrival");
                     ScreenCapture.CaptureScreenshot("TestResults/slime-arrival.png");
                     stage++;
@@ -103,13 +103,13 @@ namespace CandyCruisers.Editor
                 else if (stage == 3)
                 {
                     if (session.State != GameSession.RunState.Playing) return;
-                    Require(!session.MenuArriving && player.GetComponent<PlayerSlimeVisual>() != null,
+                    Require(!session.Menu.Arriving && player.GetComponent<PlayerSlimeVisual>() != null,
                         "Arrival hands over to gameplay with slime visuals intact");
                     var music = session.GetComponent<GameplayMusicPlayer>();
                     Require(departureClip == music.Source.clip && music.Source.isPlaying &&
                         (music.PlaybackSeconds >= departureSeconds || departureSeconds > departureClip.length - 5),
                         "The menu recording and playback position carry through to gameplay");
-                    Require(session.MenuGameplayOpacity == 1, "Gameplay is fully visible after the arrival");
+                    Require(session.Menu.GameplayOpacity == 1, "Gameplay is fully visible after the arrival");
                     ScreenCapture.CaptureScreenshot("TestResults/slime-playing.png");
                     stage++;
                 }

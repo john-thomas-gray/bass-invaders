@@ -46,11 +46,11 @@ namespace CandyCruisers.Editor
                 var music = grid.GetComponent<GameplayMusicPlayer>();
                 try
                 {
-                    session.Tick(GameSession.MenuWordIntroDuration + 1);
-                    Check(session.SongSelectionMenuAvailable && session.HandleMenuKey(KeyCode.S) && session.SongSelection.IsOpen,
+                    session.Tick(MainMenu.MenuWordIntroDuration + 1);
+                    Check(session.Settings.SongSelectionAvailable && session.MenuInput.HandleKey(KeyCode.S) && session.Settings.SongSelection.IsOpen,
                         "Song Selection opens from the main menu");
-                    Check(session.HandleMenuKey(KeyCode.M) && session.HandleMenuKey(KeyCode.R) && session.HandleMenuKey(KeyCode.Alpha9) &&
-                        session.State == GameSession.RunState.MainMenu && !session.MenuArriving, "Options consume background menu shortcuts");
+                    Check(session.MenuInput.HandleKey(KeyCode.M) && session.MenuInput.HandleKey(KeyCode.R) && session.MenuInput.HandleKey(KeyCode.Alpha9) &&
+                        session.State == GameSession.RunState.MainMenu && !session.Menu.Arriving, "Options consume background menu shortcuts");
                     var names = music.SoundtrackNames;
                     string only = names[0];
                     foreach (string name in names.Skip(1)) Check(music.SetSongSelected(name, false), "Music accepts saved exclusions");
@@ -61,33 +61,33 @@ namespace CandyCruisers.Editor
                         Check(music.Track == null || music.Track.name == only, "Shuffle never selects excluded tracks");
                     }
                     Check(music.MenuTrack == null || music.MenuTrack.name == only, "Menu carryover respects the selection");
-                    Check(session.HandleMenuKey(KeyCode.Escape) && !session.SongSelection.IsOpen && !session.MenuArriving,
+                    Check(session.MenuInput.HandleKey(KeyCode.Escape) && !session.Settings.SongSelection.IsOpen && !session.Menu.Arriving,
                         "Escape returns to the main menu without starting");
                     session.StartRun();
-                    Check(!session.SongSelectionMenuAvailable && !session.HandleMenuKey(KeyCode.S), "Gameplay requires pause before editing songs");
+                    Check(!session.Settings.SongSelectionAvailable && !session.MenuInput.HandleKey(KeyCode.S), "Gameplay requires pause before editing songs");
                     Check(music.Track == null || music.Track.name == only, "A level with no selected songs uses the player's selected soundtrack");
                     Check(!music.IsTrackAllowedForLevel("AnotherJoe") && music.IsTrackAllowedForLevel(only), "Level fallback excludes unchecked songs");
                     session.Pause();
-                    Check(session.HandleMenuKey(KeyCode.S) && session.SongSelection.IsOpen && session.IsPaused, "Pause opens Song Selection without resuming");
-                    session.HandleMenuKey(KeyCode.Return);
-                    Check(session.IsPaused && session.SongSelection.IsOpen && SongSelectionSettings.IsSelected(only),
+                    Check(session.MenuInput.HandleKey(KeyCode.S) && session.Settings.SongSelection.IsOpen && session.IsPaused, "Pause opens Song Selection without resuming");
+                    session.MenuInput.HandleKey(KeyCode.Return);
+                    Check(session.IsPaused && session.Settings.SongSelection.IsOpen && SongSelectionSettings.IsSelected(only),
                         "Enter toggles the focused checkbox and cannot clear the final song or resume");
                     var screen = new Vector2(390, 844);
                     float scale = GameSession.GuiScaleFor(true, screen.x, screen.y);
                     var layout = new SongSelectionMenu.Layout(screen, new Rect(Vector2.zero, screen), scale, true);
-                    session.SongSelection.Activate(layout.Next.center, music, layout);
-                    Check(session.SongSelection.FocusedSong == layout.Rows, "Next reveals the following song page");
-                    session.SongSelection.Activate(layout.Row(0).center, music, layout);
+                    session.Settings.SongSelection.Activate(layout.Next.center, music, layout);
+                    Check(session.Settings.SongSelection.FocusedSong == layout.Rows, "Next reveals the following song page");
+                    session.Settings.SongSelection.Activate(layout.Row(0).center, music, layout);
                     Check(SongSelectionSettings.IsSelected(names[layout.Rows]), "Touching a paged row toggles the correct song");
-                    session.SongSelection.Activate(new Vector2(-10, -10), music, layout);
-                    Check(session.SongSelection.IsOpen && session.IsPaused, "Outside touches are consumed by the options");
-                    session.SongSelection.Activate(layout.Back.center, music, layout);
-                    Check(!session.SongSelection.IsOpen && session.IsPaused, "Back preserves pause");
+                    session.Settings.SongSelection.Activate(new Vector2(-10, -10), music, layout);
+                    Check(session.Settings.SongSelection.IsOpen && session.IsPaused, "Outside touches are consumed by the options");
+                    session.Settings.SongSelection.Activate(layout.Back.center, music, layout);
+                    Check(!session.Settings.SongSelection.IsOpen && session.IsPaused, "Back preserves pause");
                     music.SetSongSelected("AnotherJoe", true);
                     Check(music.IsTrackAllowedForLevel("AnotherJoe") && !music.IsTrackAllowedForLevel(only),
                         "Rechecking a level song restores the selected intersection");
                     session.Resume();
-                    Check(!session.SongSelection.IsOpen && !session.IsPaused, "Resume closes song options");
+                    Check(!session.Settings.SongSelection.IsOpen && !session.IsPaused, "Resume closes song options");
                 }
                 finally
                 {
@@ -109,7 +109,7 @@ namespace CandyCruisers.Editor
                     foreach (var rect in new[] { layout.Panel, layout.Previous, layout.Next, layout.Back,
                         layout.Row(0), layout.Row(layout.Rows - 1), SongSelectionMenu.ButtonRect(screen, safe, scale, mobile) })
                         Check(canvasSafe.Contains(rect.min) && canvasSafe.Contains(rect.max), "Every song control fits the safe area " + screen + " mobile=" + mobile);
-                    Check(!SongSelectionMenu.ButtonRect(screen, safe, scale, mobile).Overlaps(GameSession.MetronomeMenuButtonRect(screen, safe, scale, mobile)),
+                    Check(!SongSelectionMenu.ButtonRect(screen, safe, scale, mobile).Overlaps(SettingsMenu.MetronomeMenuButtonRect(screen, safe, scale, mobile)),
                         "Song and metronome entries do not overlap");
                     Check(layout.Row(layout.Rows - 1).yMax <= layout.Previous.y && layout.Previous.yMax <= layout.Back.y,
                         "Song rows, paging and Back do not overlap");

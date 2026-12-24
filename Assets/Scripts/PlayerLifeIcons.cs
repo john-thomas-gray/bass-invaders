@@ -14,7 +14,7 @@ namespace CandyCruisers
         public bool LossHandedOff { get; private set; }
         public float LossRotation => LossFlips ? -360 * Mathf.SmoothStep(0, 1,
             Mathf.Clamp01((Age - AnticipationSeconds) / (ApexSeconds - AnticipationSeconds))) : 0;
-        private const int LayoutSlots = PlayerMovement.MaxExtraLives;
+        private const int LayoutSlots = PlayerSurvival.MaxExtraLives;
         public int ConsumedSlot { get; private set; } = -1;
         public bool Active => ConsumedSlot >= 0;
         public bool Started => Active && Age > 0;
@@ -29,7 +29,7 @@ namespace CandyCruisers
         public void BeginLoss(int slot, bool? flip = null)
         {
             ResetLoss();
-            if (slot < 0 || slot >= PlayerMovement.MaxExtraLives) return;
+            if (slot < 0 || slot >= PlayerSurvival.MaxExtraLives) return;
             ConsumedSlot = slot;
             LossFlips = flip ?? presentationRandom.Next(3) == 0;
             if (Gain.Active && Gain.Slot >= slot) Gain.Reset();
@@ -192,8 +192,8 @@ namespace CandyCruisers
             var left = camera.WorldToViewportPoint(new Vector3(-3, 5.3f));
             var right = camera.WorldToViewportPoint(new Vector3(3, 5.3f));
             var session = player.Music != null ? player.Music.GetComponent<GameSession>() : null;
-            float textWidth = (right.x - left.x) * width - 20 - (session != null && session.PauseButtonVisible ? 54 : 0);
-            var row = GameSession.GameplayLifeRowRect(left.x * width + 10, (1 - left.y) * height, textWidth,
+            float textWidth = (right.x - left.x) * width - 20 - (session != null && session.Hud.PauseButtonVisible ? 54 : 0);
+            var row = GameplayHud.GameplayLifeRowRect(left.x * width + 10, (1 - left.y) * height, textWidth,
                 Mathf.RoundToInt(height));
             var destination = PlayerRect(player, width, height);
             var apex = LossDisplayRect(IconRect(row, Mathf.Max(0, ConsumedSlot)), destination, ApexProgress, width / 2,
@@ -229,12 +229,12 @@ namespace CandyCruisers
         public void Draw(PlayerMovement player, Rect row, float opacity, float screenWidth, float screenHeight, float growth = 1)
         {
             Rect destination = PlayerRect(player, screenWidth, screenHeight);
-            var color = player.AccentColor;
-            for (int slot = 0; slot < PlayerMovement.MaxExtraLives; slot++)
+            var color = player.Combat.AccentColor;
+            for (int slot = 0; slot < PlayerSurvival.MaxExtraLives; slot++)
             {
                 bool consuming = Active && slot == ConsumedSlot;
                 if (consuming && LossHandedOff) continue;
-                if (!consuming && (slot >= player.ExtraLives || Gain.PendingSlot(slot))) continue;
+                if (!consuming && (slot >= player.Survival.ExtraLives || Gain.PendingSlot(slot))) continue;
                 var rect = IconRect(row, slot, consuming ? 1 : Choreography.Scale);
                 if (consuming)
                     DrawGrowing(travelingArtwork, LossDisplayRect(rect, destination, TravelProgress, screenWidth / 2,

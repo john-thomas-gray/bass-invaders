@@ -58,22 +58,23 @@ namespace CandyCruisers.Editor
 
                 var player = GameObject.Find("Player").GetComponent<PlayerMovement>();
                 var missile = UnityEngine.Object.FindFirstObjectByType<EnemyMissile>();
+                Check(missile.Target == null, "A Red without a player ignores players on other grids");
                 missile.SetTarget(player);
                 missile.transform.position = player.transform.position + Vector3.up * 2;
-                player.Fire();
+                player.Combat.Fire();
                 missile.Tick(2);
-                Check(missile.Finished && !player.Alive && player.Lives == PlayerMovement.StartingLives - 1 && !player.Fire(),
+                Check(missile.Finished && !player.Survival.Alive && player.Survival.Lives == PlayerSurvival.StartingLives - 1 && !player.Combat.Fire(),
                     "Swept missile hit spends one life and disables player");
-                Check(!player.GetComponentInChildren<TongueShot>().Active && !player.Hit(), "Hit cancels tongue and cannot stack");
+                Check(!player.GetComponentInChildren<TongueShot>().Active && !player.Survival.Hit(), "Hit cancels tongue and cannot stack");
                 var position = player.transform.position;
                 player.Move(1, 1);
                 Check(player.transform.position == position, "Dead player cannot move");
-                player.TickSurvival(1.5f);
-                Check(player.Alive && player.Invulnerable && !player.Hit() && player.Fire(), "Respawn grants temporary protection");
+                player.Survival.TickSurvival(1.5f);
+                Check(player.Survival.Alive && player.Survival.Invulnerable && !player.Survival.Hit() && player.Combat.Fire(), "Respawn grants temporary protection");
                 player.GetComponentInChildren<TongueShot>().Cancel();
-                player.TickSurvival(1.6f);
-                Check(!player.Invulnerable && player.Hit() && player.Lives == PlayerMovement.StartingLives - 2, "Protection expires");
-                player.TickSurvival(4);
+                player.Survival.TickSurvival(1.6f);
+                Check(!player.Survival.Invulnerable && player.Survival.Hit() && player.Survival.Lives == PlayerSurvival.StartingLives - 2, "Protection expires");
+                player.Survival.TickSurvival(4);
                 UnityEngine.Object.DestroyImmediate(missile.gameObject);
                 var stray = UnityEngine.Object.Instantiate(projectile).GetComponent<EnemyMissile>();
                 stray.transform.position = new Vector3(20, 0, 0);

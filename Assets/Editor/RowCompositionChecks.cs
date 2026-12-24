@@ -75,7 +75,7 @@ namespace CandyCruisers.Editor
                 SpawnOverride.Enabled = enabled;
                 UnityEngine.Random.state = random;
             }
-            Debug.Log("Row composition checks passed: every eligible-color subset, all six two-color patterns, no narrow triples, single-color fallback, Orange isolation, openings, live batches, descending rows and the six-wide boundary.");
+            Debug.Log("Row composition checks passed: every eligible-color subset, all six two-color patterns, no narrow triples, single-color fallback, Orange spawn limit, openings, live batches, descending rows and the six-wide boundary.");
         }
 
         private static void CheckTwoColorPatterns(EnemyRowSpawner spawner, EnemyColor first = EnemyColor.Red, EnemyColor second = EnemyColor.Blue)

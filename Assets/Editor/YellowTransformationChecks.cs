@@ -13,26 +13,26 @@ namespace CandyCruisers.Editor
                 var yellow = Add(grid, EnemyColor.Yellow, 0, 0);
                 var red = Add(grid, EnemyColor.Red, 2, 0);
                 Add(grid, EnemyColor.Red, 4, 3);
-                grid.ClearMatchingChain(yellow.Id, EnemyColor.Yellow);
+                grid.Combat.ClearMatchingChain(yellow.Id, EnemyColor.Yellow);
                 var tongue = player.GetComponentInChildren<TongueShot>();
                 player.transform.position = new Vector3(10, -4.6f, 0);
-                Check(player.Fire() && tongue.IsMagic, "Earned magic can fire a miss");
+                Check(player.Combat.Fire() && tongue.IsMagic, "Earned magic can fire a miss");
                 tongue.Tick(2, grid);
-                player.RefreshColor(true);
+                player.Combat.RefreshColor(true);
                 Check(!tongue.Active && !grid.IsColorCleared(EnemyColor.Yellow) && !grid.HasColorClearBar(EnemyColor.Yellow),
                     "Magic miss removes the Yellow bar and unlocks Yellow spawns");
                 var green = Add(grid, EnemyColor.Green, 0, 0);
-                grid.ClearMatchingChain(green.Id, EnemyColor.Green);
-                player.Hit();
-                player.TickSurvival(3);
-                Check(player.Fire() && !tongue.IsMagic, "Next ordinary shot can miss");
+                grid.Combat.ClearMatchingChain(green.Id, EnemyColor.Green);
+                player.Survival.Hit();
+                player.Survival.TickSurvival(3);
+                Check(player.Combat.Fire() && !tongue.IsMagic, "Next ordinary shot can miss");
                 tongue.Tick(2, grid);
-                player.RefreshColor(true);
+                player.Combat.RefreshColor(true);
                 Check(!tongue.Active && !grid.IsColorCleared(EnemyColor.Green) && !grid.HasColorClearBar(EnemyColor.Green),
                     "Ordinary miss removes the Green bar and unlocks Green spawns");
-                Check(grid.ClearMatchingChain(red.Id, EnemyColor.Red) == 1 && !grid.IsColorCleared(EnemyColor.Red),
+                Check(grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red) == 1 && !grid.IsColorCleared(EnemyColor.Red),
                     "Partial clear does not wipe out its color");
-                player.RefreshColor(true);
+                player.Combat.RefreshColor(true);
                 Check(!grid.IsColorCleared(EnemyColor.Yellow) && grid.SeenColors().Count == 3,
                     "Breaking a streak releases spawn locks but preserves seen-color sizing");
             });
@@ -44,15 +44,15 @@ namespace CandyCruisers.Editor
                 var purple = Add(grid, EnemyColor.Purple, 4, 0);
                 Add(grid, EnemyColor.Purple, 0, 3);
                 Add(grid, EnemyColor.Green, 1, 3);
-                grid.ClearMatchingChain(yellow.Id, EnemyColor.Yellow);
+                grid.Combat.ClearMatchingChain(yellow.Id, EnemyColor.Yellow);
                 var tongue = player.GetComponentInChildren<TongueShot>();
                 player.transform.position = new Vector3(red.transform.position.x, -4.6f, 0);
-                Check(player.Fire(), "Fire continuing streak shot");
+                Check(player.Combat.Fire(), "Fire continuing streak shot");
                 tongue.Tick(2, grid);
                 Check(!tongue.Active && grid.HasColorClearBar(EnemyColor.Yellow) && grid.HasColorClearBar(EnemyColor.Red),
                     "A shot clearing another color keeps previous bars and adds its own");
                 player.transform.position = new Vector3(purple.transform.position.x, -4.6f, 0);
-                Check(player.Fire(), "Fire partial-clear shot");
+                Check(player.Combat.Fire(), "Fire partial-clear shot");
                 tongue.Tick(.085f, grid);
                 Check(grid.Model.ColorCount(EnemyColor.Purple) == 1 && tongue.Active && grid.HasColorClearBar(EnemyColor.Red),
                     "Partial hit keeps bars until the shot has finished");
@@ -61,11 +61,11 @@ namespace CandyCruisers.Editor
                     !grid.IsColorCleared(EnemyColor.Yellow) && !grid.IsColorCleared(EnemyColor.Red),
                     "Partial-clear shot removes bars and their spawn locks");
                 foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
-                    if (enemy.Color == EnemyColor.Purple) grid.ClearMatchingChain(enemy.Id, EnemyColor.Purple);
+                    if (enemy.Color == EnemyColor.Purple) grid.Combat.ClearMatchingChain(enemy.Id, EnemyColor.Purple);
                 Check(grid.HasColorClearBar(EnemyColor.Purple) && !grid.HasColorClearBar(EnemyColor.Red),
                     "A later color clear starts a fresh streak without restoring old bars");
-                Check(player.Fire(), "Fire cancelable shot");
-                player.CancelShot();
+                Check(player.Combat.Fire(), "Fire cancelable shot");
+                player.Combat.CancelShot();
                 Check(!grid.HasColorClearBar(EnemyColor.Purple) && !grid.IsColorCleared(EnemyColor.Purple),
                     "Canceled unsuccessful shot also ends the streak and releases its spawn locks");
             });
@@ -76,13 +76,13 @@ namespace CandyCruisers.Editor
                     var red = Add(grid, EnemyColor.Red, 0, 0);
                     var purple = Add(grid, EnemyColor.Purple, 2, 0);
                     int awards = 0;
-                    grid.ColorCleared += color => { if (color == EnemyColor.Red) awards++; };
-                    grid.ClearMatchingChain(red.Id, EnemyColor.Red);
+                    grid.Combat.ColorCleared += color => { if (color == EnemyColor.Red) awards++; };
+                    grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
                     SpawnOverride.Enabled = true;
                     SpawnOverride.Types = 1 << (int)EnemyColor.Red;
                     Check(spawner.TrySummon(purple) == null, "Visible Red bar blocks Red summons even with override");
                     player.transform.position = new Vector3(10, -4.6f, 0);
-                    Check(player.Fire(), "Fire streak-ending miss");
+                    Check(player.Combat.Fire(), "Fire streak-ending miss");
                     player.GetComponentInChildren<TongueShot>().Tick(2, grid);
                     Check(!grid.HasColorClearBar(EnemyColor.Red) && grid.SeenColors().Count == 2,
                         "Miss releases Red without erasing seen-color history");
@@ -95,9 +95,9 @@ namespace CandyCruisers.Editor
                         Check(spawner.TryAdvanceAndLand() && grid.Model.ColorCount(EnemyColor.Red) == RunProgress.StandardRowWidth,
                             "New row can contain Red after its bar disappears");
                     foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
-                        if (enemy != null && enemy.Color == EnemyColor.Red) grid.ClearMatchingChain(enemy.Id, EnemyColor.Red);
+                        if (enemy != null && enemy.Color == EnemyColor.Red) grid.Combat.ClearMatchingChain(enemy.Id, EnemyColor.Red);
                     Check(awards == 2 && grid.HasColorClearBar(EnemyColor.Red) && grid.IsColorCleared(EnemyColor.Red) &&
-                        player.MagicCharges == 1 && spawner.TrySummon(purple) == null,
+                        player.Combat.MagicCharges == 1 && spawner.TrySummon(purple) == null,
                         "Clearing returning Red re-awards its bar and magic and blocks spawns again");
                 });
 

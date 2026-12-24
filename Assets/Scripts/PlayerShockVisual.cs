@@ -91,7 +91,7 @@ namespace CandyCruisers
             if (!Active) return;
             seconds = Mathf.Max(0, seconds); age += seconds;
             if (Recovering) recoveryAge += seconds;
-            if (Recovering && recoveryAge >= RecoverySeconds) { ResetEffect(); player.RefreshPresentation(Time.time); return; }
+            if (Recovering && recoveryAge >= RecoverySeconds) { ResetEffect(); player.Combat.RefreshPresentation(Time.time); return; }
             float release = Recovering ? Mathf.Clamp01((recoveryAge - .12f) / .5f) : 0;
             for (int i = 0; i < features.Count; i++)
             {
@@ -133,7 +133,7 @@ namespace CandyCruisers
                 piece.transform.localScale = new Vector3(worldScale.x / parentScale.x, worldScale.y / parentScale.y, worldScale.z / parentScale.z);
                 piece.color = new Color(.025f, .025f, .025f, 1 - fall);
             }
-            player.RefreshPresentation(Time.time);
+            player.Combat.RefreshPresentation(Time.time);
         }
         public void ResetEffect()
         {

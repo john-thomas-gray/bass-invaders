@@ -86,7 +86,7 @@ namespace CandyCruisers
 
         public GridEnemy TrySummon(GridEnemy source)
         {
-            if (!TryPlanSummon(source, out var cell) || !TrySelectSummonColor(cell, out var color)) return null;
+            if (!TryPlanSummon(source, out var cell, out var color)) return null;
             var summoned = Spawn(color, cell.x, cell.y);
             if (summoned != null)
             {
@@ -97,9 +97,10 @@ namespace CandyCruisers
             return summoned;
         }
 
-        private bool TryPlanSummon(GridEnemy source, out Vector2Int selectedCell)
+        private bool TryPlanSummon(GridEnemy source, out Vector2Int selectedCell, out EnemyColor selectedColor)
         {
             selectedCell = default;
+            selectedColor = default;
             if (!isActiveAndEnabled || source == null || !source.isActiveAndEnabled) return false;
             if (grid == null) grid = GetComponent<EnemyGrid>();
             if (grid.View(source.Id) != source) return false;
@@ -119,13 +120,12 @@ namespace CandyCruisers
             var gaps = candidates[anchors[Random.Range(0, anchors.Count)]];
             var cell = gaps[Random.Range(0, gaps.Count)];
             selectedCell = cell;
-            return true;
+            return TrySelectSummonColor(cell, colors, out selectedColor);
         }
 
-        private bool TrySelectSummonColor(Vector2Int cell, out EnemyColor selectedColor)
+        private bool TrySelectSummonColor(Vector2Int cell, List<EnemyColor> colors, out EnemyColor selectedColor)
         {
             selectedColor = default;
-            var colors = SpawnColors();
             colors.RemoveAll(color => !CanSpawn(color, cell.x, cell.y));
             bool orange = colors.Remove(EnemyColor.Orange) && Random.Range(0, OrangeSpawnOdds) == 0;
             if (!orange && colors.Count == 0) return false;
@@ -135,7 +135,7 @@ namespace CandyCruisers
 
         public SummonPortal BeginSummon(GridEnemy source)
         {
-            if (!TryPlanSummon(source, out var cell) || !TrySelectSummonColor(cell, out var color)) return null;
+            if (!TryPlanSummon(source, out var cell, out var color)) return null;
             var portal = SummonPortal.Create(grid, source, cell, color);
             GetComponent<SoundEffects>()?.PlayCue(SoundEffect.PurpleWarp);
             return portal;
@@ -166,27 +166,9 @@ namespace CandyCruisers
                 portal.Disperse();
                 return false;
             }
-            if (!TrySelectSummonColor(cell, out var color)) return false;
+            if (!TrySelectSummonColor(cell, SpawnColors(), out var color)) return false;
             portal.Retarget(color);
             return true;
-        }
-
-        public bool CanSummon(GridEnemy source)
-        {
-            if (!isActiveAndEnabled || source == null || !source.isActiveAndEnabled) return false;
-            if (grid == null) grid = GetComponent<EnemyGrid>();
-            if (grid.View(source.Id) != source) return false;
-            var session = GetComponent<GameSession>();
-            if (session != null && (session.State != GameSession.RunState.Playing || session.IsPaused)) return false;
-            var colors = SpawnColors();
-            if (colors.Count == 0) return false;
-            var candidates = SummonCandidates(grid.Model, (source.GetComponent<EnemyAbilities>()?.AbilityColor ?? source.Color) == EnemyColor.Purple && source.IsSpecial);
-            foreach (int anchor in new System.Collections.Generic.List<int>(candidates.Keys))
-            {
-                candidates[anchor].RemoveAll(cell => !colors.Exists(color => CanSpawn(color, cell.x, cell.y)));
-                if (candidates[anchor].Count == 0) candidates.Remove(anchor);
-            }
-            return candidates.Count > 0;
         }
 
         public System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<Vector2Int>> SummonCandidates(GridModel model, bool special = false)
@@ -210,27 +192,23 @@ namespace CandyCruisers
                 farthest = row * GridModel.Columns + column;
                 candidates.Add(farthest, gaps);
             }
+            if (candidates.Count == 0) return candidates;
+            model.OccupiedColumns(out int first, out int last);
+            // Manually assembled preview formations have no captured opening plan.
+            int maximumWidth = Fleet.ActivePlan != null ? Fleet.ActivePlan.Columns :
+                Mathf.Max(CurrentRowWidth, last - first + 1);
+            var enemyGrid = GetComponent<EnemyGrid>();
             foreach (int anchor in new System.Collections.Generic.List<int>(candidates.Keys))
             {
                 int row = anchor / GridModel.Columns, column = anchor % GridModel.Columns;
                 candidates[anchor].RemoveAll(cell =>
                     (special ? cell.y > lowestOccupiedRow + 1 :
                         row == farthest / GridModel.Columns && (cell.y > row || anchor == farthest && cell.x > column)) ||
-                    !FitsWaveWidth(model, cell) ||
-                    Mathf.Abs(transform.TransformPoint(GetComponent<EnemyGrid>().CellPosition(cell.x, cell.y)).x) + .375f > PlayerMovement.HalfWidth + .00001f);
+                    Mathf.Max(last, cell.x) - Mathf.Min(first, cell.x) + 1 > maximumWidth ||
+                    Mathf.Abs(transform.TransformPoint(enemyGrid.CellPosition(cell.x, cell.y)).x) + .375f > PlayerMovement.HalfWidth + .00001f);
                 if (candidates[anchor].Count == 0) candidates.Remove(anchor);
             }
             return candidates;
-        }
-
-        private bool FitsWaveWidth(GridModel model, Vector2Int cell)
-        {
-            // Survivors may shift the usable span, but no row may widen the whole wave.
-            if (!model.OccupiedColumns(out int first, out int last)) return true;
-            // Manually assembled preview formations have no captured opening plan.
-            int maximum = Fleet.ActivePlan != null ? Fleet.ActivePlan.Columns :
-                Mathf.Max(CurrentRowWidth, last - first + 1);
-            return Mathf.Max(last, cell.x) - Mathf.Min(first, cell.x) + 1 <= maximum;
         }
 
         private void OnEnable()
@@ -250,7 +228,7 @@ namespace CandyCruisers
             var session = GetComponent<GameSession>();
             if (session != null && (session.State != GameSession.RunState.Playing || session.IsPaused)) return false;
             if (grid == null) grid = GetComponent<EnemyGrid>();
-            if (grid.FormationMoving) return false;
+            if (grid.Formation.FormationMoving) return false;
             var colors = SpawnColors();
             if (colors.Count == 0 && SpawnColors(true).Count == 0)
             {
@@ -258,15 +236,15 @@ namespace CandyCruisers
                 return false;
             }
             if (!grid.Model.CanDescend) { BottomReached?.Invoke(); return false; }
-            grid.FinishFormationMotion();
+            grid.Formation.FinishFormationMotion();
             int rowWidth = CurrentRowWidth;
             if (!grid.AlignForNewRow(rowWidth))
             {
                 Debug.LogError("Cannot fit the new row within the playfield.", this);
                 return false;
             }
-            if (!grid.TryDescend(animateDescent)) return false;
-            if (!animateDescent) grid.BeginRowWarp();
+            if (!grid.Formation.TryDescend(animateDescent)) return false;
+            if (!animateDescent) grid.Formation.BeginRowWarp();
             if (Fleet.ActivePlan != null && Fleet.ActivePlan.IsScripted) SpawnScriptedLine();
             else if (colors.Count > 0) SpawnRow(0, colors, rowWidth);
             session?.CheckPlayerContact();
@@ -397,9 +375,9 @@ namespace CandyCruisers
             {
                 movement = GetComponent<EnemyGridMovement>();
                 movement.RandomizeDirection();
-                grid.BeginSideEntrance();
+                grid.Formation.BeginSideEntrance();
             }
-            else grid.BeginWarpEntrance();
+            else grid.Formation.BeginWarpEntrance();
             return true;
         }
 
@@ -432,7 +410,7 @@ namespace CandyCruisers
         private bool CanSpawn(EnemyColor color, int column, int row) =>
             GridModel.InBounds(column, row) && grid.Model.At(column, row) == null && !Fleet.IsSpawnReserved(column, row) &&
             (Fleet.SpawnPalette == null || Fleet.SpawnPalette.Contains(color)) &&
-            (color != EnemyColor.Orange || grid.Fleet.RemainingColorCount(EnemyColor.Orange) == 0 && !grid.Model.HasOrangeNeighbor(column, row));
+            (color != EnemyColor.Orange || grid.Fleet.RemainingColorCount(EnemyColor.Orange) == 0);
 
         private void SpawnPlannedRow(EnemyColor[] plan, int row, bool materialized = false)
         {
@@ -440,7 +418,7 @@ namespace CandyCruisers
             {
                 if (!CanSpawn(plan[column], column, row))
                 {
-                    // Extend a neighboring color run when a planned Orange conflicts vertically.
+                    // Extend a neighboring color run when the Orange slot is already taken.
                     if (column > 0 && plan[column - 1] != EnemyColor.Orange) plan[column] = plan[column - 1];
                     else if (column + 1 < plan.Length && plan[column + 1] != EnemyColor.Orange) plan[column] = plan[column + 1];
                     else continue; // Orange-only overrides intentionally leave gaps.

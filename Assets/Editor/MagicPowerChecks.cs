@@ -68,8 +68,8 @@ namespace CandyCruisers.Editor
                     for (int i = 0; i < colors.Length; i++)
                     {
                         var cleared = ProgressionChecks.Add(grid, colors[i], 0, 4);
-                        grid.ClearMatchingChain(cleared.Id, colors[i]);
-                        Check(player.MagicCharges == Mathf.Min(i + 1, 2) && player.ActiveMagicBars == i + 1,
+                        grid.Combat.ClearMatchingChain(cleared.Id, colors[i]);
+                        Check(player.Combat.MagicCharges == Mathf.Min(i + 1, 2) && player.Combat.ActiveMagicBars == i + 1,
                             "Every lit bar counts even after stored charges reach their cap");
                         Check(Mathf.Abs(session.MagicTextGrowthScale - (1.10f + i * .05f)) < .00001f,
                             "The first bar adds 10 percent and every additional bar adds 5 percent at the beat peak");
@@ -92,7 +92,7 @@ namespace CandyCruisers.Editor
                     effect.Tick(1);
                     Check(effect.PupilScale == 1.4f, "Pause preserves dilation");
                     session.Resume();
-                    Check(player.Fire() && player.MagicCharges == 0 && player.ActiveMagicBars == 5,
+                    Check(player.Combat.Fire() && player.Combat.MagicCharges == 0 && player.Combat.ActiveMagicBars == 5,
                         "Spending stored charges keeps the pulse active during the magic shot");
                     var line = tongue.GetComponent<LineRenderer>();
                     line.useWorldSpace = false;
@@ -113,7 +113,7 @@ namespace CandyCruisers.Editor
                     }
                     finally { effect.RestorePresentation(); }
                     tongue.Cancel();
-                    Check(!player.MagicPowerActive && session.MagicTextGrowthScale == 1, "The pulse ends when spent magic finishes");
+                    Check(!player.Combat.MagicPowerActive && session.MagicTextGrowthScale == 1, "The pulse ends when spent magic finishes");
                     effect.Tick(.1f);
                     Check(effect.PupilScale > 1 && effect.PupilScale < 1.4f, "Pupils ease back instead of snapping");
                     float paused = effect.PupilScale;
@@ -123,7 +123,7 @@ namespace CandyCruisers.Editor
                     Check(effect.PupilScale == 1, "Pupils return exactly to normal");
                     var originalProjection = camera.projectionMatrix;
                     var renewed = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 4);
-                    grid.ClearMatchingChain(renewed.Id, EnemyColor.Red);
+                    grid.Combat.ClearMatchingChain(renewed.Id, EnemyColor.Red);
                     effect.Tick(.2f);
                     effect.ApplyPresentation(); effect.enabled = false;
                     Check(camera.projectionMatrix == originalProjection && effect.PupilScale == 1,
@@ -168,7 +168,7 @@ namespace CandyCruisers.Editor
             foreach (float scale in new[] { 1.10f, 1.15f, 1.35f })
             {
                 var anchor = new Vector3(rect.xMin, rect.center.y);
-                var animated = basis * Matrix4x4.Translate(anchor) * Matrix4x4.Scale(Vector3.one * GameSession.GameplayTextPulseScale(0)) * Matrix4x4.Translate(-anchor);
+                var animated = basis * Matrix4x4.Translate(anchor) * Matrix4x4.Scale(Vector3.one * GameplayHud.GameplayTextPulseScale(0)) * Matrix4x4.Translate(-anchor);
                 var pulsed = MagicPowerPresentation.ElementMatrix(animated, rect, scale);
                 Check(Vector3.Distance(animated.MultiplyPoint3x4(rect.center), basis.MultiplyPoint3x4(rect.center)) > .01f,
                     "The original pulse still moves the text from its original anchor");
@@ -218,9 +218,9 @@ namespace CandyCruisers.Editor
                 {
                     music.PreviewTime = music.SecondsAtBeat(beat);
                     frame.RefreshBeat(beat);
-                    float edge = PlayfieldFrame.InnerPulseScale(player.ActiveMagicBars, beat, false,
+                    float edge = PlayfieldFrame.InnerPulseScale(player.Combat.ActiveMagicBars, beat, false,
                         music.CurrentDownbeatOffsetBeats, PlayfieldFrame.InnerEdgePeakScale);
-                    float brackets = PlayfieldFrame.InnerPulseScale(player.ActiveMagicBars, beat, true, music.CurrentDownbeatOffsetBeats);
+                    float brackets = PlayfieldFrame.InnerPulseScale(player.Combat.ActiveMagicBars, beat, true, music.CurrentDownbeatOffsetBeats);
                     Check(Mathf.Abs(boundary.startWidth - PlayfieldFrame.BoundaryLineWidth * edge) < .00001f &&
                         outline.startWidth == PlayfieldFrame.OutlineLineWidth && outline.transform.localScale == Vector3.one &&
                         Enumerable.Range(0, outline.positionCount).All(i => outline.GetPosition(i) == originalOutline[i]),
@@ -236,17 +236,17 @@ namespace CandyCruisers.Editor
                             "All four corners grow about their own centers on the alternating beat");
                     }
                 }
-                var previousCelebration = player.CelebrationColor;
+                var previousCelebration = player.Combat.CelebrationColor;
                 try
                 {
                     music.PreviewTime = music.SecondsAtBeat(music.CurrentDownbeatOffsetBeats);
-                    player.SetCelebrationColor(Color.cyan);
+                    player.Combat.SetCelebrationColor(Color.cyan);
                     frame.Refresh();
                     Check(boundary.startWidth > PlayfieldFrame.BoundaryLineWidth * 3,
                         "The regular refresh path keeps the odd-beat inner pulse visible during celebration colors");
                     CheckVisibleInnerPulse(camera, frame, boundary, player);
                 }
-                finally { player.SetCelebrationColor(previousCelebration); }
+                finally { player.Combat.SetCelebrationColor(previousCelebration); }
                 foreach (var piece in root.GetComponentsInChildren<Transform>()) piece.gameObject.layer = 31;
                 camera.cullingMask = 1 << 31;
                 foreach (float beat in new[] { 0f, .5f })

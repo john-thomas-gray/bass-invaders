@@ -33,9 +33,7 @@ namespace CandyCruisers.Editor
             Check(!SpawnScript.IsDevelopmentColorUnlocked(EnemyColor.Orange, 8) && SpawnScript.IsDevelopmentColorUnlocked(EnemyColor.Orange, 9), "Orange unlocks at nine");
             var model = new GridModel();
             Check(model.TryAdd(1, EnemyColor.Orange, 0, 0), "Add first Orange");
-            Check(!model.TryAdd(2, EnemyColor.Orange, 1, 0) && !model.TryAdd(2, EnemyColor.Orange, 0, 1), "Spawn rejects orthogonal Orange adjacency");
-            Check(model.TryAdd(2, EnemyColor.Red, 1, 0) && !model.SetColor(2, EnemyColor.Orange), "Conversion cannot create Orange adjacency");
-            Check(model.TryAdd(3, EnemyColor.Orange, 3, 0) && !model.TryMove(3, 0, 1), "Direct moves preserve isolation");
+            Check(model.TryMove(1, 0, 1) && model.At(0, 1).Id == 1, "Orange moves to an available cell");
 
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
             {
@@ -87,9 +85,7 @@ namespace CandyCruisers.Editor
                 var orange = Add(grid, EnemyColor.Orange, 0, 1);
                 Add(grid, EnemyColor.Red, 1, 1);
                 var target = Add(grid, EnemyColor.Red, 4, 0);
-                Add(grid, EnemyColor.Orange, 5, 0);
-                Check(!grid.TryOrangeSwap(orange.Id), "Swap cannot land next to another Orange");
-                grid.SetColor(grid.Model.At(5, 0).Id, EnemyColor.Red);
+                Add(grid, EnemyColor.Red, 5, 0);
                 Check(!grid.TryOrangeSwap(orange.Id), "Matching pairs are not singletons");
                 grid.Unregister(target); UnityEngine.Object.DestroyImmediate(target.gameObject);
                 var remaining = grid.View(grid.Model.At(5, 0).Id);
@@ -108,7 +104,7 @@ namespace CandyCruisers.Editor
                 Check(ability.IsDisguised && yellow.Color == EnemyColor.Yellow && ability.AbilityColor == EnemyColor.Orange,
                     "Special Yellow gains Orange color and ability");
                 Check(!ability.RevealDisguise(EnemyColor.Red), "Shots do not reveal a host attachment");
-                grid.ClearMatchingChain(orange.Id, EnemyColor.Orange);
+                grid.Combat.ClearMatchingChain(orange.Id, EnemyColor.Orange);
                 Check(grid.View(yellow.Id) == yellow && yellow.Color == EnemyColor.Yellow, "Orange host death reverts special Yellow");
             });
             foreach (int oranges in new[] { 2, 3 })
@@ -130,7 +126,7 @@ namespace CandyCruisers.Editor
                 Add(grid, EnemyColor.Orange, 1, 1);
                 Add(grid, EnemyColor.Green, 4, 0);
                 int ordinaryClears = 0;
-                grid.MatchCleared += (count, all, weight) => ordinaryClears++;
+                grid.Combat.MatchCleared += (count, all, weight) => ordinaryClears++;
                 var music = grid.GetComponent<GameplayMusicPlayer>();
                 if (music == null) music = grid.gameObject.AddComponent<GameplayMusicPlayer>();
                 music.PreviewTempo = GameplayMusicPlayer.DefaultBeatsPerMinute;
@@ -160,18 +156,18 @@ namespace CandyCruisers.Editor
                     var spawner = grid.GetComponent<EnemyRowSpawner>();
                     Check(spawner.SpawnBatchAndLand(5), "Orange batch spawns");
                     Check(grid.Model.ColorCount(EnemyColor.Orange) == 1, "Every eligible new wave includes exactly one Orange");
-                    VerifyIsolation(grid);
+                    VerifySpawnLimit(grid);
                     Check(spawner.TryAdvanceAndLand(), "Orange descending row spawns");
-                    VerifyIsolation(grid);
+                    VerifySpawnLimit(grid);
                     var source = grid.GetComponentsInChildren<GridEnemy>().First();
-                    for (int i = 0; i < 10; i++) { spawner.TrySummon(source); VerifyIsolation(grid); }
+                    for (int i = 0; i < 10; i++) { spawner.TrySummon(source); VerifySpawnLimit(grid); }
                     grid.RefreshSpecials();
                     Check(grid.GetComponentsInChildren<GridEnemy>().Where(e => e.Color == EnemyColor.Orange).All(e => !e.IsSpecial), "Orange never upgrades");
                 });
             }
             finally { SpawnOverride.Enabled = enabled; SpawnOverride.Types = types; }
             CheckRareSpawns();
-            Debug.Log("Orange checks passed: dedicated appearance, stable hitboxes, unlock, isolation, matching-singleton swaps, pause, Yellow rules, retreat bonus and spawn paths.");
+            Debug.Log("Orange checks passed: dedicated appearance, stable hitboxes, unlock, one-Orange spawn limit, matching-singleton swaps, pause, Yellow rules, retreat bonus and spawn paths.");
         }
         private static void CheckOrangeAppearance()
         {
@@ -247,7 +243,7 @@ namespace CandyCruisers.Editor
                     Check(EnemyRowSpawner.OrangeSpawnOdds == 75 && oranges >= 5 && oranges <= 45,
                         "Orange-only summons still use the rare 1-in-75 roll, not unconditional selection: " + oranges);
                     var orange = Add(grid, EnemyColor.Orange, 4, 0);
-                    grid.ClearMatchingChain(orange.Id, EnemyColor.Orange);
+                    grid.Combat.ClearMatchingChain(orange.Id, EnemyColor.Orange);
                     for (int attempt = 0; attempt < 100; attempt++)
                         Check(spawner.TrySummon(purple) == null, "Color-clear lock still blocks rare Orange spawns");
                     grid.ResetColorClearStreak();
@@ -258,13 +254,12 @@ namespace CandyCruisers.Editor
             }
             finally { SpawnOverride.Enabled = enabled; SpawnOverride.Types = types; }
         }
-        private static void VerifyIsolation(EnemyGrid grid)
+        private static void VerifySpawnLimit(EnemyGrid grid)
         {
             Check(grid.Model.ColorCount(EnemyColor.Orange) <= 1, "Spawn paths enforce one Orange on screen");
             foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())
                 if (enemy.Color == EnemyColor.Orange)
                 {
-                    Check(!grid.Model.HasOrangeNeighbor(enemy.Column, enemy.Row), "No adjacent Oranges after spawning");
                     Check(enemy.Visuals.Body.sprite == grid.GetComponent<EnemyRowSpawner>().AppearanceSprite(EnemyColor.Orange),
                         "Every Orange uses dedicated artwork across batch, row and summon spawn paths");
                 }

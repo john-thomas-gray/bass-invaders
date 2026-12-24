@@ -1,5 +1,6 @@
 using System.IO;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
@@ -36,7 +37,7 @@ namespace CandyCruisers.Editor
             var background = new GameObject("Star Background", typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
             background.sprite = stars;
             background.sortingOrder = -100;
-            cameraObject.GetComponent<GameplayFraming>().SetBackground(background);
+            cameraObject.GetComponent<GameplayFraming>().Background.SetBackground(background);
 
             var grid = new GameObject("Enemy Grid", typeof(EnemyGridMovement));
             grid.transform.position = new Vector3(0, 3f, 0);
@@ -44,8 +45,8 @@ namespace CandyCruisers.Editor
             PlayerSettings.companyName = "John Gray";
             PlayerSettings.productName = "Bass Invaders";
             PlayerSettings.bundleVersion = "1.0";
-            PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Standalone, "com.johngray.bassinvaders");
-            PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS, "com.johngray.bassinvaders");
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, "com.johngray.bassinvaders");
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS, "com.johngray.bassinvaders");
             PlayerSettings.iOS.buildNumber = "1";
             PlayerSettings.defaultScreenWidth = 540;
             PlayerSettings.defaultScreenHeight = 960;

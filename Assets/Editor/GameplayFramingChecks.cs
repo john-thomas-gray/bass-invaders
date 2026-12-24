@@ -13,7 +13,34 @@ namespace CandyCruisers.Editor
         {
             EditorSceneManager.OpenScene(GameplaySetup.ScenePath);
             CheckIphoneNotchOffset();
-            Debug.Log("Gameplay framing checks passed: iPhone safe-area clearance, desktop framing and unchanged gameplay geometry.");
+            CheckMissingBackground();
+            Debug.Log("Gameplay framing checks passed: single camera refresh, missing background, iPhone safe-area clearance, desktop framing and unchanged gameplay geometry.");
+        }
+
+        private static void CheckLateUpdate(GameplayFraming framing)
+        {
+            int before = framing.CameraRefreshCount;
+            framing.SendMessage("LateUpdate");
+            Check(framing.CameraRefreshCount == before + 1, "LateUpdate refreshes the camera exactly once");
+        }
+
+        private static void CheckMissingBackground()
+        {
+            var root = new GameObject("Camera without background artwork");
+            try
+            {
+                root.SetActive(false);
+                var camera = root.AddComponent<Camera>();
+                camera.orthographic = true;
+                var framing = root.AddComponent<GameplayFraming>();
+                framing.SetSession(root.AddComponent<GameSession>());
+                root.SetActive(true);
+                framing.Background.SolidBlackBackground = false;
+                camera.aspect = .4f;
+                CheckLateUpdate(framing);
+                Check(Mathf.Approximately(camera.orthographicSize, 8f), "Camera resizes without a background renderer");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
         private static void CheckIphoneNotchOffset()
@@ -44,7 +71,7 @@ namespace CandyCruisers.Editor
                     camera.aspect = screen.x / screen.y;
                     GameplayFraming.ForceIphoneNotchOffsetForTests = true;
                     GameplayFraming.SimulatedIphoneTopInsetRatioForTests = screen.z;
-                    framing.Refresh();
+                    CheckLateUpdate(framing);
                     float safeTop = 1 - screen.z;
                     float outerTop = camera.WorldToViewportPoint(new Vector3(0,
                         PlayfieldFrame.OuterTopY + PlayfieldFrame.OutlineLineWidth / 2)).y;
@@ -53,13 +80,9 @@ namespace CandyCruisers.Editor
                         PlayfieldFrame.BoundaryLineWidth - .0001f, "Entire outer rim clears the notch with a border-width margin");
                     Check(bottom > .1f, "Lower rim leaves room above the phone home indicator");
                     var position = camera.transform.position;
-                    framing.SetWaveCrunch(1);
-                    Check(camera.WorldToViewportPoint(new Vector3(0, PlayfieldFrame.OuterTopY)).y < safeTop,
-                        "Wave compression keeps the frame below the notch");
-                    framing.SetWaveCrunch(0);
                     framing.Refresh();
                     Check(Vector3.Distance(position, camera.transform.position) < .0001f,
-                        "Repeated framing and animation do not accumulate camera drift");
+                        "Repeated framing does not accumulate camera drift");
                     Check(player.transform.position == originalPlayerPosition, "Safe-area framing does not move the player object");
                 }
 
@@ -86,7 +109,6 @@ namespace CandyCruisers.Editor
             finally
             {
                 GameplayFraming.ForceIphoneNotchOffsetForTests = false;
-                framing.SetWaveCrunch(0);
                 GameplayFraming.SimulatedIphoneTopInsetRatioForTests = GameplayFraming.IphoneNotchDefaultTopInsetRatio;
                 camera.targetTexture = previousTarget;
                 RenderTexture.active = previousActive;

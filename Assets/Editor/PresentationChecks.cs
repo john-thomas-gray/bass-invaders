@@ -32,7 +32,7 @@ namespace CandyCruisers.Editor
                 visual.Body.sprite = EnemyPlaceholderArt.Triangle;
                 Check(red.HitBounds == bounds && red.transform.localScale == rootScale,
                     "Animated scale, offset and replacement sprites cannot change hit bounds or gameplay transform");
-                Check(grid.FindMatchingHit(new Vector3(bounds.center.x, -4.6f), 0, 10,
+                Check(grid.Combat.FindMatchingHit(new Vector3(bounds.center.x, -4.6f), 0, 10,
                     EnemyColor.Red, .055f, out int hit, out float distance) && hit == red.Id,
                     "Collision uses the stable gameplay bounds, not animated artwork");
                 visual.Body.transform.localPosition = Vector3.zero;
@@ -47,10 +47,10 @@ namespace CandyCruisers.Editor
                 Check(finishes == 1 && grid.Model.Count == originalCount, "Clip completion never commits a kill");
                 red.GetComponent<EnemyAbilities>().Tick(100);
                 Check(fires == 1, "Actual Red missile creation emits a firing cue once");
-                grid.ClearMatchingChain(red.Id, EnemyColor.Blue);
+                grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Blue);
                 Check(matches == 0 && deaths == 0, "Mismatches have no matching or defeat cue");
-                grid.ClearMatchingChain(red.Id, EnemyColor.Red);
-                grid.ClearMatchingChain(red.Id, EnemyColor.Red);
+                grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
+                grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
                 Check(matches == 1 && deaths == 1 && grid.Model.Count == 1, "Match and defeat emitted once per actual defeat");
 
                 var template = new GameObject("Replacement cue template", typeof(PresentationCue));
@@ -122,8 +122,8 @@ namespace CandyCruisers.Editor
                 finally { UnityEngine.Object.DestroyImmediate(streamCue.gameObject); }
                 int playerFires = 0;
                 playerVisuals.Fired.AddListener(() => playerFires++);
-                player.RefreshColor();
-                Check(player.Fire() && !player.Fire() && playerFires == 1,
+                player.Combat.RefreshColor();
+                Check(player.Combat.Fire() && !player.Combat.Fire() && playerFires == 1,
                     "Player cue follows accepted fire only; rejected input does not animate");
                 var bulb = tongue.TipBulb;
                 var tongueLine = tongue.GetComponent<LineRenderer>();
@@ -161,12 +161,12 @@ namespace CandyCruisers.Editor
             spawner.SpawnBatchAndLand(spawner.PlanOpening());
             foreach (var ability in grid.GetComponentsInChildren<EnemyAbilities>()) ability.Tick(1);
             var player = GameObject.Find("Player").GetComponent<PlayerMovement>();
-            player.RefreshColor();
+            player.Combat.RefreshColor();
             var tongue = player.GetComponentInChildren<TongueShot>();
             tongue.TryFire(EnemyColor.Green, 2.2f);
             tongue.Tick(.12f);
             var firing = PresentationCue.Spawn(null, PresentationCue.Kind.Fire,
-                CharacterVisuals.Ensure(player.gameObject).Body, player.ReadyColor.Value, 1);
+                CharacterVisuals.Ensure(player.gameObject).Body, player.Combat.Colors.ReadyColor.Value, 1);
             firing.Tick(.06f);
             var enemy = grid.View(grid.Model.At(2, 1).Id);
             var matched = PresentationCue.Spawn(null, PresentationCue.Kind.Match, enemy.Visuals.Body, enemy.Color, 1);

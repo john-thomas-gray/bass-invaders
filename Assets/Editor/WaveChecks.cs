@@ -33,17 +33,17 @@ namespace CandyCruisers.Editor
                 Check(turns == 0 && root.transform.localPosition == Vector3.zero, "Reset gives fresh beat timer");
                 grid.OccupiedHorizontalBounds(out _, out float right);
                 movement.AdvanceDistance(PlayerMovement.HalfWidth - right);
-                grid.FinishFormationMotion();
+                grid.Formation.FinishFormationMotion();
                 Check(turns == 1, "First post-reset sweep ends normally");
                 for (int i = grid.Model.Count / RunProgress.StandardRowWidth; i < GridModel.Rows; i++) Check(spawner.TryAdvanceAndLand(), "Fill grid toward bottom");
                 int standardCapacity = RunProgress.StandardRowWidth * GridModel.Rows;
                 Check(!spawner.TryAdvanceAndLand() && blocked == 1 && grid.Model.Count == standardCapacity, "Blocked descent signals bottom without mutation");
                 int clears = 0;
-                grid.FleetCleared += () => clears++;
+                grid.Combat.FleetCleared += () => clears++;
                 foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>()) grid.SetColor(enemy.Id, EnemyColor.Red);
                 int id = grid.Model.At(0, 0).Id;
-                Check(grid.ClearMatchingChain(id, EnemyColor.Red) == standardCapacity && clears == 1, "One fleet-clear event for final group");
-                Check(grid.ClearMatchingChain(id, EnemyColor.Red) == 0 && clears == 1, "Repeated hit cannot schedule another batch");
+                Check(grid.Combat.ClearMatchingChain(id, EnemyColor.Red) == standardCapacity && clears == 1, "One fleet-clear event for final group");
+                Check(grid.Combat.ClearMatchingChain(id, EnemyColor.Red) == 0 && clears == 1, "Repeated hit cannot schedule another batch");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
             Debug.Log("Wave checks passed: batches, reset, boundary event and exactly-once fleet clear.");

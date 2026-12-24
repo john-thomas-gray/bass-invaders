@@ -50,7 +50,7 @@ namespace CandyCruisers
         private void LateUpdate()
         {
             var player = GetComponent<PlayerMovement>();
-            if (player != null && !player.Alive) { ResetPose(); return; }
+            if (player != null && !player.Survival.Alive) { ResetPose(); return; }
             Tick(Time.deltaTime);
         }
 

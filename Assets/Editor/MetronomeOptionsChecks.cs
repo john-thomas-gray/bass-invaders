@@ -36,42 +36,42 @@ namespace CandyCruisers.Editor
                     const bool mobile = true;
                     float scale = GameSession.GuiScaleFor(mobile, screen.x, screen.y);
                     var safe = new Rect(Vector2.zero, screen);
-                    var entry = GameSession.MetronomeMenuButtonRect(screen, safe, scale, mobile);
-                    Check(!session.MetronomeMenuAvailable && !Activate(session, entry.center, screen, safe, mobile) &&
-                        !session.MetronomeMenuOpen && session.State == GameSession.RunState.MainMenu,
+                    var entry = SettingsMenu.MetronomeMenuButtonRect(screen, safe, scale, mobile);
+                    Check(!session.Settings.MetronomeAvailable && !Activate(session, entry.center, screen, safe, mobile) &&
+                        !session.Settings.MetronomeOpen && session.State == GameSession.RunState.MainMenu,
                         "The main menu has no metronome entry or active hit target");
-                    Check(!session.HandleMenuKey(KeyCode.F9) && !session.HandleMenuKey(KeyCode.F10) &&
+                    Check(!session.MenuInput.HandleKey(KeyCode.F9) && !session.MenuInput.HandleKey(KeyCode.F10) &&
                         !MetronomeSettings.VoiceEnabled && !MetronomeSettings.VisualEnabled,
                         "Main-menu shortcuts cannot change metronomes");
                     session.StartRun();
-                    Check(!session.MetronomeMenuAvailable && !Activate(session, entry.center, screen, safe, mobile),
+                    Check(!session.Settings.MetronomeAvailable && !Activate(session, entry.center, screen, safe, mobile),
                         "Unpaused gameplay has no metronome controls");
                     session.Pause();
-                    Check(session.MetronomeMenuAvailable && Activate(session, entry.center, screen, safe, mobile) &&
-                        session.MetronomeMenuOpen && session.IsPaused, "Pause opens all metronome controls");
-                    var panel = GameSession.MetronomeMenuRect(screen, safe, scale, mobile);
-                    Activate(session, GameSession.MetronomeMenuRowRect(panel, 0).center, screen, safe, mobile);
+                    Check(session.Settings.MetronomeAvailable && Activate(session, entry.center, screen, safe, mobile) &&
+                        session.Settings.MetronomeOpen && session.IsPaused, "Pause opens all metronome controls");
+                    var panel = SettingsMenu.MetronomeMenuRect(screen, safe, scale, mobile);
+                    Activate(session, SettingsMenu.MetronomeMenuRowRect(panel, 0).center, screen, safe, mobile);
                     Check(MetronomeSettings.VoiceEnabled && !MetronomeSettings.VisualEnabled &&
                         music.Source.clip.name == GameplayMusicPlayer.CountingResourceName && music.Source.loop && !music.ShouldPlayMusic,
                         "Voice ON selects the spoken loop while preserving pause and the independent visual switch");
                     Check(!music.ContainsTrack(GameplayMusicPlayer.CountingResourceName) && !music.SkipCurrentSong() &&
                         music.CurrentDownbeatOffsetBeats == 0, "Voice mode retains its beat metadata outside the shuffle");
-                    Activate(session, GameSession.MetronomeMenuRowRect(panel, 1).center, screen, safe, mobile);
+                    Activate(session, SettingsMenu.MetronomeMenuRowRect(panel, 1).center, screen, safe, mobile);
                     Check(MetronomeSettings.VisualEnabled && PlayerPrefs.GetInt(MetronomeSettings.VisualKey) == 1 &&
                         PlayerPrefs.GetInt(MetronomeSettings.VoiceKey) == 1, "The independent switches save their values");
                     Activate(session, Vector2.zero, screen, safe, mobile);
-                    Check(session.MetronomeMenuOpen && session.IsPaused, "Outside taps cannot resume behind the options panel");
-                    Check(session.HandleMenuKey(KeyCode.Return) && session.IsPaused, "Enter cannot resume behind options");
-                    Activate(session, GameSession.MetronomeMenuRowRect(panel, 2).center, screen, safe, mobile);
+                    Check(session.Settings.MetronomeOpen && session.IsPaused, "Outside taps cannot resume behind the options panel");
+                    Check(session.MenuInput.HandleKey(KeyCode.Return) && session.IsPaused, "Enter cannot resume behind options");
+                    Activate(session, SettingsMenu.MetronomeMenuRowRect(panel, 2).center, screen, safe, mobile);
                     Check(MetronomeSettings.RoundClockEnabled && PlayerPrefs.GetInt(MetronomeSettings.RoundClockKey) == 1 &&
                         MetronomeSettings.VisualEnabled && MetronomeSettings.VoiceEnabled,
                         "The saved round clock switch leaves both metronomes enabled");
-                    Activate(session, GameSession.MetronomeMenuRowRect(panel, 3).center, screen, safe, mobile);
+                    Activate(session, SettingsMenu.MetronomeMenuRowRect(panel, 3).center, screen, safe, mobile);
                     var sfxLayout = new SongSelectionMenu.Layout(screen, safe, scale, mobile);
-                    Check(session.SoundEffectsMenuOpen, "Settings opens the sound effects submenu");
+                    Check(session.Settings.SoundEffectsOpen, "Settings opens the sound effects submenu");
                     Activate(session, sfxLayout.Row(0).center, screen, safe, mobile);
                     Check(TongueSoundSettings.Enabled && PlayerPrefs.GetInt(TongueSoundSettings.EnabledKey) == 1 &&
-                        session.IsPaused && session.MetronomeMenuOpen && MetronomeSettings.VoiceEnabled,
+                        session.IsPaused && session.Settings.MetronomeOpen && MetronomeSettings.VoiceEnabled,
                         "Tongue sound saves ON independently and leaves settings open and gameplay paused");
                     Activate(session, sfxLayout.Row(0).center, screen, safe, mobile);
                     Check(!TongueSoundSettings.Enabled && PlayerPrefs.GetInt(TongueSoundSettings.EnabledKey) == 0,
@@ -88,31 +88,31 @@ namespace CandyCruisers.Editor
                         Check(SoundEffectSettings.IsEnabled(effects[index]) == enabled, "Each toggle is reversible");
                     }
                     Activate(session, sfxLayout.Back.center, screen, safe, mobile);
-                    Check(!session.SoundEffectsMenuOpen && session.MetronomeMenuOpen, "Back returns to settings");
-                    Activate(session, GameSession.MetronomeMenuRowRect(panel, 4).center, screen, safe, mobile);
-                    Check(!session.MetronomeMenuOpen && session.IsPaused, "Back returns to the pause menu");
+                    Check(!session.Settings.SoundEffectsOpen && session.Settings.MetronomeOpen, "Back returns to settings");
+                    Activate(session, SettingsMenu.MetronomeMenuRowRect(panel, 4).center, screen, safe, mobile);
+                    Check(!session.Settings.MetronomeOpen && session.IsPaused, "Back returns to the pause menu");
                     session.Resume();
                     Check(music.Source.clip.name == GameplayMusicPlayer.CountingResourceName && music.Source.loop &&
-                        session.VisualMetronomeVisible, "Saved voice and visual choices take effect after resume");
-                    Check(!session.HandleMenuKey(KeyCode.F9) && !session.HandleMenuKey(KeyCode.F10) &&
+                        session.Hud.VisualMetronomeVisible, "Saved voice and visual choices take effect after resume");
+                    Check(!session.MenuInput.HandleKey(KeyCode.F9) && !session.MenuInput.HandleKey(KeyCode.F10) &&
                         MetronomeSettings.VoiceEnabled && MetronomeSettings.VisualEnabled, "Unpaused shortcuts cannot change metronomes");
                     session.Pause();
                     Activate(session, entry.center, screen, safe, mobile);
-                    Activate(session, GameSession.MetronomeMenuRowRect(panel, 0).center, screen, safe, mobile);
+                    Activate(session, SettingsMenu.MetronomeMenuRowRect(panel, 0).center, screen, safe, mobile);
                     Check(session.IsPaused && !MetronomeSettings.VoiceEnabled && MetronomeSettings.VisualEnabled &&
                         music.Source.clip.name != GameplayMusicPlayer.CountingResourceName && !music.ShouldPlayMusic,
                         "Voice OFF restores regular music while preserving pause and the visual selection");
-                    Check(session.HandleMenuKey(KeyCode.Escape) && !session.MetronomeMenuOpen && session.IsPaused,
+                    Check(session.MenuInput.HandleKey(KeyCode.Escape) && !session.Settings.MetronomeOpen && session.IsPaused,
                         "Escape closes options without also resuming");
-                    Check(session.HandleMenuKey(KeyCode.F10) && !MetronomeSettings.VisualEnabled && session.IsPaused,
+                    Check(session.MenuInput.HandleKey(KeyCode.F10) && !MetronomeSettings.VisualEnabled && session.IsPaused,
                         "The visual shortcut works while paused");
-                    Check(session.HandleMenuKey(KeyCode.F7) && !MetronomeSettings.RoundClockEnabled && session.IsPaused,
+                    Check(session.MenuInput.HandleKey(KeyCode.F7) && !MetronomeSettings.RoundClockEnabled && session.IsPaused,
                         "The clock shortcut works independently while paused");
-                    Check(session.HandleMenuKey(KeyCode.F9) && MetronomeSettings.VoiceEnabled && session.IsPaused &&
-                        session.HandleMenuKey(KeyCode.F9) && !MetronomeSettings.VoiceEnabled,
+                    Check(session.MenuInput.HandleKey(KeyCode.F9) && MetronomeSettings.VoiceEnabled && session.IsPaused &&
+                        session.MenuInput.HandleKey(KeyCode.F9) && !MetronomeSettings.VoiceEnabled,
                         "The voice shortcut works while paused");
                     session.Resume();
-                    Check(!session.VisualMetronomeVisible && !MetronomeSettings.VisualEnabled,
+                    Check(!session.Hud.VisualMetronomeVisible && !MetronomeSettings.VisualEnabled,
                         "Resume preserves the disabled visual counter");
                     for (int i = 0; i < music.TrackCount * 2; i++)
                     {
@@ -146,24 +146,24 @@ namespace CandyCruisers.Editor
                 try
                 {
                     session.Tick(2);
-                    Check(session.ElapsedRoundSeconds == 0 && !session.RoundClockVisible && !session.HandleMenuKey(KeyCode.F7),
+                    Check(session.ElapsedRoundSeconds == 0 && !session.Hud.RoundClockVisible && !session.MenuInput.HandleKey(KeyCode.F7),
                         "Menu time and shortcuts cannot start the round clock");
                     session.StartRun();
                     Check(session.State == GameSession.RunState.Refilling && session.RoundClockText == "00:00",
                         "A new round starts at zero during its opening refill");
                     session.Tick(.5f);
                     session.Tick(.75f);
-                    Check(session.ElapsedRoundSeconds == 1.25 && session.RoundClockText == "00:01" && !session.RoundClockVisible,
+                    Check(session.ElapsedRoundSeconds == 1.25 && session.RoundClockText == "00:01" && !session.Hud.RoundClockVisible,
                         "Refill and play accumulate fractional seconds while the display is off");
                     session.Tick(-2); session.Tick(0);
                     Check(session.ElapsedRoundSeconds == 1.25, "Zero or negative ticks cannot change elapsed time");
                     session.Pause();
                     session.Tick(90);
-                    Check(session.HandleMenuKey(KeyCode.F7) && MetronomeSettings.RoundClockEnabled &&
-                        !MetronomeSettings.VisualEnabled && !session.RoundClockVisible && session.ElapsedRoundSeconds == 1.25,
+                    Check(session.MenuInput.HandleKey(KeyCode.F7) && MetronomeSettings.RoundClockEnabled &&
+                        !MetronomeSettings.VisualEnabled && !session.Hud.RoundClockVisible && session.ElapsedRoundSeconds == 1.25,
                         "Pause freezes the clock and allows enabling its display independently");
                     session.Resume();
-                    Check(session.RoundClockVisible && !session.HandleMenuKey(KeyCode.F7),
+                    Check(session.Hud.RoundClockVisible && !session.MenuInput.HandleKey(KeyCode.F7),
                         "Resume shows accumulated time and protects the clock from gameplay shortcuts");
                     session.Tick(.75f);
                     Check(session.RoundClockText == "00:02", "Resume preserves fractional progress");
@@ -172,12 +172,12 @@ namespace CandyCruisers.Editor
                     {
                         state.SetValue(session, stopped);
                         session.Tick(.01f);
-                        Check(session.ElapsedRoundSeconds == 2 && !session.RoundClockVisible,
+                        Check(session.ElapsedRoundSeconds == 2 && !session.Hud.RoundClockVisible,
                             "Fatal defeat and game-over presentation stop and hide the clock");
                     }
                     state.SetValue(session, GameSession.RunState.MainMenu);
                     session.StartRun();
-                    Check(session.RoundClockText == "00:00" && session.RoundClockVisible && MetronomeSettings.RoundClockEnabled,
+                    Check(session.RoundClockText == "00:00" && session.Hud.RoundClockVisible && MetronomeSettings.RoundClockEnabled,
                         "Starting another round resets elapsed time while retaining clock visibility");
                 }
                 finally
@@ -199,15 +199,15 @@ namespace CandyCruisers.Editor
                 float scale = GameSession.GuiScaleFor(mobile, screen.x, screen.y);
                 var safe = new Rect(16, screen.y * .03f, screen.x - 32, screen.y * .9f);
                 var bounds = new Rect(safe.x / scale, (screen.y - safe.yMax) / scale, safe.width / scale, safe.height / scale);
-                var entry = GameSession.MetronomeMenuButtonRect(screen, safe, scale, mobile);
-                var panel = GameSession.MetronomeMenuRect(screen, safe, scale, mobile);
+                var entry = SettingsMenu.MetronomeMenuButtonRect(screen, safe, scale, mobile);
+                var panel = SettingsMenu.MetronomeMenuRect(screen, safe, scale, mobile);
                 Check(bounds.Contains(entry.min) && bounds.Contains(entry.max) && bounds.Contains(panel.min) && bounds.Contains(panel.max),
                     "Menu entry and options panel remain within desktop and phone safe areas");
                 for (int i = 0; i < 5; i++)
                 {
-                    var row = GameSession.MetronomeMenuRowRect(panel, i);
+                    var row = SettingsMenu.MetronomeMenuRowRect(panel, i);
                     Check(row.height > 0 && panel.Contains(row.min) && panel.Contains(row.max) &&
-                        (i == 0 || row.yMin > GameSession.MetronomeMenuRowRect(panel, i - 1).yMax),
+                        (i == 0 || row.yMin > SettingsMenu.MetronomeMenuRowRect(panel, i - 1).yMax),
                         "Each metronome switch has a distinct touch target inside the panel");
                 }
                 var sfxLayout = new SongSelectionMenu.Layout(screen, safe, scale, mobile);
@@ -218,8 +218,8 @@ namespace CandyCruisers.Editor
                         sfxLayout.Row(row).yMax <= sfxLayout.Previous.yMin, "Effect rows fit above navigation");
                 foreach (bool beatVisible in new[] { false, true })
                 {
-                    var clock = GameSession.RoundClockRect(screen, safe, scale, beatVisible);
-                    var beat = GameSession.DevelopmentMetronomeRect(screen, safe, scale, beatVisible);
+                    var clock = GameplayHud.RoundClockRect(screen, safe, scale, beatVisible);
+                    var beat = GameplayHud.DevelopmentMetronomeRect(screen, safe, scale, beatVisible);
                     Check(bounds.Contains(clock.min) && bounds.Contains(clock.max) &&
                         (!beatVisible || !clock.Overlaps(beat)),
                         "The round clock fits the safe area without overlapping the enabled beat counter");
@@ -246,7 +246,7 @@ namespace CandyCruisers.Editor
             }
         }
         private static bool Activate(GameSession session, Vector2 point, Vector2 screen, Rect safe, bool mobile) =>
-            (bool)typeof(GameSession).GetMethod("TryActivateMetronomeMenu", Hidden).Invoke(session, new object[] { point, screen, safe, mobile });
+            session.Settings.TryActivateMetronomeMenu(point, screen, safe, mobile);
         private static void Invoke(GameSession session, string method) => typeof(GameSession).GetMethod(method, Hidden).Invoke(session, null);
         private static void Check(bool condition, string message)
         { if (!condition) throw new Exception("Metronome options check failed: " + message); }

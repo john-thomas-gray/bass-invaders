@@ -19,14 +19,14 @@ namespace CandyCruisers.Editor
             foreach (bool mobile in new[] { false, true })
             {
                 var canvas = size / GameSession.GuiScaleFor(mobile, size.x, size.y);
-                var title = GameSession.GameOverTitleRect(canvas.x, canvas.y);
-                var summary = GameSession.GameOverSummaryRect(canvas.x, canvas.y);
-                var survival = GameSession.GameOverSurvivalRect(canvas.x, canvas.y);
+                var title = GameOverPresentation.TitleRect(canvas.x, canvas.y);
+                var summary = GameOverPresentation.SummaryRect(canvas.x, canvas.y);
+                var survival = GameOverPresentation.SurvivalRect(canvas.x, canvas.y);
                 Check(survival.yMin >= summary.yMax && survival.yMax <= canvas.y - 16 &&
                     survival.xMin == summary.xMin && survival.xMax == summary.xMax,
                     "Survival time stays below the level and score and inside desktop and phone layouts");
                 Check(summary.xMin >= 16 && summary.xMax <= canvas.x - 16 && summary.yMin >= title.yMax &&
-                    summary.height == 26 && GameSession.GameOverSummaryText(7, 123456) == "LEVEL 3    SCORE 123,456",
+                    summary.height == 26 && GameOverPresentation.SummaryText(7, 123456) == "LEVEL 3    SCORE 123,456",
                     "Game-over summary stays beneath the title and preserves the final level and score format");
             }
             Debug.Log("Game-over summary checks passed: final level, score and survival time fit beneath the title.");
@@ -49,7 +49,7 @@ namespace CandyCruisers.Editor
             {
                 using var metronomes = new MetronomeCheckSettings();
                 var session = UnityEngine.Object.FindFirstObjectByType<GameSession>();
-                if (session != null && session.OpeningWarningActive) session.HandleMenuKey(KeyCode.Return);
+                if (session != null && session.Warning.Active) session.MenuInput.HandleKey(KeyCode.Return);
                 Run();
                 PlayerDeathChecks.Run();
                 Debug.Log("Fatal melt Play mode checks passed.");
@@ -107,11 +107,11 @@ namespace CandyCruisers.Editor
             foreach (bool mobile in new[] { false, true })
             {
                 var canvas = size / GameSession.GuiScaleFor(mobile, size.x, size.y);
-                var rect = GameSession.GameOverTitleRect(canvas.x, canvas.y);
-                var summaryRect = GameSession.GameOverSummaryRect(canvas.x, canvas.y);
-                var enemiesRect = GameSession.GameOverClearsRect(canvas.x, canvas.y, false);
-                var fleetsRect = GameSession.GameOverClearsRect(canvas.x, canvas.y, true);
-                Check(enemiesRect.yMin >= GameSession.GameOverSurvivalRect(canvas.x, canvas.y).yMax &&
+                var rect = GameOverPresentation.TitleRect(canvas.x, canvas.y);
+                var summaryRect = GameOverPresentation.SummaryRect(canvas.x, canvas.y);
+                var enemiesRect = GameOverPresentation.ClearsRect(canvas.x, canvas.y, false);
+                var fleetsRect = GameOverPresentation.ClearsRect(canvas.x, canvas.y, true);
+                Check(enemiesRect.yMin >= GameOverPresentation.SurvivalRect(canvas.x, canvas.y).yMax &&
                     !fleetsRect.Overlaps(enemiesRect) && fleetsRect.yMax <= canvas.y - 16 &&
                     fleetsRect.xMin >= 16 && fleetsRect.xMax <= canvas.x - 16,
                     "Enemy and fleet totals fit beneath survival time without overlap at desktop and phone sizes");
@@ -120,9 +120,9 @@ namespace CandyCruisers.Editor
                     font = Resources.Load<Font>("Fonts/Bungee-Regular"), fontSize = 48,
                     alignment = TextAnchor.MiddleCenter, wordWrap = false, padding = new RectOffset()
                 };
-                GameSession.FitGameOverTitle(title, rect);
-                var content = new GUIContent(GameSession.GameOverTitle);
-                Check(GameSession.GameOverTitle == "GAME OVER" && title.font != null,
+                GameOverPresentation.FitTitle(title, rect);
+                var content = new GUIContent(GameOverPresentation.Title);
+                Check(GameOverPresentation.Title == "GAME OVER" && title.font != null,
                     "Game over uses uppercase text with the bundled main-title font");
                 Check(rect.xMin >= 16 && rect.yMin >= 16 && rect.xMax <= canvas.x - 16 && rect.yMax <= canvas.y - 16 &&
                     Vector2.Distance(rect.center, new Vector2(canvas.x / 2, canvas.y * .4f)) < .001f,
@@ -130,10 +130,10 @@ namespace CandyCruisers.Editor
                 Check(title.CalcSize(content).x <= rect.width && title.CalcHeight(content, rect.width) <= rect.height,
                     "The title fits on one line at desktop and mobile interface scales");
                 Check(summaryRect.xMin >= 16 && summaryRect.xMax <= canvas.x - 16 && summaryRect.yMin >= rect.yMax &&
-                    summaryRect.height == 26 && GameSession.GameOverSummaryText(7, 123456) == "LEVEL 3    SCORE 123,456",
+                    summaryRect.height == 26 && GameOverPresentation.SummaryText(7, 123456) == "LEVEL 3    SCORE 123,456",
                     "Game-over summary shows the final level and score in a centered white-text slot beneath the title");
             }
-            Debug.Log("Game-over presentation checks passed: opposite beats, fixed hitboxes, shared wave crunch, spinning pupils, X eyes, melted puddle, music slowdown, four-beat player-only fade, title-only reveal and input gating.");
+            Debug.Log("Game-over presentation checks passed: opposite beats, fixed hitboxes, stable framing, spinning pupils, X eyes, melted puddle, music slowdown, four-beat player-only fade, title-only reveal and input gating.");
         }
 
         public static void RunShatterAudio()
@@ -205,8 +205,8 @@ namespace CandyCruisers.Editor
                 session.Configure(player);
                 if (!Application.isPlaying) Invoke(session, "OnEnable");
                 Invoke(session, "Start");
-                var spawnMusic = grid.GetComponent<GameplayMusicPlayer>();
-                var frameRoot = new GameObject("Spawn rim fixture", typeof(LineRenderer), typeof(PlayfieldFrame));
+                var music = grid.GetComponent<GameplayMusicPlayer>();
+                var frameRoot = new GameObject("Playfield frame fixture", typeof(LineRenderer), typeof(PlayfieldFrame));
                 try
                 {
                     var boundary = frameRoot.GetComponent<LineRenderer>();
@@ -219,95 +219,44 @@ namespace CandyCruisers.Editor
                     var lines = frame.GetComponentsInChildren<LineRenderer>();
                     var widths = lines.Select(line => line.startWidth).ToArray();
                     var positions = lines.Select(line => line.GetPosition(0)).ToArray();
-                    var restingScale = frame.transform.localScale;
+                    var restingScale = Vector3.one * .95f;
+                    frame.transform.localScale = restingScale;
                     var camera = EnsureCamera();
                     var framing = camera.GetComponent<GameplayFraming>();
-                    framing.SetWaveCrunch(0);
-                    float restingViewHeight = camera.orthographicSize;
+                    framing.Refresh();
+                    var restingProjection = camera.projectionMatrix;
+                    var restingView = camera.worldToCameraMatrix;
                     session.StartRun();
-                    Check(!frame.SpawnPulseActive, "The rim waits for actual fleet arrival");
                     // Advance the silent fallback here; real audio arrival has separate frame checks.
-                    spawnMusic.StopPlayback();
+                    music.StopPlayback();
                     session.Tick(2);
-                    Check(frame.SpawnPulseActive && grid.Fleet.PendingSpawnCount > 0, "The fleet-spawn event starts the rim pulse");
-                    Check(Near(frame.SpawnPulseDuration, spawnMusic.BeatDuration), "The spawn event window retains beat timing");
+                    Check(grid.Fleet.PendingSpawnCount > 0, "The opening fleet is arriving");
                     frame.Refresh(0);
-                    float pulseDuration = frame.SpawnPulseDuration;
                     var colors = lines.Select(line => line.startColor).ToArray();
                     var playerBounds = player.HitBounds;
-                    grid.FinishFormationMotion();
+                    grid.Formation.FinishFormationMotion();
                     var enemy = grid.GetComponentInChildren<GridEnemy>();
                     var enemyBounds = enemy.HitBounds;
-                    var contentPoints = new[] { player.transform.position, enemy.transform.position,
-                        tongue.transform.position, new Vector3(-2, 1), new Vector3(1, -3) };
-                    var contentPositions = contentPoints.Select(point => ViewOffset(camera, point)).ToArray();
-                    var rimPositions = lines.Select((line, i) => ViewOffset(camera, line.transform.TransformPoint(positions[i]))).ToArray();
-                    Check(framing.WaveCrunchScale == 1 && frame.transform.localScale == restingScale,
-                        "The crunch starts at the normal view size");
-                    frame.Tick(pulseDuration / 4);
-                    float quarterScale = framing.WaveCrunchScale;
-                    float quarterThickness = lines[0].startWidth;
-                    Check(quarterScale == 1 && Near(quarterThickness, widths[0]), "Wave spawning does not contract the view or thicken the rim");
-                    frame.Tick(pulseDuration / 4);
                     frame.Refresh(0);
-                    float apexScale = 1;
-                    Check(Near(framing.WaveCrunchScale, apexScale) && framing.WaveCrunchScale == quarterScale &&
-                        Near(lines[0].startWidth, quarterThickness), "The former crunch apex leaves the view and rim stationary");
+                    framing.Refresh();
+                    Check(camera.projectionMatrix == restingProjection && camera.worldToCameraMatrix == restingView,
+                        "Fleet arrival keeps the playfield in its original screen position");
                     for (int i = 0; i < lines.Length; i++)
-                    {
                         Check(Near(lines[i].startWidth, widths[i]) &&
                             lines[i].startColor == colors[i] && lines[i].GetPosition(0) == positions[i],
                             "All rim segments preserve their width, tint and geometry during wave spawn");
-                        Check(Vector2.Distance(ViewOffset(camera, lines[i].transform.TransformPoint(positions[i])), rimPositions[i] * apexScale) < .0001f,
-                            "The entire rim stays in its original screen position");
-                    }
-                    for (int i = 0; i < contentPoints.Length; i++)
-                    {
-                        Check(Vector2.Distance(ViewOffset(camera, contentPoints[i]), contentPositions[i] * apexScale) < .0001f,
-                            "Player, enemies, tongue, projectiles and effects retain their normal projection");
-                        Check(Vector3.Distance(camera.ScreenToWorldPoint(camera.WorldToScreenPoint(contentPoints[i])), contentPoints[i]) < .0001f,
-                            "Pointer projection follows the compressed view");
-                    }
+                    foreach (var point in new[] { player.transform.position, enemy.transform.position,
+                        tongue.transform.position, new Vector3(-2, 1), new Vector3(1, -3) })
+                        Check(Vector3.Distance(camera.ScreenToWorldPoint(camera.WorldToScreenPoint(point)), point) < .0001f,
+                            "Screen coordinates map back to the original playfield point");
                     Check(player.HitBounds == playerBounds && enemy.HitBounds == enemyBounds && Near(PlayerMovement.Wrap(3.1f), -2.9f) &&
-                        frame.transform.localScale == restingScale && camera.orthographicSize == restingViewHeight,
-                        "The crunch never changes gameplay positions, hitboxes, wrap boundaries or logical view dimensions");
-                    framing.Refresh();
-                    Check(Vector2.Distance(ViewOffset(camera, contentPoints[0]), contentPositions[0] * apexScale) < .0001f,
-                        "Camera refresh preserves the crunch instead of erasing its projection");
-                    session.Pause();
-                    var pausedProjection = camera.projectionMatrix;
-                    frame.Tick(2);
-                    Check(camera.projectionMatrix == pausedProjection && Near(lines[0].startWidth, widths[0]),
-                        "Pause freezes both compression and rim thickness");
-                    session.Resume();
-                    frame.Tick(pulseDuration / 4);
-                    Check(Near(framing.WaveCrunchScale, quarterScale) && Near(lines[0].startWidth, quarterThickness),
-                        "The view releases while the rim returns to its normal thickness");
-                    frame.Tick(pulseDuration / 4 + .001f);
-                    Check(!frame.SpawnPulseActive && framing.WaveCrunchScale == 1 &&
-                        Vector2.Distance(ViewOffset(camera, contentPoints[0]), contentPositions[0]) < .0001f &&
-                        lines.Select((line, i) => Near(line.startWidth, widths[i])).All(value => value),
-                        "The view and rim return exactly to normal");
-                    frame.transform.localScale = restingScale * .95f;
-                    frame.TriggerSpawnPulse();
-                    pulseDuration = frame.SpawnPulseDuration;
-                    frame.Tick(pulseDuration / 2);
-                    frame.TriggerSpawnPulse();
-                    pulseDuration = frame.SpawnPulseDuration;
-                    frame.Tick(pulseDuration / 2);
-                    Check(Near(framing.WaveCrunchScale, apexScale) && frame.transform.localScale == restingScale * .95f,
-                        "Repeated arrivals do not compound the crunch or overwrite authored frame scale");
+                        frame.transform.localScale == restingScale,
+                        "Fleet arrival preserves hitboxes, wrap boundaries and frame scale");
                     frame.enabled = false;
                     if (!Application.isPlaying) Invoke(frame, "OnDisable");
-                    Check(framing.WaveCrunchScale == 1 && frame.transform.localScale == restingScale * .95f &&
-                        Vector2.Distance(ViewOffset(camera, contentPoints[0]), contentPositions[0]) < .0001f &&
+                    Check(frame.transform.localScale == restingScale &&
                         lines.Select((line, i) => Near(line.startWidth, widths[i])).All(value => value),
-                        "Disabling a mid-crunch frame restores normal projection and thickness");
-                    framing.SetWaveCrunch(1);
-                    framing.enabled = false;
-                    Check(framing.WaveCrunchScale == 1 && Vector2.Distance(ViewOffset(camera, contentPoints[0]), contentPositions[0]) < .0001f,
-                        "Disabling camera presentation also removes the temporary projection");
-                    framing.enabled = true;
+                        "Disabling the frame preserves its authored scale and rim widths");
 
                     var sounds = grid.GetComponent<SoundEffects>();
                     int gameOverCues = 0, shatters = 0;
@@ -316,7 +265,6 @@ namespace CandyCruisers.Editor
                         if (effect == SoundEffect.GameOver) gameOverCues++;
                         if (effect == SoundEffect.PlayerShatter) shatters++;
                     };
-                    var music = grid.GetComponent<GameplayMusicPlayer>();
                     var settings = new SerializedObject(music);
                     settings.FindProperty("volume").floatValue = .3f;
                     settings.FindProperty("muted").boolValue = true;
@@ -333,30 +281,30 @@ namespace CandyCruisers.Editor
                     Check(grid.GetComponentInChildren<FatalImpactBackdrop>() == null,
                         "The fatal impact waits until the four-beat blackout completes");
                     Check(music.Source.clip == track && music.ShouldPlayMusic && Near(music.Source.volume, musicVolume) &&
-                        music.Source.pitch == 1 && session.GameOverMusicGain == 1 && session.GameOverBlackoutOpacity == 0 && shatters == 0,
+                        music.Source.pitch == 1 && session.GameOver.MusicGain == 1 && session.GameOver.BlackoutOpacity == 0 && shatters == 0,
                         "Fatal hit keeps the current music intact before the four-beat collapse advances");
-                    Check(!session.HandleMenuKey(KeyCode.R) && !session.HandleMenuKey(KeyCode.M), "Death cannot be skipped by menu keys");
-                    Check(Near(session.GameOverBlackoutSeconds, fadeSeconds), "The fade captures four mapped beats before the music stops");
-                    session.Tick(session.GameOverBlackoutSeconds / 2);
+                    Check(!session.MenuInput.HandleKey(KeyCode.R) && !session.MenuInput.HandleKey(KeyCode.M), "Death cannot be skipped by menu keys");
+                    Check(Near(session.GameOver.BlackoutSeconds, fadeSeconds), "The fade captures four mapped beats before the music stops");
+                    session.Tick(session.GameOver.BlackoutSeconds / 2);
                     var fadeMid = VisualCenterViewport(playerArt);
                     Check(music.Source.clip == track && Near(music.Source.volume, musicVolume * .5f) &&
                         Near(music.Source.pitch, .2f) && music.Source.mute,
                         "Halfway through the blackout, the music runs at one fifth speed and half volume without overriding mute");
-                    Check(Near(session.GameOverBlackoutOpacity, .5f) && Near(session.GameOverScoreOpacity, .5f) &&
-                        shatters == 0 && session.GameOverTitleOpacity == 0 && CharacterVisuals.Ensure(player.gameObject).Body.enabled &&
+                    Check(Near(session.GameOver.BlackoutOpacity, .5f) && Near(session.GameOver.ScoreOpacity, .5f) &&
+                        shatters == 0 && session.GameOver.TitleOpacity == 0 && CharacterVisuals.Ensure(player.gameObject).Body.enabled &&
                         grid.GetComponentInChildren<FatalImpactBackdrop>() == null,
                         "Scene and score fade together while the intact player stays visible without an impact");
                     Check(Vector2.Distance(fadeMid, Vector2.one * .5f) < Vector2.Distance(fadeStart, Vector2.one * .5f) &&
                         player.transform.position == playerPosition,
                         "The held player artwork moves toward centerstage without moving the gameplay object");
-                    session.Tick(session.GameOverBlackoutSeconds / 4);
-                    Check(Near(session.GameOverBlackoutOpacity, Mathf.SmoothStep(0, 1, .75f)) &&
+                    session.Tick(session.GameOver.BlackoutSeconds / 4);
+                    Check(Near(session.GameOver.BlackoutOpacity, Mathf.SmoothStep(0, 1, .75f)) &&
                         CharacterVisuals.Ensure(player.gameObject).Body.enabled && shatters == 0 &&
-                        grid.GetComponentInChildren<FatalImpactBackdrop>() == null && session.GameOverTitleOpacity == 0,
+                        grid.GetComponentInChildren<FatalImpactBackdrop>() == null && session.GameOver.TitleOpacity == 0,
                         "After three beats the player is still intact and all later death effects are waiting");
-                    session.Tick(session.GameOverBlackoutSeconds / 4);
+                    session.Tick(session.GameOver.BlackoutSeconds / 4);
                     Check(grid.GetComponentInChildren<FatalImpactBackdrop>() == null, "The melt never creates an impact backdrop");
-                    Check(session.GameOverBlackoutOpacity == 1 && session.GameOverScoreOpacity == 0 && shatters == 0,
+                    Check(session.GameOver.BlackoutOpacity == 1 && session.GameOver.ScoreOpacity == 0 && shatters == 0,
                         "Everything behind the player reaches black before the dizzy-eye sequence");
                     Check(!music.ShouldPlayMusic && !music.Source.isPlaying && music.Source.volume == 0,
                         "The slowing track reaches silence before the dizzy eyes and melt");
@@ -365,7 +313,7 @@ namespace CandyCruisers.Editor
                         "A fully opaque black cover obscures enemies, projectiles, effects and rim");
                     if (Application.isPlaying)
                     {
-                        var cue = (PresentationCue)typeof(GameSession).GetField("deathCue", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(session);
+                        var cue = (PresentationCue)typeof(GameOverPresentation).GetField("deathCue", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(session.GameOver);
                         Check(cue.GetComponent<UnityEngine.Rendering.SortingGroup>().sortingOrder > GameOverBlackout.CoverOrder,
                             "Player-death artwork renders above the blackout, including replacement prefabs");
                         Check(Vector2.Distance(Camera.main.WorldToViewportPoint(cue.transform.position), Vector2.one * .5f) < .01f,
@@ -381,39 +329,36 @@ namespace CandyCruisers.Editor
                         "The melt starts without an explosion or game-over sound");
                     session.Tick(.0601f);
                     session.Tick(.3f);
-                    Check(shatters == 0 && session.GameOverTitleOpacity == 0, "The silent eye-and-melt sequence finishes before the title appears");
+                    Check(shatters == 0 && session.GameOver.TitleOpacity == 0, "The silent eye-and-melt sequence finishes before the title appears");
                     session.Tick(PlayerMeltDeath.Duration - .14f - .3f);
-                    Check(session.State == GameSession.RunState.GameOver && shatters == 0 && session.GameOverTitleOpacity == 0,
+                    Check(session.State == GameSession.RunState.GameOver && shatters == 0 && session.GameOver.TitleOpacity == 0,
                         "Finishing death does not replay a sound or snap the title into view");
-                    Check(!session.HandleMenuKey(KeyCode.Return) && !session.HandleMenuKey(KeyCode.R) && !session.HandleMenuKey(KeyCode.M),
+                    Check(!session.MenuInput.HandleKey(KeyCode.Return) && !session.MenuInput.HandleKey(KeyCode.R) && !session.MenuInput.HandleKey(KeyCode.M),
                         "Early menu keys cannot bypass the fade");
-                    Check(!(bool)typeof(GameSession).GetMethod("ActivateMenuTouch", BindingFlags.Instance | BindingFlags.NonPublic)
-                        .Invoke(session, new object[] { new Vector2(Screen.width / 2f, Screen.height / 2f) }),
+                    Check(!session.MenuInput.ActivateTouch(new Vector2(Screen.width / 2f, Screen.height / 2f)),
                         "Touches cannot skip the title reveal");
-                    Check(session.GameOverScoreOpacity == 0,
+                    Check(session.GameOver.ScoreOpacity == 0,
                         "The score display is absent from the title-only game-over screen");
-                    session.Tick(GameSession.GameOverTitleFadeSeconds / 2);
-                    Check(Near(session.GameOverTitleOpacity, .5f) && !session.GameOverTitleReady && music.Source.volume == 0 &&
-                        !music.Source.isPlaying && music.Source.mute && session.GameOverBlackoutOpacity == 1,
+                    session.Tick(GameOverPresentation.TitleFadeSeconds / 2);
+                    Check(Near(session.GameOver.TitleOpacity, .5f) && !session.GameOver.TitleReady && music.Source.volume == 0 &&
+                        !music.Source.isPlaying && music.Source.mute && session.GameOver.BlackoutOpacity == 1,
                         "The title fades immediately after death over black without resuming music or overriding mute");
-                    float opacity = session.GameOverTitleOpacity;
+                    float opacity = session.GameOver.TitleOpacity;
                     session.Tick(-1);
-                    Check(session.GameOverTitleOpacity == opacity, "Negative ticks cannot reverse the fade");
+                    Check(session.GameOver.TitleOpacity == opacity, "Negative ticks cannot reverse the fade");
                     session.Pause();
                     Check(!session.IsPaused, "Pause cannot obscure the game-over transition");
-                    session.Tick(GameSession.GameOverTitleFadeSeconds / 2 + .001f);
-                    Check(session.GameOverTitleReady && session.GameOverTitleOpacity == 1, "Input unlocks only after the title is fully visible");
+                    session.Tick(GameOverPresentation.TitleFadeSeconds / 2 + .001f);
+                    Check(session.GameOver.TitleReady && session.GameOver.TitleOpacity == 1, "Input unlocks only after the title is fully visible");
                     session.Tick(2);
                     Invoke(session, "EndGame");
-                    Check(gameOverCues == 0 && shatters == 0 && session.GameOverTitleReady && music.Source.volume == 0 && !music.ShouldPlayMusic &&
+                    Check(gameOverCues == 0 && shatters == 0 && session.GameOver.TitleReady && music.Source.volume == 0 && !music.ShouldPlayMusic &&
                         !music.Source.isPlaying, "Repeated game-over calls never replay the cue or restart the music");
                 }
                 finally { UnityEngine.Object.DestroyImmediate(frameRoot); }
             });
         }
 
-        private static Vector2 ViewOffset(Camera camera, Vector3 point) =>
-            (Vector2)camera.WorldToViewportPoint(point) - Vector2.one * .5f;
         private static void UseChildPlayerArtwork(EnemyGrid grid, PlayerMovement player, TongueShot tongue)
         {
             // Match the scene's separate artwork root so the fade can move it without moving the player.
@@ -481,21 +426,20 @@ namespace CandyCruisers.Editor
                 var frame = UnityEngine.Object.FindFirstObjectByType<PlayfieldFrame>();
                 var sceneSession = frame != null ? UnityEngine.Object.FindFirstObjectByType<GameSession>() : null;
                 var stateProperty = typeof(GameSession).GetProperty("State");
-                var deathElapsedField = typeof(GameSession).GetField("deathElapsed", BindingFlags.Instance | BindingFlags.NonPublic);
+                var deathElapsedField = typeof(GameOverPresentation).GetField("deathElapsed", BindingFlags.Instance | BindingFlags.NonPublic);
                 var previousState = sceneSession != null ? sceneSession.State : default;
-                var previousDeathElapsed = sceneSession != null ? deathElapsedField.GetValue(sceneSession) : null;
+                var previousDeathElapsed = sceneSession != null ? deathElapsedField.GetValue(sceneSession.GameOver) : null;
                 try
                 {
                     foreach (var size in new[] { new Vector2Int(320, 480), new Vector2Int(540, 960), new Vector2Int(960, 540) })
-                    foreach (float crunch in new[] { 0f, 1f })
                     {
                         var target = new RenderTexture(size.x, size.y, 24);
                         var pixels = new Texture2D(size.x, size.y, TextureFormat.RGB24, false);
                         try
                         {
                             camera.targetTexture = target;
-                            framing.SetWaveCrunch(crunch);
                             framing.Refresh();
+                            Check(Near(camera.aspect, size.x / (float)size.y), "Blackout camera matches the render target at " + size);
                             Rect region = default;
                             foreach (bool holdingPlayer in new[] { true, false })
                             {
@@ -512,7 +456,7 @@ namespace CandyCruisers.Editor
                                     if (sceneSession != null)
                                     {
                                         stateProperty.SetValue(sceneSession, GameSession.RunState.Dying);
-                                        deathElapsedField.SetValue(sceneSession, opacity * sceneSession.GameOverBlackoutSeconds);
+                                        deathElapsedField.SetValue(sceneSession.GameOver, opacity * sceneSession.GameOver.BlackoutSeconds);
                                         frame.Refresh(0);
                                     }
                                     var position = holdingPlayer ? playerArt.position : cue.transform.position;
@@ -536,9 +480,9 @@ namespace CandyCruisers.Editor
                                     Check(inside > 5, "Intact player and subsequent death remain visible through the blackout at " + size +
                                         ", holding=" + holdingPlayer + ", opacity=" + opacity + ", inside=" + inside + ", outside=" + outside + ", region=" + region);
                                     Check(opacity < 1 ? outside > 100 : outside == 0,
-                                        "Blackout hides all world pixels outside the player, including at peak crunch: " + size +
+                                        "Blackout hides all world pixels outside the player at " + size +
                                         ", holding=" + holdingPlayer + ", opacity=" + opacity + ", outside=" + outside);
-                                    if (opacity == 1 && crunch == 0)
+                                    if (opacity == 1)
                                         System.IO.File.WriteAllBytes("TestResults/fatal-" + (holdingPlayer ? "held-player-" : "blackout-") +
                                             size.x + "x" + size.y + ".png", pixels.EncodeToPNG());
                                 }
@@ -559,11 +503,10 @@ namespace CandyCruisers.Editor
                     if (sceneSession != null)
                     {
                         stateProperty.SetValue(sceneSession, previousState);
-                        deathElapsedField.SetValue(sceneSession, previousDeathElapsed);
+                        deathElapsedField.SetValue(sceneSession.GameOver, previousDeathElapsed);
                         frame.Refresh(0);
                     }
                     cover.HoldPlayer(playerArt);
-                    framing.SetWaveCrunch(0);
                     framing.Refresh();
                     if (!Application.isPlaying) Invoke(cover, "OnDestroy");
                     UnityEngine.Object.DestroyImmediate(cover.gameObject);

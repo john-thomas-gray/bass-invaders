@@ -42,15 +42,15 @@ namespace CandyCruisers
             Directory.CreateDirectory(DirectoryPath);
             File.WriteAllText(Path.Combine(DirectoryPath, "metadata.json"), JsonUtility.ToJson(data, true));
             events = new StreamWriter(Path.Combine(DirectoryPath, "events.jsonl"), false);
-            player.ShotAccepted += BeginShot;
+            player.Combat.ShotAccepted += BeginShot;
             player.HorizontalAction += Movement;
             player.HorizontalTravelled += Travel;
-            player.ShotCompleted += CompleteShot;
-            player.ShotRetractionStarted += Retract;
-            player.PlayerHit += Damage;
-            player.MagicChargeAwarded += MagicAward;
+            player.Combat.ShotCompleted += CompleteShot;
+            player.Combat.ShotRetractionStarted += Retract;
+            player.Survival.PlayerHit += Damage;
+            player.Combat.MagicChargeAwarded += MagicAward;
             session.CombatResolved += Combat;
-            grid.MatchColorScored += ComboColor;
+            grid.Combat.MatchColorScored += ComboColor;
             Write(new Event { type = "run_started" });
         }
         public void Tick(float seconds)
@@ -61,14 +61,14 @@ namespace CandyCruisers
             var stage = Data.Stage(session.Progress.Level);
             stage.elapsedSeconds += seconds;
             float x = player.transform.position.x;
-            if (player.Alive && !player.ControlsLocked)
+            if (player.Survival.Alive && !player.Survival.ControlsLocked)
             {
                 if (player.HorizontalDirection != 0) stage.movingSeconds += seconds;
                 if (grid.Fleet.Count > 0 && session.State == GameSession.RunState.Playing)
                 {
                     stage.combatSeconds += seconds;
                     stage.enemySeconds += grid.Fleet.Count * seconds;
-                    if (!player.ShotActive && !player.Stunned) stage.readySeconds += seconds;
+                    if (!player.Combat.ShotActive && !player.Survival.Stunned) stage.readySeconds += seconds;
                 }
             }
             stage.peakCombo = Math.Max(stage.peakCombo, session.Progress.ComboStreak);
@@ -83,7 +83,7 @@ namespace CandyCruisers
             sampleClock %= .2f;
             Write(new Event { type = "state", x = x, y = player.transform.position.y,
                 axis = player.HorizontalDirection, enemies = grid.Fleet.Count, combo = session.Progress.ComboStreak,
-                magicCharges = player.MagicCharges, detail = player.Alive ? "alive" : "respawning" });
+                magicCharges = player.Combat.MagicCharges, detail = player.Survival.Alive ? "alive" : "respawning" });
             events?.Flush();
         }
         private void CheckThreat()
@@ -91,7 +91,7 @@ namespace CandyCruisers
             if (trackingThreat && (threat == null || !threat.gameObject.activeInHierarchy || threat.Finished || !threat.PointedAtTarget ||
                 threat.transform.position.y < player.HitBounds.min.y))
             {
-                if (Data.Stage(threatLevel).damage == threatDamage && player.Alive)
+                if (Data.Stage(threatLevel).damage == threatDamage && player.Survival.Alive)
                 {
                     Data.Stage(threatLevel).threatsAvoided++;
                     Data.Stage(threatLevel).threatResponseSeconds += Data.seconds - threatStarted;
@@ -99,7 +99,7 @@ namespace CandyCruisers
                 }
                 threat = null; trackingThreat = false;
             }
-            if (threat != null || !player.Alive || player.Invulnerable) return;
+            if (threat != null || !player.Survival.Alive || player.Survival.Invulnerable) return;
             foreach (var missile in UnityEngine.Object.FindObjectsByType<EnemyMissile>(FindObjectsSortMode.None))
             {
                 if (missile.Finished || missile.Suspended || !missile.PointedAtTarget ||
@@ -188,7 +188,7 @@ namespace CandyCruisers
             stage.damage++;
             if (lastCombo > 0) stage.comboBreaks++;
             magicStreak = 0;
-            Write(new Event { type = "player_hit", detail = player.Lives.ToString() });
+            Write(new Event { type = "player_hit", detail = player.Survival.Lives.ToString() });
         }
         private void Write(Event value)
         {
@@ -203,7 +203,7 @@ namespace CandyCruisers
             if (disposed) return;
             if (shot != null) { Stats.interrupted++; Write(new Event { type = "shot_interrupted", shot = shot.number, cancelled = true }); shot = null; }
             Data.outcome = outcome; Data.completed = Error == null;
-            Data.finalLevel = session.Progress.Level; Data.finalLives = player.Lives; Data.score = session.Progress.Score;
+            Data.finalLevel = session.Progress.Level; Data.finalLives = player.Survival.Lives; Data.score = session.Progress.Score;
             Write(new Event { type = "run_finished", detail = outcome });
             Dispose();
             string path = Path.Combine(DirectoryPath, "summary.json");
@@ -214,11 +214,11 @@ namespace CandyCruisers
         {
             if (disposed) return;
             disposed = true;
-            player.ShotAccepted -= BeginShot; player.ShotCompleted -= CompleteShot;
+            player.Combat.ShotAccepted -= BeginShot; player.Combat.ShotCompleted -= CompleteShot;
             player.HorizontalAction -= Movement; player.HorizontalTravelled -= Travel;
-            player.ShotRetractionStarted -= Retract; player.PlayerHit -= Damage; player.MagicChargeAwarded -= MagicAward;
+            player.Combat.ShotRetractionStarted -= Retract; player.Survival.PlayerHit -= Damage; player.Combat.MagicChargeAwarded -= MagicAward;
             session.CombatResolved -= Combat;
-            grid.MatchColorScored -= ComboColor;
+            grid.Combat.MatchColorScored -= ComboColor;
             events?.Dispose(); events = null;
         }
     }

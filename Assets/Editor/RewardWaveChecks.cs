@@ -97,14 +97,14 @@ namespace CandyCruisers.Editor
         }
         internal static void FollowCelebrationBars(GameSession session, PlayerMovement player)
         {
-            session.ClearCelebration.BarStarted += color => PositionOnBar(session, player, color);
+            session.Transition.Celebration.BarStarted += color => PositionOnBar(session, player, color);
         }
 
         private static void PositionOnBar(GameSession session, PlayerMovement player, EnemyColor color)
         {
             var camera = Camera.main;
             if (camera == null) return;
-            var colors = session.DisplayedColorClearBarColors;
+            var colors = session.Hud.DisplayedColorClearBarColors;
             int index = colors.IndexOf(color);
             if (index < 0) return;
             float x = Mathf.Lerp(-3, 3, (index + .5f) / colors.Count);
@@ -143,9 +143,9 @@ namespace CandyCruisers.Editor
                         System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(session, null);
                     var music = session.GetComponent<GameplayMusicPlayer>();
                     music.StopPlayback();
-                    player.Hit();
-                    player.TickSurvival(4);
-                    int lives = player.Lives;
+                    player.Survival.Hit();
+                    player.Survival.TickSurvival(4);
+                    int lives = player.Survival.Lives;
                     int powerDowns = 0, spikes = 0;
                     grid.GetComponent<SoundEffects>().CuePlayed += (cue, pitch) =>
                     { if (cue == SoundEffect.BarPowerDown) powerDowns++; };
@@ -156,16 +156,16 @@ namespace CandyCruisers.Editor
                     {
                         var enemy = grid.GetComponentsInChildren<GridEnemy>();
                         foreach (var view in enemy)
-                            if (view.Color == color) { grid.ClearMatchingChain(view.Id, color); break; }
+                            if (view.Color == color) { grid.Combat.ClearMatchingChain(view.Id, color); break; }
                     }
                     Check(session.Progress.Score == fullBarScore, "The doubled fleet award arrives before the mini-game");
-                    session.ClearCelebration.BarStarted += color =>
+                    session.Transition.Celebration.BarStarted += color =>
                         PositionOnBar(session, player, missIndex >= 0 && color == order[missIndex] ? order[(missIndex + 1) % order.Length] : color);
-                    session.ClearCelebration.BarSpiked += (color, _) =>
+                    session.Transition.Celebration.BarSpiked += (color, _) =>
                     {
                         spikes++;
                         if (missIndex < 0 && color == order[order.Length - 1])
-                            Check(player.LifeIcons.Gain.Outgoing && player.ControlsLocked,
+                            Check(player.Survival.LifeIcons.Gain.Outgoing && player.Survival.ControlsLocked,
                                 "The final supported bar starts the player handoff");
                         else if (missIndex < 0 || color != order[missIndex])
                             Check(player.GetComponent<PlayerCelebrationFlip>()?.Active == true,
@@ -173,25 +173,25 @@ namespace CandyCruisers.Editor
                     };
                     float dt = 1f / rate;
                     for (int i = 0; i < rate * 15 && session.State == GameSession.RunState.Refilling &&
-                        !session.ClearCelebration.SimultaneousPowerDown; i++)
+                        !session.Transition.Celebration.SimultaneousPowerDown; i++)
                         session.Tick(dt);
                     if (missIndex < 0)
                     {
-                        Check(spikes == order.Length && powerDowns == 0 && player.Lives == lives + 1 &&
+                        Check(spikes == order.Length && powerDowns == 0 && player.Survival.Lives == lives + 1 &&
                             session.State == GameSession.RunState.Playing, "Bouncing on every bar earns exactly one extra life");
                         Check(session.Progress.Score == fullBarScore, "Winning the mini-game cannot award the fleet bonus again");
                         return;
                     }
-                    Check(spikes == missIndex + 1 && powerDowns == 1 && session.ClearCelebration.SimultaneousPowerDown,
+                    Check(spikes == missIndex + 1 && powerDowns == 1 && session.Transition.Celebration.SimultaneousPowerDown,
                         "Missing any celebration bounce starts only one power-down");
                     for (int i = 0; i < order.Length; i++)
-                        Check(session.ClearCelebration.Visible(order[i]) == (i >= missIndex),
+                        Check(session.Transition.Celebration.Visible(order[i]) == (i >= missIndex),
                             "Only the missed and remaining bars power down");
-                    Check(!session.ClearCelebration.NextBarColor.HasValue && player.Lives == lives &&
-                        !player.LifeIcons.Gain.Active, "Missing a bar forfeits the mini-game reward");
+                    Check(!session.Transition.Celebration.NextBarColor.HasValue && player.Survival.Lives == lives &&
+                        !player.Survival.LifeIcons.Gain.Active, "Missing a bar forfeits the mini-game reward");
                     session.Pause();
                     session.Tick(10);
-                    Check(session.ClearCelebration.PowerDownProgress == 0, "Pause freezes the interrupted celebration");
+                    Check(session.Transition.Celebration.PowerDownProgress == 0, "Pause freezes the interrupted celebration");
                     session.Resume();
                     for (int i = 0; i < rate * 5 && session.State == GameSession.RunState.Refilling; i++)
                         session.Tick(dt);
@@ -225,19 +225,19 @@ namespace CandyCruisers.Editor
                     for (int i = 0; i < order.Length; i++) ProgressionChecks.Add(grid, order[i], i * 2, 0);
                     foreach (var color in order)
                         foreach (var view in grid.GetComponentsInChildren<GridEnemy>())
-                            if (view.Color == color) { grid.ClearMatchingChain(view.Id, color); break; }
-                    Check(jackpots == 1 && !session.ClearCelebration.Waiting &&
-                        Mathf.Abs(session.ClearCelebration.PlaybackDuration - order.Length * .5f * music.BeatDuration) < .001f,
+                            if (view.Color == color) { grid.Combat.ClearMatchingChain(view.Id, color); break; }
+                    Check(jackpots == 1 && !session.Transition.Celebration.Waiting &&
+                        Mathf.Abs(session.Transition.Celebration.PlaybackDuration - order.Length * .5f * music.BeatDuration) < .001f,
                         "At the life cap, the jackpot starts an immediate half-beat-per-bar cascade");
-                    session.ClearCelebration.BarStarted += color =>
+                    session.Transition.Celebration.BarStarted += color =>
                         PositionOnBar(session, player, missIndex >= 0 && color == order[missIndex]
                             ? order[(missIndex + 1) % order.Length] : color);
                     int bounces = 0;
-                    session.ClearCelebration.BarSpiked += (color, duration) =>
+                    session.Transition.Celebration.BarSpiked += (color, duration) =>
                     {
                         spikes++;
                         Check(Mathf.Abs(duration - .5f * music.BeatDuration) < .001f, "Every automatic jump lasts half a beat");
-                        Check(session.ClearCelebration.IlluminationFor(color) > 0,
+                        Check(session.Transition.Celebration.IlluminationFor(color) > 0,
                             "Automatic jumps flash their bar highlights");
                         var flip = player.GetComponent<PlayerCelebrationFlip>();
                         if (missIndex >= 0 && color == order[missIndex])
@@ -255,8 +255,8 @@ namespace CandyCruisers.Editor
                     for (int i = 0; i < rate * 5 && session.State == GameSession.RunState.Refilling; i++)
                         session.Tick(1f / rate);
                     Check(spikes == order.Length && jackpots == 1 && otherCues == 0 &&
-                        session.State == GameSession.RunState.Playing && player.Lives == PlayerMovement.MaxLives &&
-                        bounces == order.Length - (missIndex >= 0 ? 1 : 0) && !player.LifeIcons.Gain.Active,
+                        session.State == GameSession.RunState.Playing && player.Survival.Lives == PlayerSurvival.MaxLives &&
+                        bounces == order.Length - (missIndex >= 0 ? 1 : 0) && !player.Survival.LifeIcons.Gain.Active,
                         "The automatic sequence completes after hits and misses without awarding another life");
                 });
             }
@@ -286,7 +286,7 @@ namespace CandyCruisers.Editor
                     float height = screen.y / scale;
                     var slot = new Rect(20, (1 - camera.WorldToViewportPoint(new Vector3(0, -5.25f, 0)).y) * height, 50, 5);
                     float feet = (1 - camera.WorldToViewportPoint(new Vector3(0, feetY, 0)).y) * height;
-                    float peak = GameSession.ColorClearBarPeakScale(camera, feetY, height);
+                    float peak = GameplayHud.ColorClearBarPeakScale(camera, feetY, height);
                     var wave = new FullSetCelebration();
                     wave.Begin(new List<EnemyColor> { EnemyColor.Red }, duration: 1);
                     wave.Tick(.5f);
@@ -361,7 +361,7 @@ namespace CandyCruisers.Editor
                     !PlayerCelebrationFlip.TryDirection(85.99f * scale, 95.99f * scale, support.xMin, support.xMax, 0, out clockwise),
                     "Players beyond the extended range still cannot launch");
             }
-            var bar = GameSession.ColorClearBarSlotRect(0, 0, 100, 4, 0);
+            var bar = GameplayHud.ColorClearBarSlotRect(0, 0, 100, 4, 0);
             Check(!PlayerCelebrationFlip.TryDirection(23, 33, bar.xMin, bar.xMax, 0, out clockwise),
                 "Unpadded overlap excludes the visual gutter");
         }

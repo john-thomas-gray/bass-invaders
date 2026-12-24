@@ -108,6 +108,8 @@ namespace CandyCruisers.Editor
                 visual.Tick(0, EnemyColor.Green, 0);
                 Check(arrow.right.x > .5f && arrow.right.y > .5f && Mathf.Abs(label.color.a - .5f) < .01f,
                     "Tempo movement turns and fades together");
+                // Isolate the horizontal reversal. A row descent starts its own downward arrow pulse.
+                grid.GetComponent<EnemyRowSpawner>().enabled = false;
                 var movement = grid.GetComponent<EnemyGridMovement>();
                 grid.OccupiedHorizontalBounds(out _, out float right);
                 movement.AdvanceDistance(PlayerMovement.HalfWidth - right);

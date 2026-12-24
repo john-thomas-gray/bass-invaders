@@ -24,24 +24,24 @@ namespace CandyCruisers.Editor
             Array.Fill(fleets, new FleetDefinition());
             session.Progress.LevelCatalog = new LevelCatalog { levels = new[] { new LevelDefinition { fleets = fleets } } };
             session.Progress.Reset();
-            player.ControlsLocked = false;
+            player.Survival.ControlsLocked = false;
             try
             {
                 SetX(0);
                 Tick(.1f);
                 Check(!Visible(), "Helper stays hidden away from edges");
                 SetX(2.5f);
-                player.SetCelebrationColor(EnemyPalette.Get(EnemyColor.Blue));
+                player.Combat.SetCelebrationColor(EnemyPalette.Get(EnemyColor.Blue));
                 Tick(.1f);
                 Check(Visible() && Arrow().sprite.name == "arrow_0" && !Arrow().flipX &&
                     Arrow().color.a > 0 && Arrow().color.a < 1, "Right arrow fades in using supplied art");
                 Color tint = Arrow().color;
-                Check(tint == new Color(player.AccentColor.r, player.AccentColor.g, player.AccentColor.b, tint.a),
+                Check(tint == new Color(player.Combat.AccentColor.r, player.Combat.AccentColor.g, player.Combat.AccentColor.b, tint.a),
                     "Arrow uses the player accent color while fading in");
                 float start = Arrow().transform.position.x;
-                player.SetCelebrationColor(EnemyPalette.Get(EnemyColor.Red));
+                player.Combat.SetCelebrationColor(EnemyPalette.Get(EnemyColor.Red));
                 Tick(.4f);
-                Check(Arrow().color == player.AccentColor, "Visible arrow updates to the new accent color");
+                Check(Arrow().color == player.Combat.AccentColor, "Visible arrow updates to the new accent color");
                 Check(Arrow().transform.position.x > start && Arrow().color.a == 1, "Arrow moves outward and reaches full opacity");
                 Tick(.4f);
                 Check(Mathf.Abs(Arrow().transform.position.x - start) < .001f, "Arrow loops to its starting position");
@@ -87,7 +87,7 @@ namespace CandyCruisers.Editor
                 player.ResetForRun();
                 Tick(.3f);
                 Check(Visible(), "New tutorial run resets the reminder");
-                player.ControlsLocked = true;
+                player.Survival.ControlsLocked = true;
                 Tick(.3f);
                 Check(!Visible(), "Locked gameplay hides the helper");
             }

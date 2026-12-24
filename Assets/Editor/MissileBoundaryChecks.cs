@@ -116,15 +116,15 @@ namespace CandyCruisers.Editor
                 player.transform.position = new Vector3(0, -4.6f, 0);
                 var missile = Create(player, sounds, new Vector3(2.95f, -4.6f, 0), Vector3.right);
                 missile.Tick(.1f);
-                Check(missile.Finished && player.Alive, "A missile leaving the field never sweeps through its middle");
+                Check(missile.Finished && player.Survival.Alive, "A missile leaving the field never sweeps through its middle");
                 player.transform.position = new Vector3(-2.7f, -4.6f, 0);
                 missile = Create(player, sounds, new Vector3(2.8f, -4.6f, 0), Vector3.right);
                 missile.Tick(.2f);
-                Check(missile.Finished && player.Alive, "Missiles cannot hit the player through the opposite edge");
+                Check(missile.Finished && player.Survival.Alive, "Missiles cannot hit the player through the opposite edge");
                 player.transform.position = new Vector3(0, -4.6f, 0);
                 missile = Create(player, sounds, player.transform.position + Vector3.left, Vector3.right);
                 missile.Tick(1);
-                Check(missile.Finished && !player.Alive, "Direct swept collision still catches hits during long frames");
+                Check(missile.Finished && !player.Survival.Alive, "Direct swept collision still catches hits during long frames");
             });
         }
 

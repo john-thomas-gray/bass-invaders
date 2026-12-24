@@ -14,7 +14,7 @@ namespace CandyCruisers.Editor
             var art = CharacterVisuals.Ensure(player.gameObject);
             player.gameObject.AddComponent<PlayerSlimeVisual>().Configure(art);
             player.transform.position = Vector3.zero;
-            player.SetCelebrationColor(EnemyPalette.Get(EnemyColor.Green));
+            player.Combat.SetCelebrationColor(EnemyPalette.Get(EnemyColor.Green));
             GameObject.Find("Playfield Border").GetComponent<PlayfieldFrame>().RefreshPlayerClip();
             var camera = Camera.main;
             camera.GetComponent<GameplayFraming>().enabled = false;
@@ -72,7 +72,7 @@ namespace CandyCruisers.Editor
                     UnityEngine.Object.DestroyImmediate(enemy.gameObject);
                 }
                 var player = GameObject.Find("Player").GetComponent<PlayerMovement>();
-                player.RefreshColor();
+                player.Combat.RefreshColor();
                 GameplayChecks.Capture(540, 960, "special-enemies-portrait");
                 GameplayChecks.Capture(960, 540, "special-enemies-landscape");
                 GameplayChecks.Capture(390, 844, "special-enemies-phone");
@@ -124,7 +124,7 @@ namespace CandyCruisers.Editor
             Fixture((grid, player, tongue) =>
             {
                 var red = Add(grid, EnemyColor.Red, 4, 0);
-                player.RefreshColor();
+                player.Combat.RefreshColor();
                 var blue = Add(grid, EnemyColor.Blue, 0, 0);
                 Add(grid, EnemyColor.Blue, 1, 0);
                 grid.RefreshSpecials();
@@ -138,12 +138,12 @@ namespace CandyCruisers.Editor
                     !blue.Visuals.Root.Find("Shield").GetComponentInChildren<SpriteRenderer>().enabled,
                     "Tier two uses special art and replaces individual shields with a group perimeter");
                 player.transform.position = new Vector3(lower.transform.position.x, -4.6f, 0);
-                Check(player.Fire(), "Fire a mismatched ordinary shot at the rigid shield");
-                var beforeShock = player.DisplayColor;
+                Check(player.Combat.Fire(), "Fire a mismatched ordinary shot at the rigid shield");
+                var beforeShock = player.Combat.DisplayColor;
                 int shockArrivals = 0;
                 tongue.ShieldShockArrived += () => shockArrivals++;
-                for (int i = 0; i < 1000 && !player.Stunned; i++) tongue.Tick(.001f, grid);
-                Check(tongue.ShockActive && player.Stunned && player.DisplayColor == beforeShock && shockArrivals == 0,
+                for (int i = 0; i < 1000 && !player.Survival.Stunned; i++) tongue.Tick(.001f, grid);
+                Check(tongue.ShockActive && player.Survival.Stunned && player.Combat.DisplayColor == beforeShock && shockArrivals == 0,
                     "Shield contact launches electricity without graying the player before arrival");
                 var core = tongue.transform.Find("Shield shock core").GetComponent<LineRenderer>();
                 var glow = tongue.transform.Find("Shield shock glow").GetComponent<LineRenderer>();
@@ -153,7 +153,7 @@ namespace CandyCruisers.Editor
                 Check(tongue.ShockProgress == phase, "Paused and negative ticks cannot advance the shield shock");
                 tongue.Tick(tongue.ShockDuration / 2, grid);
                 Check(tongue.ShockActive && core.enabled && glow.enabled && core.GetPosition(0).y < firstY &&
-                    core.startColor.b > .9f && glow.startWidth > core.startWidth && player.DisplayColor == beforeShock,
+                    core.startColor.b > .9f && glow.startWidth > core.startWidth && player.Combat.DisplayColor == beforeShock,
                     "Blue-white electricity travels from the shield toward the still-colored player");
                 var trail = tongue.GetComponent<LineRenderer>().colorGradient;
                 Check(trail.Evaluate(.95f) == Color.gray && trail.Evaluate(.05f) != Color.gray,
@@ -161,29 +161,29 @@ namespace CandyCruisers.Editor
                 tongue.Tick(tongue.ShockDuration / 2, grid);
                 Check(!tongue.ShockActive && !core.enabled && !glow.enabled && shockArrivals == 1,
                     "The electrical pulse arrives once and cleans up both visual layers");
-                Check(tongue.Active && tongue.Retracting && player.Stunned && player.DisplayColor == Color.white && grid.Model.Count == 4,
+                Check(tongue.Active && tongue.Retracting && player.Survival.Stunned && player.Combat.DisplayColor == Color.white && grid.Model.Count == 4,
                     "Rigid shield survives and flashes the player white on electrical impact");
                 player.GetComponent<PlayerShockVisual>().Tick(PlayerShockVisual.FlashSeconds + .01f);
-                Check(player.DisplayColor == Color.black, "Electrical impact leaves the player soot black");
+                Check(player.Combat.DisplayColor == Color.black, "Electrical impact leaves the player soot black");
                 var position = player.transform.position;
                 player.Move(1, 1);
-                player.BeginPointer(Vector2.zero);
-                Check(player.transform.position == position && !player.Fire(), "Stun blocks movement and firing");
+                player.Input.BeginPointer(Vector2.zero);
+                Check(player.transform.position == position && !player.Combat.Fire(), "Stun blocks movement and firing");
                 tongue.Tick(1, grid);
-                Check(!player.Stunned && !tongue.Active && player.DisplayColor != Color.gray && player.Alive && !player.Invulnerable,
+                Check(!player.Survival.Stunned && !tongue.Active && player.Combat.DisplayColor != Color.gray && player.Survival.Alive && !player.Survival.Invulnerable,
                     "Retraction restores color and controls without a death or invulnerability period");
                 player.Move(1, .1f);
                 Check(player.transform.position != position, "Movement resumes after tongue return");
                 player.transform.position = position;
                 // The return now selects a new ready color; explicitly repeat the mismatched shot.
                 tongue.TryFire(EnemyColor.Red, 10); tongue.Tick(.26f, grid);
-                Check(player.Stunned, "Second mismatch also deflects without breaking shield");
-                player.CancelShot();
-                Check(!player.Stunned && !tongue.ShockActive && !core.enabled && !glow.enabled,
+                Check(player.Survival.Stunned, "Second mismatch also deflects without breaking shield");
+                player.Combat.CancelShot();
+                Check(!player.Survival.Stunned && !tongue.ShockActive && !core.enabled && !glow.enabled,
                     "Cancellation cannot strand the player in grey stun or leave electricity visible");
                 tongue.TryFire(EnemyColor.Blue, 10);
                 tongue.Tick(1, grid);
-                Check(grid.Model.ColorCount(EnemyColor.Blue) == 0 && grid.GroupShield.EdgeCount == 0 && !player.Stunned && !tongue.ShockActive,
+                Check(grid.Model.ColorCount(EnemyColor.Blue) == 0 && grid.GroupShield.EdgeCount == 0 && !player.Survival.Stunned && !tongue.ShockActive,
                     "Matching Blue passes through and clears the shielded group and outline");
             });
 
@@ -220,7 +220,7 @@ namespace CandyCruisers.Editor
                 player.transform.position = new Vector3(a.transform.position.x, -4.6f, 0);
                 tongue.TryFire(EnemyColor.Red, 10, true);
                 tongue.Tick(1, grid);
-                Check(grid.Model.ColorCount(EnemyColor.Blue) == 1 && !player.Stunned, "Magic retains its shield bypass");
+                Check(grid.Model.ColorCount(EnemyColor.Blue) == 1 && !player.Survival.Stunned, "Magic retains its shield bypass");
             });
 
             Fixture((grid, player, tongue) =>
@@ -234,88 +234,18 @@ namespace CandyCruisers.Editor
                 grid.RefreshSpecials();
                 Check(red.IsSpecial && grid.GetComponentsInChildren<GridEnemy>().Where(e => e.Color == EnemyColor.Green).All(e => e.IsSpecial),
                     "Red and Green groups both receive tier two");
-                red.GetComponent<EnemyAbilities>().Tick(100);
-                var homing = UnityEngine.Object.FindObjectsByType<EnemyMissile>(FindObjectsSortMode.None).Last(m => m.Aimed);
-                Check(!homing.Homing, "Special Red launches an aimed straight shot, not a homing missile");
-                // Retain checks for the unused legacy homing mode.
-                homing.SetTarget(player, true);
-                StartAtCruiseSpeed(homing);
-                homing.transform.position = new Vector3(-2, 2, 0);
-                player.transform.position = new Vector3(2, -4.6f, 0);
-                homing.Tick(.4f);
-                Check(homing.transform.position.x > -1.99f && homing.transform.position.x < -1.85f &&
-                    Mathf.Abs(Mathf.DeltaAngle(0, homing.transform.eulerAngles.z) - 7.2f) < .01f &&
-                    Mathf.Abs(homing.transform.position.y - .6f) < .02f,
-                    "Homing turns directly toward the player with original gentle steering and 3.5-unit speed");
-                homing.Suspended = true;
-                var point = homing.transform.position;
-                homing.Tick(1);
-                Check(homing.transform.position == point, "Suspended homing missile cannot move");
-                homing.Suspended = false;
-                homing.Tick(6);
-                Check(homing.Finished, "Homing missile collides or expires within its lifetime");
-                player.TickSurvival(10);
-                var coarse = new GameObject("Coarse homing", typeof(EnemyMissile)).GetComponent<EnemyMissile>();
-                var fine = new GameObject("Fine homing", typeof(EnemyMissile)).GetComponent<EnemyMissile>();
-                coarse.SetTarget(player, true); fine.SetTarget(player, true);
-                StartAtCruiseSpeed(coarse); StartAtCruiseSpeed(fine);
-                coarse.transform.position = fine.transform.position = new Vector3(-2, 2, 0);
-                coarse.Tick(.5f);
-                for (int i = 0; i < 60; i++) fine.Tick(1f / 120);
-                Check(Vector3.Distance(coarse.transform.position, fine.transform.position) < .001f,
-                    "Long-frame and stepped homing agree");
-                UnityEngine.Object.DestroyImmediate(coarse.gameObject);
-                UnityEngine.Object.DestroyImmediate(fine.gameObject);
-                var limited = new GameObject("Limited homing", typeof(EnemyMissile)).GetComponent<EnemyMissile>();
-                limited.SetTarget(player, true);
-                StartAtCruiseSpeed(limited);
-                limited.transform.position = new Vector3(-2.9f, 5.29f, 0);
-                for (int step = 0; step < 360; step++)
-                {
-                    player.transform.position = new Vector3(limited.transform.position.x + 2, 10, 0);
-                    limited.Tick(1f / 120);
-                }
-                Check(!limited.Finished && Mathf.Abs(Mathf.DeltaAngle(0, limited.transform.eulerAngles.z) - 50) < .01f,
-                    "Homing tilt is capped at 50 degrees even when the target is above");
-                float previousY = limited.transform.position.y;
-                for (int step = 0; step < 60; step++)
-                {
-                    player.transform.position = new Vector3(limited.transform.position.x - 2, 10, 0);
-                    limited.Tick(1f / 120);
-                }
-                Check(limited.transform.position.y < previousY &&
-                    Mathf.Abs(Mathf.DeltaAngle(0, limited.transform.eulerAngles.z) - 41) < .01f,
-                    "Reversing the target eases steering without looping upward");
-                limited.Tick(3);
-                Check(limited.Finished, "Missile leaving the bottom is retired permanently");
-                UnityEngine.Object.DestroyImmediate(limited.gameObject);
-                foreach (float side in new[] { -1f, 1f })
-                {
-                    var escaped = new GameObject("Offscreen homing", typeof(EnemyMissile)).GetComponent<EnemyMissile>();
-                    escaped.SetTarget(player, true);
-                    StartAtCruiseSpeed(escaped);
-                    escaped.transform.position = new Vector3(side * (PlayerMovement.HalfWidth + .01f), 0, 0);
-                    var outside = escaped.transform.position;
-                    escaped.Tick(.5f);
-                    Check(escaped.Finished && escaped.transform.position == outside,
-                        "Inaudible offscreen homing missiles retire without wrapping back into the field");
-                    UnityEngine.Object.DestroyImmediate(escaped.gameObject);
-                }
-                player.transform.position = new Vector3(2, -4.6f, 0);
-                var incoming = new GameObject("Incoming homing", typeof(EnemyMissile)).GetComponent<EnemyMissile>();
-                incoming.SetTarget(player, true);
-                StartAtCruiseSpeed(incoming);
-                incoming.transform.position = player.transform.position + Vector3.up * 2;
-                incoming.Tick(1);
-                Check(incoming.Finished && !player.Alive, "Swept homing collision cannot tunnel through the player");
-                UnityEngine.Object.DestroyImmediate(incoming.gameObject);
+            });
+
+            Fixture((grid, player, tongue) =>
+            {
                 var ordinary = new GameObject("Straight missile", typeof(EnemyMissile)).GetComponent<EnemyMissile>();
                 ordinary.SetTarget(player);
                 StartAtCruiseSpeed(ordinary);
                 Check(ordinary.SmokeTrail != null && !ordinary.SmokeTrail.enabled, "Ordinary missile smoke trail starts empty");
                 ordinary.transform.position = new Vector3(-2, 2, 0);
                 ordinary.Tick(.5f);
-                Check(ordinary.transform.position.x == -2 && !ordinary.Homing, "Ordinary missile stays straight");
+                Check(Vector3.Distance(ordinary.transform.position, new Vector3(-2, -.5f, 0)) < .001f,
+                    "Ordinary missile flies straight down at 5 units per second");
                 var smoke = ordinary.SmokeTrail;
                 Check(smoke != null && smoke.enabled && smoke.positionCount == 4, "Missiles draw a smoke trail");
                 Check(Mathf.Abs(smoke.startWidth - smoke.endWidth) < .001f &&
@@ -334,7 +264,7 @@ namespace CandyCruisers.Editor
                 Check(Vector3.Angle(smokeHead - smokeTail, Vector3.down) < .05f,
                     "Ordinary missile smoke trail follows its heading");
                 UnityEngine.Object.DestroyImmediate(ordinary.gameObject);
-                var flashing = new GameObject("Flashing homing", typeof(SpriteRenderer), typeof(EnemyMissile));
+                var flashing = new GameObject("Flashing missile", typeof(SpriteRenderer), typeof(EnemyMissile));
                 var renderer = flashing.GetComponentInChildren<SpriteRenderer>();
                 renderer.color = EnemyPalette.Get(EnemyColor.Red);
                 var original = renderer.color;
@@ -347,11 +277,11 @@ namespace CandyCruisers.Editor
                 flashClock.Source.clip = null;
                 pulse.ConfigureFlashClock(flashClock);
                 flashing.transform.position = Vector3.up * 4.5f;
-                pulse.SetTarget(null, true);
+                pulse.LaunchAimed(null, Vector3.down);
                 float halfFlash = 30f / GameplayMusicPlayer.DefaultBeatsPerMinute * EnemyMissile.DefaultFarFlashBeats;
                 pulse.Tick(halfFlash);
                 Check(renderer.color.g > original.g + .5f && renderer.color.a == original.a,
-                    "Homing missile brightens on its beat flash without becoming transparent");
+                    "Aimed missile brightens on its beat flash without becoming transparent");
                 var bright = renderer.color;
                 pulse.Suspended = true;
                 pulse.Tick(1);
@@ -359,7 +289,7 @@ namespace CandyCruisers.Editor
                 pulse.Suspended = false;
                 pulse.Tick(halfFlash);
                 Check(Vector4.Distance(renderer.color, original) < .02f, "Beat pulse returns to its original color after one far flash cycle");
-                pulse.SetTarget(null, false);
+                pulse.SetTarget(null);
                 pulse.Tick(halfFlash);
                 Check(renderer.color.g > original.g + .5f, "Ordinary missiles share the beat flash");
                 UnityEngine.Object.DestroyImmediate(flashing);
@@ -384,38 +314,6 @@ namespace CandyCruisers.Editor
 
             Fixture((grid, player, tongue) =>
             {
-                var movement = grid.GetComponent<EnemyGridMovement>();
-                var green = Add(grid, EnemyColor.Green, 0, 0);
-                Add(grid, EnemyColor.Green, 1, 0);
-                var ability = green.GetComponent<EnemyAbilities>();
-                ability.Tick(100);
-                Check(!ability.IsCasting && !ability.Warning && grid.transform.position == Vector3.zero,
-                    "Ordinary Greens remain count-based without warnings or dashes");
-                Add(grid, EnemyColor.Green, 2, 0);
-                grid.RefreshSpecials();
-                ability.Tick(0);
-                Check(!ability.IsCasting && !ability.Warning, "Promotion starts a fresh cooldown instead of releasing an overdue dash");
-                Check(grid.MovementGreenCount == 3 && Mathf.Approximately(movement.CurrentSpeed, .024f * 3),
-                    "Promoted Greens retain their count-based movement contribution");
-                ability.Tick(ability.CooldownRemaining + .001f);
-                Check(ability.IsCasting && ability.Warning && grid.transform.position == Vector3.zero, "Special Green warns before its tempo boost");
-                ability.Suspended = true;
-                ability.Tick(5);
-                Check(ability.IsCasting && grid.transform.position == Vector3.zero, "Suspension freezes the warning");
-                ability.Suspended = false;
-                ability.Tick(.6f);
-                ability.Tick(.18f);
-                Check(grid.transform.position == Vector3.zero && ability.GreenTempoActive,
-                    "Tier-two Green raises tempo once without moving the fleet");
-                grid.SetColor(green.Id, EnemyColor.Red);
-                ability.Tick(0);
-                var position = grid.transform.position;
-                ability.Tick(.18f);
-                Check(grid.transform.position == position, "Changing color cancels remaining Green movement");
-            });
-
-            Fixture((grid, player, tongue) =>
-            {
                 var source = Add(grid, EnemyColor.Red, 0, 0).GetComponentInChildren<SpriteRenderer>();
                 var first = EnemyDeathBurst.Create(source, EnemyColor.Red, 1);
                 var third = EnemyDeathBurst.Create(source, EnemyColor.Blue, 3);
@@ -437,8 +335,8 @@ namespace CandyCruisers.Editor
                     if (third != null) UnityEngine.Object.DestroyImmediate(third.gameObject);
                 }
             });
-            CheckGreenSpin();
-            Debug.Log("Special enemy checks passed: branching digits, cascade timing, promotion, Green tempo activation, contours, deflection, stun recovery, matching/magic bypass and homing.");
+            CheckGreenTempoActivation();
+            Debug.Log("Special enemy checks passed: branching digits, cascade timing, promotion, Green tempo activation, contours, deflection, stun recovery, matching/magic bypass and missile visuals.");
         }
 
         private static void CheckFeedingTendrils()
@@ -458,75 +356,39 @@ namespace CandyCruisers.Editor
             });
         }
 
-        private static void CheckGreenSpin()
+        private static void CheckGreenTempoActivation()
         {
             Fixture((grid, player, tongue) =>
             {
                 var green = Add(grid, EnemyColor.Green, 0, 0);
                 var ability = green.GetComponent<EnemyAbilities>();
-                var body = green.Visuals.Body.transform;
-                var resting = Quaternion.Euler(0, 0, 17);
-                body.localRotation = resting;
                 ability.Tick(100);
-                Check(body.localRotation == resting, "Ordinary count-based Greens do not spin");
-                var neighbor = Add(grid, EnemyColor.Green, 1, 0);
+                Check(!ability.IsCasting && !ability.Warning && !ability.GreenTempoActive,
+                    "Ordinary Greens remain passive until promotion");
+
+                Add(grid, EnemyColor.Green, 1, 0);
                 Add(grid, EnemyColor.Green, 2, 0);
                 grid.RefreshSpecials();
                 ability.Tick(0);
+                Check(ability.CooldownRemaining > 0 && !ability.IsCasting && !ability.Warning,
+                    "Promotion starts a fresh tempo cooldown");
                 ability.Tick(ability.CooldownRemaining);
-                Check(ability.IsCasting && body.localRotation == resting, "Special Green waits until activation to spin");
-                var localPosition = green.transform.localPosition;
-                var boundsSize = green.HitBounds.size;
-                var boundsOffset = green.HitBounds.center - green.transform.position;
-                ability.Tick(10);
-                Check(!ability.IsCasting && ability.GreenTempoActive && body.localRotation == resting,
-                    "Special Green activates tempo without spinning");
+                Check(ability.IsCasting && ability.Warning, "Special Green warns before its tempo boost");
+                ability.Suspended = true;
+                ability.Tick(5);
+                Check(ability.IsCasting && ability.Warning, "Suspension freezes the warning");
+                ability.Suspended = false;
+
+                var bounds = green.HitBounds;
+                ability.Tick(AbilityBeatClock.DefaultBeatSeconds);
+                Check(!ability.IsCasting && ability.GreenTempoActive, "Special Green activates tempo after one beat");
+                Check(green.HitBounds == bounds, "Tempo feedback preserves placement and collision bounds");
                 Check(green.GetComponentsInChildren<MeshRenderer>().Any(renderer => renderer.enabled),
-                    "Activation displays a persistent arrow");
-                ability.Tick(100);
-                Check(!ability.IsCasting && ability.GreenTempoActive && grid.transform.position == Vector3.zero,
-                    "A special Green triggers once and never moves the fleet");
-                Check(green.transform.localPosition == localPosition && green.HitBounds.size == boundsSize &&
-                    Vector3.Distance(green.HitBounds.center - green.transform.position, boundsOffset) < .0001f,
-                    "Tempo feedback preserves placement and collision bounds");
+                    "Activation displays the tempo indicator");
                 grid.SetColor(green.Id, EnemyColor.Red);
                 ability.Tick(0);
                 Check(!ability.GreenTempoActive && !green.GetComponentsInChildren<MeshRenderer>().Any(renderer => renderer.enabled),
                     "Changing color removes the persistent tempo indicator");
-            });
-            foreach (float step in new[] { .01f, .05f, 2f })
-                Fixture((grid, player, tongue) =>
-                {
-                    var green = Add(grid, EnemyColor.Green, 0, 0);
-                    var presentation = green.GetComponent<EnemyPresentation>();
-                    var body = green.Visuals.Body.transform;
-                    var resting = body.localRotation;
-                    presentation.SpinGreen();
-                    float elapsed = 0;
-                    while (elapsed < EnemyPresentation.GreenSpinSeconds)
-                    {
-                        presentation.Tick(step, EnemyColor.Green, 0);
-                        elapsed += step;
-                    }
-                    Check(Quaternion.Angle(body.localRotation, resting) < .01f, "Spin completes with short or long frames");
-                    presentation.Tick(1, EnemyColor.Green, 0);
-                    presentation.SpinGreen();
-                    presentation.Tick(.05f, EnemyColor.Green, 0);
-                    var ability = green.GetComponent<EnemyAbilities>();
-                    ability.enabled = false;
-                    if (!Application.isPlaying) typeof(EnemyAbilities).GetMethod("OnDisable",
-                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(ability, null);
-                    Check(Quaternion.Angle(body.localRotation, resting) < .01f, "Disabling an ability restores its artwork pose");
-                });
-            Fixture((grid, player, tongue) =>
-            {
-                var green = Add(grid, EnemyColor.Green, 0, 0);
-                var ability = green.GetComponent<EnemyAbilities>();
-                ability.Tick(ability.CooldownRemaining);
-                ability.Tick(.6f);
-                ability.Tick(.05f);
-                Check(green.Visuals.Body.transform.localRotation == Quaternion.identity,
-                    "Ordinary Green abilities do not gain the special-only spin");
             });
         }
 
@@ -549,10 +411,10 @@ namespace CandyCruisers.Editor
                 var bounds = player.HitBounds; var position = player.transform.position;
                 var shock = player.gameObject.AddComponent<PlayerShockVisual>();
                 shock.Begin();
-                Check(player.DisplayColor == Color.white && pupil.transform.localScale.x < pupilScale.x * .4f,
+                Check(player.Combat.DisplayColor == Color.white && pupil.transform.localScale.x < pupilScale.x * .4f,
                     "Shock impact flashes brightly and contracts pupils");
                 shock.Tick(.13f);
-                Check(player.DisplayColor == Color.black && shock.GetComponentsInChildren<LineRenderer>().Length >= 4,
+                Check(player.Combat.DisplayColor == Color.black && shock.GetComponentsInChildren<LineRenderer>().Length >= 4,
                     "Blackened player has an impact outline and smoke trails");
                 shock.BeginRecovery(); shock.Tick(.07f);
                 Check(eye.transform.localScale.y < eyeScale.y * .1f,
@@ -582,7 +444,7 @@ namespace CandyCruisers.Editor
 
         internal static void StartAtCruiseSpeed(EnemyMissile missile)
         {
-            // Steering, boundary and trail checks isolate cruising behavior.
+            // Boundary and trail checks isolate cruising behavior.
             // AimedRedChecks covers the prefab's backward launch and acceleration.
             var settings = new SerializedObject(missile);
             settings.FindProperty("launchSpeedRatio").floatValue = 1;
@@ -591,7 +453,7 @@ namespace CandyCruisers.Editor
 
         internal static void FillExtraLives(PlayerMovement player)
         {
-            while (player.GrantLife()) { }
+            while (player.Survival.GrantLife()) { }
         }
 
         internal static void Fixture(Action<EnemyGrid, PlayerMovement, TongueShot> check)

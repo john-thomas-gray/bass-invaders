@@ -79,11 +79,11 @@ namespace CandyCruisers.Editor
                     session.StartRun();
                     Check(session.Progress.ClearedFleets == 0 && session.Progress.FleetsToClear == 2 && session.Progress.EnemiesCleared == 0,
                         "Live run starts with zero completed fleets out of the two scripted entries");
-                    Check(session.DisplayedColorClearBarColors.SequenceEqual(session.Fleet.PendingPlan.Colors) &&
-                        session.DisplayedColorClearBarColors.Count == 3, "Opening bars show the reserved three colors before any enemy arrives");
+                    Check(session.Hud.DisplayedColorClearBarColors.SequenceEqual(session.Fleet.PendingPlan.Colors) &&
+                        session.Hud.DisplayedColorClearBarColors.Count == 3, "Opening bars show the reserved three colors before any enemy arrives");
                     stage = 1;
                 }
-                else if (stage == 1 && session.State == GameSession.RunState.Playing && !grid.FormationMoving)
+                else if (stage == 1 && session.State == GameSession.RunState.Playing && !grid.Formation.FormationMoving)
                 {
                     if (spawned == 0) spawned = EditorApplication.timeSinceStartup;
                     if (EditorApplication.timeSinceStartup - spawned < .9f) return;
@@ -98,7 +98,7 @@ namespace CandyCruisers.Editor
                         "Live level displays its assigned image");
                     Check(music.Source.clip == null || music.Source.clip.name == "AnotherJoe", "Live level restricts menu carryover and soundtrack selection");
                     outgoingColors = session.Fleet.PresentColors().ToArray();
-                    Check(session.DisplayedColorClearBarColors.SequenceEqual(outgoingColors), "Live bars match the exact active palette");
+                    Check(session.Hud.DisplayedColorClearBarColors.SequenceEqual(outgoingColors), "Live bars match the exact active palette");
                     Directory.CreateDirectory("TestResults");
                     ScreenCapture.CaptureScreenshot("TestResults/level-progression-" + SessionState.GetString(Pending + ".Size", "desktop") + ".png");
                     stage = 2;
@@ -112,11 +112,11 @@ namespace CandyCruisers.Editor
                         Check(grid.Model.At(column, 0)?.Color == line[column], "Live incoming line shares the opening's numbered assignments");
                     CheckNarrowRows(grid, 5);
                     var partial = grid.GetComponentsInChildren<GridEnemy>().First();
-                    grid.ClearMatchingChain(partial.Id, partial.Color);
+                    grid.Combat.ClearMatchingChain(partial.Id, partial.Color);
                     Check(grid.Model.Count > 0 && session.Progress.Level == 1 && session.Progress.ClearedFleets == 0 &&
                         session.Progress.ActiveLevelProgressFraction == 0, "A live partial clear cannot complete a fleet");
                     foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
-                        if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                        if (grid.View(enemy.Id) != null) grid.Combat.ClearMatchingChain(enemy.Id, enemy.Color);
                     Check(session.Progress.Level == 1 && session.Progress.ClearedFleets == 1 && session.State == GameSession.RunState.Refilling &&
                         session.Progress.ActiveLevelProgressFraction == .5f && session.Fleet.PendingPlan.Rows == 2,
                         "The first live full clear stays in level one and reserves its second scripted fleet");
@@ -126,10 +126,10 @@ namespace CandyCruisers.Editor
                 else if (stage == 3 && session.State == GameSession.RunState.Refilling)
                 {
                     Check(session.Fleet.Count == 0 && session.Fleet.PendingPlan.Colors.Count == 3 &&
-                        session.DisplayedColorClearBarColors.SequenceEqual(outgoingColors),
+                        session.Hud.DisplayedColorClearBarColors.SequenceEqual(outgoingColors),
                         "A same-level refill keeps its outgoing bars until the next scripted fleet arrives");
                 }
-                else if (stage == 3 && session.State == GameSession.RunState.Playing && !grid.FormationMoving)
+                else if (stage == 3 && session.State == GameSession.RunState.Playing && !grid.Formation.FormationMoving)
                 {
                     if (spawned == 0) spawned = EditorApplication.timeSinceStartup;
                     if (EditorApplication.timeSinceStartup - spawned < .9f) return;
@@ -143,7 +143,7 @@ namespace CandyCruisers.Editor
                 {
                     outgoingColors = session.Fleet.PresentColors().ToArray();
                     foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
-                        if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                        if (grid.View(enemy.Id) != null) grid.Combat.ClearMatchingChain(enemy.Id, enemy.Color);
                     Check(session.Progress.Level == 2 && session.Progress.ClearedFleets == 0 && session.Progress.FleetsToClear == 1 &&
                         session.State == GameSession.RunState.Refilling && session.Fleet.PendingPlan.Colors.SequenceEqual(new[] { EnemyColor.Blue }),
                         "Clearing the final scripted fleet advances exactly once and reserves the new level's first fleet");
@@ -151,30 +151,30 @@ namespace CandyCruisers.Editor
                 }
                 else if (stage == 5 && session.State == GameSession.RunState.Refilling)
                 {
-                    Check(session.Fleet.Count == 0 && session.DisplayedColorClearBarColors.SequenceEqual(outgoingColors),
+                    Check(session.Fleet.Count == 0 && session.Hud.DisplayedColorClearBarColors.SequenceEqual(outgoingColors),
                         "The level transition keeps its outgoing colors until arrival");
                     var framing = Camera.main.GetComponent<GameplayFraming>();
-                    if (!session.ClearCelebration.Finished)
+                    if (!session.Transition.Celebration.Finished)
                     {
                         Check(background.sprite == session.LevelCatalog.ForLevel(1).backgroundImage &&
-                            framing.LevelTransitionRemaining == 0, "Outgoing art stays still during bar removal");
+                            framing.Background.LevelTransitionRemaining == 0, "Outgoing art stays still during bar removal");
                         sawBars = true;
                     }
-                    else if (framing.LevelTransitionRemaining > 0)
+                    else if (framing.Background.LevelTransitionRemaining > 0)
                     {
                         Check(sawBars && background.sprite == session.CurrentLevelDefinition.backgroundImage,
                             "Background scroll follows bar removal while the grid is empty");
                         sawBackground = true;
                     }
                 }
-                else if (stage == 5 && session.State == GameSession.RunState.Playing && !grid.FormationMoving)
+                else if (stage == 5 && session.State == GameSession.RunState.Playing && !grid.Formation.FormationMoving)
                 {
                     Check(grid.Model.Count == 15 && grid.Model.ColorCount(EnemyColor.Blue) == 15,
                         "Live refill resolves opening stars within the next level's Blue-only palette");
-                    Check(sawBackground && Camera.main.GetComponent<GameplayFraming>().LevelTransitionRemaining == 0 && background.enabled &&
+                    Check(sawBackground && Camera.main.GetComponent<GameplayFraming>().Background.LevelTransitionRemaining == 0 && background.enabled &&
                         (music.Source.clip == null || music.Source.clip.name == "Contact"),
                         "Enemies arrive after the scroll with the new soundtrack");
-                    Check(session.DisplayedColorClearBarColors.SequenceEqual(new[] { EnemyColor.Blue }) &&
+                    Check(session.Hud.DisplayedColorClearBarColors.SequenceEqual(new[] { EnemyColor.Blue }) &&
                         session.Fleet.ClearedColorCount == 0 && session.Fleet.ActivePlan.Columns == grid.GetComponent<EnemyRowSpawner>().CurrentRowWidth,
                         "Arrival changes slots, color counts, dimensions and reward flags together");
                     Check(grid.GetComponent<EnemyRowSpawner>().TryAdvanceAndLand() && grid.Model.Count == 21,
@@ -193,15 +193,15 @@ namespace CandyCruisers.Editor
                 else if (stage == 7 && EditorApplication.timeSinceStartup - finished > .25f)
                 {
                     foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
-                        if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                        if (grid.View(enemy.Id) != null) grid.Combat.ClearMatchingChain(enemy.Id, enemy.Color);
                     session.LevelCatalog = LevelCatalog.Parse(File.ReadAllText(LevelCatalog.FilePath));
                     session.StartLevel = RunProgress.SpecialLoopLevel;
                     typeof(GameSession).GetProperty("State").SetValue(session, GameSession.RunState.MainMenu);
-                    session.ClearCelebration.Reset();
+                    session.Transition.Celebration.Reset();
                     session.StartRun();
                     stage = 8;
                 }
-                else if ((stage == 8 || stage == 9) && session.State == GameSession.RunState.Playing && !grid.FormationMoving)
+                else if ((stage == 8 || stage == 9) && session.State == GameSession.RunState.Playing && !grid.Formation.FormationMoving)
                 {
                     Check(session.Progress.IsSpecialLoopLevel && session.Progress.ClearedFleets == 0 &&
                         session.Progress.ActiveLevelProgressFraction == 0 &&
@@ -211,22 +211,22 @@ namespace CandyCruisers.Editor
                     if (stage == 8)
                     {
                         foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
-                            if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                            if (grid.View(enemy.Id) != null) grid.Combat.ClearMatchingChain(enemy.Id, enemy.Color);
                         Check(session.State == GameSession.RunState.Refilling && session.Progress.IsSpecialLoopLevel &&
                             session.Progress.ActiveLevelProgressFraction == 0, "A live level S clear refills without entering level one");
                         stage = 9;
                         return;
                     }
                     foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
-                        if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                        if (grid.View(enemy.Id) != null) grid.Combat.ClearMatchingChain(enemy.Id, enemy.Color);
                     session.LevelCatalog = LevelProgressionChecks.RegularFleetCatalog();
                     session.StartLevel = 5;
                     typeof(GameSession).GetProperty("State").SetValue(session, GameSession.RunState.MainMenu);
-                    session.ClearCelebration.Reset();
+                    session.Transition.Celebration.Reset();
                     session.StartRun();
                     stage = 10;
                 }
-                else if (stage >= 10 && stage <= 16 && session.State == GameSession.RunState.Playing && !grid.FormationMoving)
+                else if (stage >= 10 && stage <= 16 && session.State == GameSession.RunState.Playing && !grid.Formation.FormationMoving)
                 {
                     int rowLevel = stage < 12 ? 5 : stage == 12 ? 7 : stage == 13 ? 8 : stage == 14 ? 9 : stage == 15 ? 10 : 6;
                     int width = rowLevel <= 6 ? 5 : 6;
@@ -259,7 +259,7 @@ namespace CandyCruisers.Editor
                                 "An incoming edge row leaves fleet progress unchanged");
                         }
                         foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
-                            if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                            if (grid.View(enemy.Id) != null) grid.Combat.ClearMatchingChain(enemy.Id, enemy.Color);
                         Check(session.State == GameSession.RunState.Refilling && session.Progress.Level == (rowLevel >= 7 ? rowLevel + 1 : rowLevel),
                             "The final required fleet clear advances the level");
                         stage++;
@@ -268,19 +268,19 @@ namespace CandyCruisers.Editor
                     if (stage == 11 || stage == 13)
                     {
                         foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
-                            if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                            if (grid.View(enemy.Id) != null) grid.Combat.ClearMatchingChain(enemy.Id, enemy.Color);
                         session.StartLevel = stage == 11 ? 7 : 9;
                         typeof(GameSession).GetProperty("State").SetValue(session, GameSession.RunState.MainMenu);
-                        session.ClearCelebration.Reset(); session.StartRun(); stage = stage == 11 ? 12 : 14;
+                        session.Transition.Celebration.Reset(); session.StartRun(); stage = stage == 11 ? 12 : 14;
                         return;
                     }
                     if (stage == 15)
                     {
                         foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>().ToArray())
-                            if (grid.View(enemy.Id) != null) grid.ClearMatchingChain(enemy.Id, enemy.Color);
+                            if (grid.View(enemy.Id) != null) grid.Combat.ClearMatchingChain(enemy.Id, enemy.Color);
                         session.StartLevel = 6;
                         typeof(GameSession).GetProperty("State").SetValue(session, GameSession.RunState.MainMenu);
-                        session.ClearCelebration.Reset(); session.StartRun(); stage = 16;
+                        session.Transition.Celebration.Reset(); session.StartRun(); stage = 16;
                         return;
                     }
                     DeveloperOptions.PlayerInvincible = previousInvincibility;

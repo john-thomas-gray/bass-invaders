@@ -133,7 +133,7 @@ namespace CandyCruisers
             if (session == null || Options == null || !DeveloperOptions.Available) return;
             session.PlaytestPanelOpen = Options.showPanel && (session.State == GameSession.RunState.MainMenu || session.IsPaused);
             if (Options.autoStart && IsAutonomous && Recorder == null && !finishing &&
-                session.State == GameSession.RunState.MainMenu && !session.OpeningWarningActive && !session.PlaytestPanelOpen)
+                session.State == GameSession.RunState.MainMenu && !session.Warning.Active && !session.PlaytestPanelOpen)
             {
                 try
                 {
@@ -220,7 +220,7 @@ namespace CandyCruisers
             return new Rect(safe.x + 8, screen.y - safe.yMax + 8, width, Mathf.Min(580, Mathf.Max(1, safe.height - 16)));
         }
         public bool MenuAvailable => DeveloperOptions.Available && Options != null && session != null &&
-            !session.OpeningWarningActive && (session.State == GameSession.RunState.MainMenu || session.IsPaused);
+            !session.Warning.Active && (session.State == GameSession.RunState.MainMenu || session.IsPaused);
         public static Rect AccessButtonScreenRect(Vector2 screen, Rect safe, bool mobile)
         {
             float scale = mobile ? Mathf.Max(1, screen.x / 430f) : 1;

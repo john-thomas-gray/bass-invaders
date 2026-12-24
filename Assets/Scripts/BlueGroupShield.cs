@@ -55,7 +55,7 @@ namespace CandyCruisers
             this.grid = grid;
             // Check exact state rather than a frame number: abilities and hits can change
             // protection several times within a frame. Grid transforms need no local mesh rebuild.
-            bool descending = grid.ActiveDescent != null;
+            bool descending = grid.Formation.ActiveDescent != null;
             bool changed = !hasSnapshot || cachedSpacing != grid.Spacing || cachedDescending != descending;
             for (int row = 0; row < GridModel.Rows; row++)
             for (int column = 0; column < GridModel.Columns; column++)
@@ -99,8 +99,8 @@ namespace CandyCruisers
                 var cell = grid.Model.At(column, row);
                 if (cell == null || cell.Color != EnemyColor.Blue || !visited.Add(cell.Id)) continue;
                 // Incoming cells do not join an existing moving shield until their row has materialized.
-                int direction = grid.DescentDirection(cell.Id);
-                var group = grid.Model.ColorGroup(cell.Id, descending ? member => grid.DescentDirection(member.Id) == direction : null);
+                int direction = grid.Formation.DescentDirection(cell.Id);
+                var group = grid.Model.ColorGroup(cell.Id, descending ? member => grid.Formation.DescentDirection(member.Id) == direction : null);
                 int source = 0;
                 int tracingSource = 0;
                 float furthestTrace = -1;
@@ -221,17 +221,17 @@ namespace CandyCruisers
             if (band != null && vertices.Count > 0)
             {
                 // Preserve the existing rigid translation when every contour moves together.
-                Vector3 offset = grid.DescentOffset(vertexOwners[0]);
+                Vector3 offset = grid.Formation.DescentOffset(vertexOwners[0]);
                 bool uniform = true;
-                if (grid.ActiveDescent != null)
+                if (grid.Formation.ActiveDescent != null)
                     foreach (int owner in owners.Values)
-                        if (grid.DescentOffset(owner) != offset) { uniform = false; break; }
+                        if (grid.Formation.DescentOffset(owner) != offset) { uniform = false; break; }
                 bandRenderer.transform.localPosition = uniform ? offset : Vector3.zero;
                 if (!uniform)
                 {
                     posedVertices.Clear();
                     for (int i = 0; i < vertices.Count; i++)
-                        posedVertices.Add(vertices[i] + grid.DescentOffset(vertexOwners[i]));
+                        posedVertices.Add(vertices[i] + grid.Formation.DescentOffset(vertexOwners[i]));
                     band.SetVertices(posedVertices);
                     band.RecalculateBounds();
                     bandVerticesPosed = true;
@@ -244,7 +244,7 @@ namespace CandyCruisers
                 }
             }
             for (int i = 0; i < traceSources.Count; i++)
-                traces[i].SetOffset(grid.DescentOffset(traceSources[i].GetComponent<GridEnemy>().Id));
+                traces[i].SetOffset(grid.Formation.DescentOffset(traceSources[i].GetComponent<GridEnemy>().Id));
         }
 
         private void BuildEdges(EnemyGrid grid, Dictionary<int, int> cellOwners, bool tracing)
@@ -264,7 +264,7 @@ namespace CandyCruisers
                 {
                     var neighbor = grid.Model.At(x, y);
                     return neighbor != null && cellOwners.TryGetValue(neighbor.Id, out int owner) &&
-                        grid.DescentDirection(owner) == grid.DescentDirection(source) && (!tracing || owner == source);
+                        grid.Formation.DescentDirection(owner) == grid.Formation.DescentDirection(source) && (!tracing || owner == source);
                 }
                 if (!SameShieldAt(column, row - 1)) AddEdge(new Vector2Int(column, row), new Vector2Int(column + 1, row), tl, tr, source);
                 if (!SameShieldAt(column + 1, row)) AddEdge(new Vector2Int(column + 1, row), new Vector2Int(column + 1, row + 1), tr, br, source);
@@ -358,7 +358,7 @@ namespace CandyCruisers
                 int i = outgoingEdges[firstSlot + direction];
                 if (i < firstEdge || i >= endEdge) continue;
                 var candidate = edges[i];
-                if (candidate.Traced || grid.DescentDirection(candidate.Owner) != grid.DescentDirection(incoming.Owner) || tracing && candidate.Owner != incoming.Owner) continue;
+                if (candidate.Traced || grid.Formation.DescentDirection(candidate.Owner) != grid.Formation.DescentDirection(incoming.Owner) || tracing && candidate.Owner != incoming.Owner) continue;
                 int incomingDirection = DirectionIndex(incoming.To - incoming.From);
                 int outgoingDirection = DirectionIndex(candidate.To - candidate.From);
                 int turn = (outgoingDirection - incomingDirection + 4) % 4;
@@ -394,7 +394,7 @@ namespace CandyCruisers
             for (int i = 0; i < activeEdgeCount; i++)
             {
                 var edge = edges[i];
-                float a = transform.TransformPoint(edge.A + grid.DescentOffset(edge.Owner)).x, b = transform.TransformPoint(edge.B + grid.DescentOffset(edge.Owner)).x;
+                float a = transform.TransformPoint(edge.A + grid.Formation.DescentOffset(edge.Owner)).x, b = transform.TransformPoint(edge.B + grid.Formation.DescentOffset(edge.Owner)).x;
                 positions.Add(Mathf.Min(a, b) - .0175f - radius + .00001f);
                 positions.Add(Mathf.Max(a, b) + .0175f + radius - .00001f);
             }
@@ -408,7 +408,7 @@ namespace CandyCruisers
             {
                 var edge = edges[i];
                 if (shotColor.HasValue && !Blocks(edge.Owner, shotColor.Value)) continue;
-                Vector3 offset = grid.DescentOffset(edge.Owner);
+                Vector3 offset = grid.Formation.DescentOffset(edge.Owner);
                 Vector3 a = transform.TransformPoint(edge.A + offset), b = transform.TransformPoint(edge.B + offset);
                 if (origin.x + radius < Mathf.Min(a.x, b.x) - .0175f || origin.x - radius > Mathf.Max(a.x, b.x) + .0175f) continue;
                 float near = Mathf.Min(a.y, b.y) - .0175f - origin.y;
