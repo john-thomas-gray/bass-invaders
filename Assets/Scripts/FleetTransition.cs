@@ -113,7 +113,7 @@ namespace CandyCruisers
                 }
                 partialClearCelebration = true;
                 refillPostBarBeats = 0;
-                refillTintFrom = Player.Combat.AccentColor;
+                refillTintFrom = Player.Combat.AccentFor(PaletteCategory.Original);
                 refillTintTransition = refillTintTarget.HasValue;
                 Celebration.PowerDownRemaining(color, powerDownDuration);
                 AudioEffects?.PlayCueForDuration(SoundEffect.BarPowerDown, powerDownDuration);
@@ -175,9 +175,9 @@ namespace CandyCruisers
                 bool wasFinished = Celebration.Finished;
                 Celebration.Tick(celebrationSeconds);
                 if (Celebration.NextBarColor.HasValue)
-                    Player.Combat.SetCelebrationColor(Celebration.Color);
+                    Player.Combat.SetCelebrationSource(Celebration.SourceColor);
                 else if (refillTintTransition)
-                    Player.Combat.SetCelebrationColor(Color.Lerp(refillTintFrom, EnemyPalette.Get(refillTintTarget.Value),
+                    Player.Combat.SetCelebrationSource(new PaletteBlend(refillTintFrom, GamePalette.GetBaseColor(refillTintTarget.Value),
                         Celebration.EndingColorProgress));
                 if (!Celebration.Finished) return;
                 if (!wasFinished)
@@ -193,7 +193,7 @@ namespace CandyCruisers
             {
                 refillTintElapsed += celebrationSeconds;
                 float blend = Mathf.SmoothStep(0, 1, refillTintElapsed / FullSetCelebration.ColorTransitionSeconds);
-                Player.Combat.SetCelebrationColor(Color.Lerp(refillTintFrom, EnemyPalette.Get(refillTintTarget.Value), blend));
+                Player.Combat.SetCelebrationSource(new PaletteBlend(refillTintFrom, GamePalette.GetBaseColor(refillTintTarget.Value), blend));
                 if (blend < 1) return;
             }
             if (musicTimed)
@@ -228,7 +228,7 @@ namespace CandyCruisers
             SpawnReservedFleet();
         }
 
-        private void SpawnReservedFleet()
+        internal void SpawnReservedFleet()
         {
             Player.Combat.Colors.CommitNextWaveColor();
             var outgoingBarColors = Fleet.CopyColors();
@@ -381,7 +381,7 @@ namespace CandyCruisers
                 if (!preferred.HasValue && Celebration.NextBarColor.HasValue &&
                     reservation.Contains(Celebration.LastColor.Value)) preferred = Celebration.LastColor;
             }
-            refillTintFrom = Player.Combat.AccentColor;
+            refillTintFrom = Player.Combat.AccentFor(PaletteCategory.Original);
             if (!playerPrepared) Player.Combat.Colors.PrepareNextWave(reservation, preferred);
             refillTintTarget = Player.Combat.Colors.PlannedWaveColor;
             refillTintElapsed = 0;
@@ -390,9 +390,9 @@ namespace CandyCruisers
             if (Celebration.NextBarColor.HasValue)
             {
                 Celebration.EndingColor = refillTintTarget;
-                Player.Combat.SetCelebrationColor(Celebration.Color);
+                Player.Combat.SetCelebrationSource(Celebration.SourceColor);
             }
-            else Player.Combat.SetCelebrationColor(refillTintTransition ? (Color?)refillTintFrom : null);
+            else Player.Combat.SetCelebrationSource(refillTintTransition ? new PaletteBlend(refillTintFrom) : (PaletteBlend?)null);
             session.Suspend(true);
         }
 

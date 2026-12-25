@@ -125,6 +125,24 @@ namespace CandyCruisers.Editor
                 missile = Create(player, sounds, player.transform.position + Vector3.left, Vector3.right);
                 missile.Tick(1);
                 Check(missile.Finished && !player.Survival.Alive, "Direct swept collision still catches hits during long frames");
+
+                player.Survival.TickSurvival(PlayerLifeIcons.Duration);
+                int lives = player.Survival.Lives;
+                var bounds = player.HitBounds;
+                var straight = Create(player, sounds, bounds.center + Vector3.up);
+                var aimed = Create(player, sounds, bounds.center + Vector3.left, Vector3.right);
+                straight.Tick(.5f);
+                aimed.Tick(.5f);
+                Check(player.Survival.RespawnProtectionActive && player.Survival.Lives == lives &&
+                    !straight.Finished && straight.transform.position.y < bounds.min.y &&
+                    !aimed.Finished && aimed.transform.position.x > bounds.max.x,
+                    "Straight and aimed missiles pass through the protected player after landing");
+
+                player.Survival.TickSurvival(1.6f);
+                missile = Create(player, sounds, bounds.center + Vector3.up);
+                missile.Tick(.5f);
+                Check(missile.Finished && player.Survival.Lives == lives - 1,
+                    "Missiles hit normally once landing protection expires");
             });
         }
 

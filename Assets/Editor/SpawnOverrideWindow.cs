@@ -26,7 +26,7 @@ namespace CandyCruisers.Editor
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     Rect swatch = GUILayoutUtility.GetRect(12, 18, GUILayout.Width(12));
-                    EditorGUI.DrawRect(new Rect(swatch.x, swatch.y + 3, 12, 12), EnemyPalette.Get(color));
+                    EditorGUI.DrawRect(new Rect(swatch.x, swatch.y + 3, 12, 12), GamePalette.Get(color));
                     using (new EditorGUI.DisabledScope(selected && SpawnOverride.Types == bit))
                     {
                         bool next = EditorGUILayout.ToggleLeft(color.ToString(), selected);

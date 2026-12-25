@@ -71,20 +71,22 @@ namespace CandyCruisers
         }
         public EnemyColor? NextBarColor => Active && !simultaneousPowerDown ?
             colors[Waiting ? 0 : Mathf.Min(Step + 1, colors.Count - 1)] : (EnemyColor?)null;
-        public Color Color => EndingColor.HasValue && NextBarColor.HasValue ?
-            UnityEngine.Color.Lerp(BarColor, EnemyPalette.Get(EndingColor.Value), EndingColorProgress) : BarColor;
-        private Color BarColor
+        public Color Color => NextBarColor.HasValue || Active && Finished ?
+            SourceColor.For(PaletteCategory.Player) : UnityEngine.Color.white;
+        internal PaletteBlend SourceColor => EndingColor.HasValue && NextBarColor.HasValue && EndingColorProgress > 0 ?
+            new PaletteBlend(BarColor.For(PaletteCategory.Original), GamePalette.GetBaseColor(EndingColor.Value), EndingColorProgress) : BarColor;
+        private PaletteBlend BarColor
         {
             get
             {
                 if (!NextBarColor.HasValue)
-                    return Active && Finished ? EnemyPalette.Get(LastColor.Value) : UnityEngine.Color.white;
+                    return new PaletteBlend(Active && Finished ? GamePalette.GetBaseColor(LastColor.Value) : UnityEngine.Color.white);
                 int index = Waiting ? 0 : Mathf.Min(Step + 1, colors.Count - 1);
-                if (index == 0) return EnemyPalette.Get(colors[0]);
+                if (index == 0) return new PaletteBlend(GamePalette.GetBaseColor(colors[0]));
                 float start = index == 1 ? holdSeconds : stepEnds[index - 2];
                 float duration = Mathf.Min(ColorTransitionSeconds, Mathf.Max(.0001f, stepEnds[index - 1] - start));
                 float blend = Mathf.SmoothStep(0, 1, (age - start) / duration);
-                return UnityEngine.Color.Lerp(EnemyPalette.Get(colors[index - 1]), EnemyPalette.Get(colors[index]), blend);
+                return new PaletteBlend(GamePalette.GetBaseColor(colors[index - 1]), GamePalette.GetBaseColor(colors[index]), blend);
             }
         }
         public bool SimultaneousPowerDown => Active && simultaneousPowerDown;

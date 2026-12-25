@@ -10,7 +10,7 @@ namespace CandyCruisers
         private LineRenderer boundary;
         private LineRenderer outline;
         private readonly LineRenderer[] corners = new LineRenderer[4];
-        private readonly EnemyColor[] earnedColors = new EnemyColor[EnemyPalette.Colors.Count];
+        private readonly EnemyColor[] earnedColors = new EnemyColor[GamePalette.Colors.Count];
         public const float OuterTopY = 5.62f;
         public const int ForegroundOrder = short.MaxValue - 1;
         public const float BoundaryLineWidth = .045f;
@@ -80,6 +80,7 @@ namespace CandyCruisers
 
         private void OnEnable()
         {
+            Shake.Bind(transform, PaletteCategory.Border);
             BindSession();
             boundary = GetComponent<LineRenderer>();
             outline = transform.Find("Cabinet outline")?.GetComponent<LineRenderer>();
@@ -209,12 +210,13 @@ namespace CandyCruisers
             if (boundary == null) return;
             if (player != null && (player.Combat.CelebrationColor.HasValue || player.Combat.ReturnColorPreview.HasValue))
             {
-                ApplyTint(player.Combat.AccentColor);
+                ApplyTint(player.Combat.StaticAccentFor(PaletteCategory.Border));
                 ApplyMagicPulse(beatPosition);
                 return;
             }
             int phase = Mathf.FloorToInt(Mathf.Max(0, beatPosition) * 2);
-            ApplyTint(player != null && player.Combat.HasFleet && phase % 2 != 0 ? player.Combat.AccentColor : Color.white);
+            ApplyTint(player != null && player.Combat.HasFleet && phase % 2 != 0 ? player.Combat.StaticAccentFor(PaletteCategory.Border) :
+                GamePalette.StaticTint(Color.white, PaletteCategory.Border));
             ApplyMagicPulse(beatPosition);
         }
 
@@ -237,6 +239,10 @@ namespace CandyCruisers
             int offset = player != null && player.Music != null ? player.Music.CurrentDownbeatOffsetBeats : 0;
             float edge = InnerPulseScale(bars, beat, false, offset, InnerEdgePeakScale);
             float cornerScale = InnerPulseScale(bars, beat, true, offset);
+            // Only the artwork changes shape. The inside edge also defines player clipping and layout.
+            var stretch = GamePalette.SquashScale(PaletteCategory.Border);
+            var bracket = new Vector3(cornerScale * stretch.x, cornerScale * stretch.y, 1);
+            if (outline != null) outline.startWidth = outline.endWidth = OutlineLineWidth * stretch.x;
             // The inner edge swells in thickness, leaving the outer outline and playfield fixed.
             boundary.startWidth = boundary.endWidth = BoundaryLineWidth * edge;
             for (int i = 0; i < corners.Length; i++)
@@ -245,9 +251,9 @@ namespace CandyCruisers
                 if (corner == null) continue;
                 float side = i < 2 ? -1 : 1, end = i % 2 == 0 ? -1 : 1;
                 var center = new Vector3(side * 2.725f, end * 5.225f);
-                corner.transform.localScale = new Vector3(cornerScale, cornerScale, 1);
-                corner.transform.localPosition = center * (1 - cornerScale);
-                corner.startWidth = corner.endWidth = CornerLineWidth * cornerScale;
+                corner.transform.localScale = bracket;
+                corner.transform.localPosition = Vector3.Scale(center, Vector3.one - bracket);
+                corner.startWidth = corner.endWidth = CornerLineWidth * bracket.x;
             }
             if (Application.isPlaying || playerClip != null) RefreshPlayerClip();
         }
@@ -256,7 +262,7 @@ namespace CandyCruisers
         {
             if (boundary == null) return;
             bool returnPreview = player != null && player.Combat.ReturnColorPreview.HasValue;
-            var color = player != null ? player.Combat.AccentColor : EnemyPalette.Get(EnemyColor.Blue);
+            var color = player != null ? player.Combat.StaticAccentFor(PaletteCategory.Border) : GamePalette.StaticColor(EnemyColor.Blue, PaletteCategory.Border);
             int count = 0;
             if (!returnPreview && player != null && player.Fleet != null && !player.Combat.CelebrationColor.HasValue && player.Combat.MagicCharges > 0)
                 foreach (var earned in player.Fleet.Colors)
@@ -265,7 +271,8 @@ namespace CandyCruisers
             {
                 float interval = Mathf.Max(.2f, .4f - .04f * (count - 1));
                 int phase = Mathf.FloorToInt(Mathf.Max(0, time) / interval) % (count * 2);
-                color = phase % 2 == 0 ? Color.white : EnemyPalette.Get(earnedColors[phase / 2]);
+                color = phase % 2 == 0 ? GamePalette.StaticTint(Color.white, PaletteCategory.Border) :
+                    GamePalette.StaticColor(earnedColors[phase / 2], PaletteCategory.Border);
             }
             ApplyTint(color);
             // Celebration colors use this path too; color priority must not cancel size animation.
@@ -284,11 +291,12 @@ namespace CandyCruisers
             {
                 if (!showingReturnPreview || progress < lastReturnProgress) returnTintFrom = lastTint;
                 var target = player.Combat.ReturnColorPreview.Value;
-                color = Color.Lerp(returnTintFrom, EnemyPalette.Get(target), progress);
+                color = Color.Lerp(returnTintFrom, GamePalette.StaticColor(target, PaletteCategory.Border), progress);
             }
             showingReturnPreview = preview;
             lastReturnProgress = progress;
             lastTint = color;
+            color = GamePalette.ApplyFlicker(color, PaletteCategory.Border);
             if (session != null)
                 color = Color.Lerp(color, Color.black, session.GameOver.BlackoutOpacity);
             boundary.startWidth = boundary.endWidth = BoundaryLineWidth;

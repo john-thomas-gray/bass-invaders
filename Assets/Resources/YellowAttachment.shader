@@ -3,6 +3,7 @@ Shader "CandyCruisers/YellowAttachment"
     Properties
     {
         [PerRendererData] _MainTex ("Sprite", 2D) = "white" {}
+        [PerRendererData] _TextureFlicker ("Saturation and value", Vector) = (1,1,0,0)
         _HostColor ("Host", Color) = (1,1,1,1)
         _YellowColor ("Yellow", Color) = (1,1,0,1)
         _HostSides ("Left right up down", Vector) = (0,0,0,0)
@@ -19,6 +20,7 @@ Shader "CandyCruisers/YellowAttachment"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "TextureFlicker.cginc"
             sampler2D _MainTex;
             fixed4 _HostColor, _YellowColor;
             float4 _HostSides, _SpriteCenter;
@@ -38,7 +40,7 @@ Shader "CandyCruisers/YellowAttachment"
                 float covered = saturate(_HostSides.x * step(p.x, 0) + _HostSides.y * step(0, p.x) +
                     _HostSides.z * step(0, p.y) + _HostSides.w * step(p.y, 0));
                 fixed4 tint = lerp(_YellowColor, _HostColor, covered);
-                return fixed4(tex.rgb * tint.rgb, tex.a * i.color.a);
+                return fixed4(ApplyTextureFlicker(tex.rgb * tint.rgb), tex.a * i.color.a);
             }
             ENDCG
         }

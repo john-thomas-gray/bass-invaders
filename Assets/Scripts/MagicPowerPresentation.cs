@@ -32,7 +32,7 @@ namespace CandyCruisers
 
         public static float TextGrowthScale(int activeBars, float beat, bool offbeat = false)
         {
-            int bars = Mathf.Clamp(activeBars, 0, EnemyPalette.Colors.Count);
+            int bars = Mathf.Clamp(activeBars, 0, GamePalette.Colors.Count);
             float growth = bars > 0 ? InitialTextGrowth + (bars - 1) * TextGrowthPerAdditionalBar : 0;
             return 1 + growth * GameplayMusicPlayer.BeatPulse(beat, offbeat);
         }
@@ -49,7 +49,7 @@ namespace CandyCruisers
             var pivot = (Vector3)anchor;
             var original = Matrix4x4.Translate(pivot) * Matrix4x4.Scale(new Vector3(originalPeak, originalPeak, 1)) *
                 Matrix4x4.Translate(-pivot);
-            var peak = ElementMatrix(original, text, TextGrowthScale(EnemyPalette.Colors.Count, 0));
+            var peak = ElementMatrix(original, text, TextGrowthScale(GamePalette.Colors.Count, 0));
             var min = peak.MultiplyPoint3x4(text.min);
             var max = peak.MultiplyPoint3x4(text.max);
             // Reserve the maximum text extent at every beat and charge count. This

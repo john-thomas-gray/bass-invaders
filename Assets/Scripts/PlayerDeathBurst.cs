@@ -13,14 +13,16 @@ namespace CandyCruisers
         private Color[] colors;
         private SpriteRenderer[] fragments;
         private float[] fragmentSizes;
-        private Color tint;
+        private EnemyColor colorKey;
+        private float presentedAge;
 
-        public static PlayerDeathBurst Create(SpriteRenderer source, Transform parent, Color color)
+        public static PlayerDeathBurst Create(SpriteRenderer source, Transform parent, EnemyColor color)
         {
             var root = new GameObject("Player death burst");
             root.transform.SetParent(parent, false);
+            Shake.Bind(root.transform, PaletteCategory.Particles);
             var burst = root.AddComponent<PlayerDeathBurst>();
-            burst.tint = color;
+            burst.colorKey = color;
             var visuals = source.GetComponentInParent<CharacterVisuals>();
             var sources = visuals != null ? visuals.Root.GetComponentsInChildren<SpriteRenderer>() : new[] { source };
             burst.pieces = new SpriteRenderer[sources.Length];
@@ -32,6 +34,7 @@ namespace CandyCruisers
                 var original = sources[i];
                 var copy = new GameObject(original.name + " snapshot", typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
                 copy.transform.SetParent(root.transform, false);
+                Shake.Bind(copy.transform, PaletteCategory.Player);
                 copy.transform.position = original.transform.position;
                 copy.transform.rotation = original.transform.rotation;
                 copy.transform.localScale = original.transform.lossyScale;
@@ -71,7 +74,21 @@ namespace CandyCruisers
                 piece.transform.localScale = scales[i] * (1 + flash * .22f) * (1 - scatter);
                 piece.transform.localPosition = origins[i] * (1 + scatter * 2);
             }
+            presentedAge = age;
+            PresentFragments(age);
+        }
+
+        private void LateUpdate()
+        {
+            // The survival clock owns this cue and stops ticking it while frozen.
+            if (Time.timeScale == 0 && presentedAge >= ShatterSeconds) PresentFragments(presentedAge);
+        }
+
+        private void PresentFragments(float age)
+        {
             float t = Mathf.Clamp01((age - ShatterSeconds) / (Duration - ShatterSeconds));
+            var tint = GamePalette.Get(colorKey, PaletteCategory.Particles);
+            var scale = GamePalette.SquashScale3(PaletteCategory.Particles);
             for (int i = 0; i < fragments.Length; i++)
             {
                 var fragment = fragments[i];
@@ -80,7 +97,7 @@ namespace CandyCruisers
                 Vector3 direction = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0);
                 fragment.transform.localPosition = direction * (.1f + t * .8f) + Vector3.down * t * t * .18f;
                 float shimmer = .5f + .5f * Mathf.Sin(age * (8 + i % 5) + i * 2.399963f);
-                fragment.transform.localScale = Vector3.one * fragmentSizes[i] * Mathf.Lerp(.9f, 1.1f, shimmer);
+                fragment.transform.localScale = scale * fragmentSizes[i] * Mathf.Lerp(.9f, 1.1f, shimmer);
                 fragment.color = Color.Lerp(Color.white, tint, Mathf.Min(1, t * 4));
                 var color = fragment.color; color.a = (1 - t * t) * Mathf.Lerp(.7f, 1, shimmer); fragment.color = color;
             }

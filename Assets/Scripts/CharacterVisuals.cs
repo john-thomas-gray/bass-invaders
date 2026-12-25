@@ -26,6 +26,11 @@ namespace CandyCruisers
         private Transform beatRoot;
         private Transform jumpRoot;
         private float jumpBaseY;
+        private float eventHeight = 1;
+        private float paletteHeight = 1;
+        private PaletteCategory? actorCategory;
+        internal PaletteCategory ActorCategory => actorCategory ??= TryGetComponent<PlayerMovement>(out _) ?
+            PaletteCategory.Player : TryGetComponent<GridEnemy>(out _) ? PaletteCategory.Enemy : PaletteCategory.Original;
         public const float LandingSeconds = .3f;
         private float landingElapsed = LandingSeconds, flightStretch = 1;
         public bool LandingActive => landingElapsed < LandingSeconds;
@@ -56,7 +61,18 @@ namespace CandyCruisers
         public void SetJumpStretch(float scale)
         {
             flightStretch = scale;
-            scale *= LandingScale(landingElapsed / LandingSeconds);
+            ApplyStretch();
+        }
+
+        internal void SetEventHeight(float height)
+        {
+            eventHeight = height;
+            ApplyStretch();
+        }
+
+        private void ApplyStretch()
+        {
+            float scale = flightStretch * LandingScale(landingElapsed / LandingSeconds) * paletteHeight * eventHeight;
             if (visualRoot == null || visualRoot == transform) return;
             if (jumpRoot == null)
             {
@@ -64,17 +80,21 @@ namespace CandyCruisers
                 jumpRoot = new GameObject("Replacement jump stretch").transform;
                 jumpRoot.SetParent(visualRoot.parent, false);
                 visualRoot.SetParent(jumpRoot, false);
-                if (body != null && body.sprite != null)
+                // Keep the player's feet planted. The fleet pulses around its cell centers.
+                if (ActorCategory != PaletteCategory.Enemy && body != null && body.sprite != null)
                     jumpBaseY = jumpRoot.InverseTransformPoint(body.transform.TransformPoint(
                         new Vector3(0, body.sprite.bounds.min.y, 0))).y;
             }
-            jumpRoot.localScale = new Vector3(1 / Mathf.Sqrt(scale), scale, 1);
+            var stretch = SquashStretchSettings.ScaleForHeight(scale);
+            jumpRoot.localScale = new Vector3(stretch.x, stretch.y, 1);
             jumpRoot.localPosition = Vector3.up * (jumpBaseY * (1 - scale));
         }
         private float beatBaseY;
         private GameplayMusicPlayer music;
         private PlayerMovement player;
         public float BeatScale => beatRoot != null ? beatRoot.localScale.x : 1;
+
+        private void OnEnable() => Shake.Bind(visualRoot, ActorCategory);
 
         private void LateUpdate()
         {
@@ -85,6 +105,14 @@ namespace CandyCruisers
             if (music == null) music = player != null ? player.Music : GetComponentInParent<GameplayMusicPlayer>();
             if (music != null && music.InGameplayRun) RefreshBeat(music.BeatPosition, player != null);
             else ResetBeat();
+            float height = GamePalette.SquashScale(ActorCategory).y;
+            if (height != 1 && player != null && player.Grid != null &&
+                player.Grid.GetComponent<GameSession>()?.State == GameSession.RunState.MainMenu) height = 1;
+            if (height != paletteHeight)
+            {
+                paletteHeight = height;
+                ApplyStretch();
+            }
         }
 
         public void RefreshBeat(float beatPosition, bool offbeat)
@@ -113,7 +141,12 @@ namespace CandyCruisers
             beatRoot.localScale = Vector3.one;
             beatRoot.localPosition = Vector3.zero;
         }
-        private void OnDisable() { ResetBeat(); ResetJumpPose(); }
+        private void OnDisable()
+        {
+            paletteHeight = eventHeight = 1;
+            ResetBeat();
+            ResetJumpPose();
+        }
         public Bounds HitBounds
         {
             get
@@ -134,9 +167,11 @@ namespace CandyCruisers
 
         public void Configure(SpriteRenderer renderer, Transform root = null)
         {
+            actorCategory = null;
             body = renderer;
             if (root != null) visualRoot = root;
             if (visualRoot == null) visualRoot = body != null && body.transform != transform ? body.transform.parent : transform;
+            Shake.Bind(visualRoot, ActorCategory);
             if (body == null || body.sprite == null || boundsConfigured) return;
             var bounds = body.bounds;
             hitBounds = new Bounds(transform.InverseTransformPoint(bounds.center),

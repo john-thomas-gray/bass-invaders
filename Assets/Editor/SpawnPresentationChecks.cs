@@ -34,17 +34,17 @@ namespace CandyCruisers.Editor
                     foreach (var portal in portals)
                     {
                         Check(portal.IsScheduled && portal.SpawnColor == color && portal.Progress == 0, "Portal reserves the planned color");
-                        Check(SameTint(portal.GetComponent<LineRenderer>().startColor, EnemyPalette.Get(color)),
+                        Check(SameTint(portal.GetComponent<LineRenderer>().startColor, GamePalette.Get(color)),
                             "Fleet portal starts in its enemy's color");
                     }
                     grid.Formation.TickFormationMotion(duration * .65f);
                     foreach (var portal in portals)
-                        Check(SameTint(portal.GetComponent<LineRenderer>().startColor, EnemyPalette.Get(color)),
+                        Check(SameTint(portal.GetComponent<LineRenderer>().startColor, GamePalette.Get(color)),
                             "Fleet portal retains its enemy's color throughout the warp");
                     grid.Formation.TickFormationMotion(duration * .30f);
                     Check(grid.Model.Count == 0 && grid.Formation.FormationMoving, "Enemies remain absent until landing");
                     foreach (var portal in portals)
-                        Check(SameTint(portal.GetComponent<LineRenderer>().startColor, EnemyPalette.Get(color)),
+                        Check(SameTint(portal.GetComponent<LineRenderer>().startColor, GamePalette.Get(color)),
                             "Portal finishes in its enemy's color");
                     grid.Formation.TickFormationMotion(duration * .05f + .0001f);
                     Check(!grid.Formation.FormationMoving && grid.Model.Count == portals.Length, "All enemies materialize together");
@@ -57,11 +57,11 @@ namespace CandyCruisers.Editor
                     var rowPortals = grid.GetComponentsInChildren<SummonPortal>().Where(portal => !portal.Dispersing).ToArray();
                     Check(rowPortals.Length == portals.Length, "New row has one portal per reserved enemy");
                     foreach (var portal in rowPortals)
-                        Check(SameTint(portal.GetComponent<LineRenderer>().startColor, EnemyPalette.Get(portal.SpawnColor)),
+                        Check(SameTint(portal.GetComponent<LineRenderer>().startColor, GamePalette.Get(portal.SpawnColor)),
                             "Row portal starts in its enemy's color");
                     grid.Formation.TickFormationMotion(duration * .65f);
                     foreach (var portal in rowPortals)
-                        Check(SameTint(portal.GetComponent<LineRenderer>().startColor, EnemyPalette.Get(portal.SpawnColor)),
+                        Check(SameTint(portal.GetComponent<LineRenderer>().startColor, GamePalette.Get(portal.SpawnColor)),
                             "Row portal retains its enemy's color throughout the warp");
                     grid.Formation.FinishFormationMotion();
                     Check(grid.Model.Count == 2 * portals.Length && grid.Model.At(0, 0).Color == color,
@@ -548,10 +548,10 @@ namespace CandyCruisers.Editor
                     Check(portal != null && portal.SpawnColor == color, "Purple creates a portal in the planned color");
                     Check(grid.Model.Count == count, "Portal has no enemy until completion");
                     Check(SameTint(portal.GetComponent<LineRenderer>().startColor,
-                        Color.Lerp(EnemyPalette.Get(EnemyColor.Purple), Color.white, .25f)),
+                        Color.Lerp(GamePalette.Get(EnemyColor.Purple), Color.white, .25f)),
                         "Purple ability portal retains its original Purple starting tint");
                     portal.SetProgress(.95f);
-                    Check(SameTint(portal.GetComponent<LineRenderer>().startColor, EnemyPalette.Get(color)), "Portal reaches its target tint");
+                    Check(SameTint(portal.GetComponent<LineRenderer>().startColor, GamePalette.Get(color)), "Portal reaches its target tint");
                     var summoned = spawner.CompleteSummon(portal);
                     Check(summoned != null && summoned.Color == color && grid.Model.Count == count + 1 &&
                         !summoned.GetComponent<EnemyPresentation>().IsPhasing, "Shared completion materializes a fully visible enemy");

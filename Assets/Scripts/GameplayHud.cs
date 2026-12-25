@@ -24,22 +24,21 @@ namespace CandyCruisers
         private static Vector3 ToGuiPoint(Vector3 point) => point / GuiScale;
         private static Vector2 FlipGuiY(Vector2 point) => new Vector2(point.x, GuiHeight - point.y);
 
-        public Color ProgressBarColor => Player != null ? Player.Combat.AccentColor : Color.gray;
+        public Color ProgressBarColor => Player != null ? Player.Combat.AccentFor(PaletteCategory.ColorBars) : Color.gray;
         public const float ComboMilestoneAnimationSeconds = 1.1f;
         public const float ComboMilestonePulseSeconds = .45f;
         private int observedComboStreak;
         private int comboMilestoneMultiplier;
         private float comboMilestoneElapsed = ComboMilestoneAnimationSeconds;
         public ComboBreakAnimation ComboBreak { get; } = new ComboBreakAnimation();
-        public Color GameplayTextColor => ProgressBarColor;
+        public Color GameplayTextColor => Player != null ? Player.Combat.AccentFor(PaletteCategory.Text) : Color.gray;
         public Color ComboColor => GameplayTextColor;
+        public string ComboText => "x" + Progress.ComboMultiplier;
         public const float GameplayTextMaxPulseScale = 1.08f;
         public const float GameplayTextSizeScale = 1.5f;
-        public static int GameplayHeadingFontSize(int viewHeight) =>
-            Mathf.RoundToInt((viewHeight < 600 ? 11 : 13) * GameplayTextSizeScale);
+        public static int GameplayHeadingFontSize(int viewHeight) => viewHeight < 400 ? 22 : viewHeight < 600 ? 24 : 28;
         public static int GameplayComboFontSize(int viewHeight) =>
             Mathf.RoundToInt((viewHeight < 400 ? 11 : viewHeight < 600 ? 13 : 16) * GameplayTextSizeScale);
-        public const float GameplayHeadingHeight = 32;
         public static float GameplayTextPulseScale(float beatPosition) =>
             Mathf.Lerp(1, GameplayTextMaxPulseScale, GameplayMusicPlayer.BeatPulse(beatPosition));
 
@@ -62,18 +61,37 @@ namespace CandyCruisers
                 style.CalcSize(content).y * GameplayTextMaxPulseScale > rect.height)) style.fontSize--;
         }
 
-        private void DrawGameplayText(Rect rect, string text, GUIStyle style, Color tint, float opacity, float beat)
+        private void DrawGameplayText(Rect rect, string text, GUIStyle style, Color tint, float opacity, float beat,
+            float? headerEdge = null, bool bottom = false)
         {
-            FitGameplayText(style, text, rect);
-            float restingAnchorX = style.alignment == TextAnchor.MiddleLeft ? rect.xMin :
-                style.alignment == TextAnchor.MiddleRight ? rect.xMax : rect.center.x;
-            rect = InsetGrowingText(rect, text, style, new Vector2(restingAnchorX, rect.center.y), GameplayTextMaxPulseScale);
             var previousMatrix = GUI.matrix;
             var previousColor = GUI.color;
-            float anchorX = style.alignment == TextAnchor.MiddleLeft ? rect.xMin :
-                style.alignment == TextAnchor.MiddleRight ? rect.xMax : rect.center.x;
-            GUIUtility.ScaleAroundPivot(Vector2.one * GameplayTextPulseScale(beat), new Vector2(anchorX, rect.center.y));
-            GUI.matrix = MagicPowerPresentation.ElementMatrix(GUI.matrix, GameplayLabelBounds(rect, text, style), MagicTextGrowthScale);
+            if (headerEdge.HasValue) rect.height = style.fontSize * 1.5f; // Include Bungee's vertical padding.
+            FitGameplayText(style, text, rect);
+            float pulse = GameplayTextPulseScale(beat);
+            var squash = GamePalette.SquashScale(PaletteCategory.Text);
+            var offset = GamePalette.ShakePixels(PaletteCategory.Text);
+            if (headerEdge.HasValue)
+            {
+                // Keep the outer edges aligned with the lives even when a long score
+                // has to shrink or a magic pulse reaches the available width.
+                float fit = rect.width / Mathf.Max(1, GameplayLabelBounds(rect, text, style).width);
+                float scale = Mathf.Min(pulse * MagicTextGrowthScale, fit);
+                // Extra height grows away from the gap between the level and the score.
+                float halfCap = style.fontSize * HeaderLayout.CapHeight * scale * (2 - squash.y) / 2;
+                float centerY = headerEdge.Value + (bottom ? -halfCap : halfCap) + offset.y;
+                rect.x += offset.x;
+                rect.y = centerY - rect.height / 2;
+                GUIUtility.ScaleAroundPivot(new Vector2(Mathf.Min(scale * squash.x, fit), scale * squash.y),
+                    new Vector2(rect.xMin, centerY));
+            }
+            else
+            {
+                rect = InsetGrowingText(rect, text, style, rect.center, GameplayTextMaxPulseScale);
+                rect.position += offset;
+                GUIUtility.ScaleAroundPivot(squash * pulse, rect.center);
+                GUI.matrix = MagicPowerPresentation.ElementMatrix(GUI.matrix, GameplayLabelBounds(rect, text, style), MagicTextGrowthScale);
+            }
             GUI.color = new Color(0, 0, 0, .7f * opacity);
             GUI.Label(new Rect(rect.x + 1, rect.y + 1, rect.width, rect.height), text, style);
             GUI.color = new Color(tint.r, tint.g, tint.b, opacity);
@@ -104,7 +122,7 @@ namespace CandyCruisers
         private Matrix4x4 BeginMagicText(Rect rect)
         {
             var previous = GUI.matrix;
-            GUI.matrix = MagicPowerPresentation.ElementMatrix(previous, rect, MagicTextGrowthScale);
+            GUI.matrix = MagicPowerPresentation.ElementMatrix(previous, PaletteGui.Shift(rect, PaletteCategory.Text), MagicTextGrowthScale);
             return previous;
         }
         private readonly ColorClearBarAnimation clearBarAnimation = new ColorClearBarAnimation();
@@ -228,7 +246,6 @@ namespace CandyCruisers
 
         public static bool IsComboMilestone(int multiplier) =>
             multiplier == 5 || multiplier == 25 || multiplier >= 75 && (multiplier - 25) % 50 == 0;
-        public static bool ShouldDrawComboMultiplier(int multiplier) => multiplier > 1;
         public static Rect LevelProgressFillRect(Rect bar, float fraction) =>
             new Rect(bar.x, bar.y, bar.width * Mathf.Clamp01(fraction), bar.height);
         public static Rect LevelProgressSolidRect(Rect bar, float pulse)
@@ -260,14 +277,22 @@ namespace CandyCruisers
             var previous = GUI.color;
             GUI.color = new Color(1, 1, 1, opacity);
             var pause = PauseButton;
+            using var menuColors = new MenuControlTint(Color.white);
+            var previousMatrix = GUI.matrix;
+            if (Event.current.type == EventType.Repaint)
+                GUI.matrix = previousMatrix * PaletteGui.Transform(pause.center, GamePalette.SquashScale(PaletteCategory.Menu),
+                    GamePalette.ShakePixels(PaletteCategory.Menu));
             if (session.Menu.Arriving) GUI.Box(pause, "", GUI.skin.button);
             else if (GUI.Button(pause, new GUIContent("", "Pause (P)"))) session.Pause();
+            GUI.color = GamePalette.Tint(new Color(1, 1, 1, opacity), PaletteCategory.Menu);
             GUI.DrawTexture(new Rect(pause.x + 8, pause.y + 13, 4, 18), Texture2D.whiteTexture);
             GUI.DrawTexture(new Rect(pause.x + 15, pause.y + 13, 4, 18), Texture2D.whiteTexture);
+            GUI.matrix = previousMatrix;
+            GUI.color = new Color(1, 1, 1, opacity);
             var hint = new Rect(pause.x + 22, pause.y + 12, 25, 22);
             var hintStyle = new GUIStyle(GUI.skin.label) { fontSize = 12, alignment = TextAnchor.MiddleCenter };
             var hintMatrix = BeginMagicText(GameplayLabelBounds(hint, "(P)", hintStyle));
-            GUI.Label(hint, "(P)", hintStyle);
+            PaletteGui.Label(hint, "(P)", hintStyle);
             GUI.matrix = hintMatrix;
             GUI.color = previous;
         }
@@ -294,7 +319,8 @@ namespace CandyCruisers
         }
 
         public DevelopmentOverlayLayout.Rects DeveloperOverlayRects => DevelopmentOverlayLayout.Calculate(
-            new Vector2(Screen.width, Screen.height), Screen.safeArea, GuiScale, DevelopmentPlayfieldScreenRect(),
+            new Vector2(Screen.width, Screen.height), session.PaletteTest != null ? session.PaletteTest.Controls.Current.Gameplay : Screen.safeArea,
+            GuiScale, DevelopmentPlayfieldScreenRect(),
             RoundClockVisible, VisualMetronomeVisible);
 
         private void DrawDevelopmentMetronome(Rect rect)
@@ -303,19 +329,19 @@ namespace CandyCruisers
             int active = Music != null && Music.Source.clip != null ? Music.CurrentBeatInMeasure : 0;
             var previous = GUI.color;
             GUI.color = new Color(0, 0, 0, session.Menu.GameplayOpacity);
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+            GUI.DrawTexture(PaletteGui.Shift(rect, PaletteCategory.Text), Texture2D.whiteTexture);
             var caption = new GUIStyle(GUI.skin.label) { fontSize = 8, alignment = TextAnchor.MiddleLeft };
-            caption.normal.textColor = new Color(.65f, .7f, .75f);
+            caption.normal.textColor = GamePalette.Tint(new Color(.65f, .7f, .75f), PaletteCategory.Text);
             GUI.color = new Color(1, 1, 1, session.Menu.GameplayOpacity);
             float captionWidth = rect.width >= 130 && rect.height >= 20 ? 30 : 0;
-            if (captionWidth > 0) GUI.Label(new Rect(rect.x + 5, rect.y, 26, rect.height), "BEAT", caption);
+            if (captionWidth > 0) PaletteGui.Label(new Rect(rect.x + 5, rect.y, 26, rect.height), "BEAT", caption);
             var number = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(1, Mathf.FloorToInt(Mathf.Min(20, rect.height * .85f))), fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter, padding = new RectOffset() };
             for (int beat = 1; beat <= GameplayMusicPlayer.BeatsPerMeasure; beat++)
             {
-                number.normal.textColor = beat == active ? beat == 1 ? new Color(.35f, 1, .6f) : Color.white : new Color(.3f, .35f, .4f);
+                number.normal.textColor = GamePalette.Tint(beat == active ? beat == 1 ? new Color(.35f, 1, .6f) : Color.white : new Color(.3f, .35f, .4f), PaletteCategory.Text);
                 float cellWidth = (rect.width - captionWidth) / 4;
-                GUI.Label(new Rect(rect.x + captionWidth + (beat - 1) * cellWidth, rect.y, cellWidth, rect.height),
+                PaletteGui.Label(new Rect(rect.x + captionWidth + (beat - 1) * cellWidth, rect.y, cellWidth, rect.height),
                     beat.ToString(), number);
             }
             GUI.color = previous;
@@ -330,17 +356,18 @@ namespace CandyCruisers
             if (rect.width <= 0 || rect.height <= 0) return;
             var previous = GUI.color;
             GUI.color = new Color(0, 0, 0, session.Menu.GameplayOpacity);
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+            GUI.DrawTexture(PaletteGui.Shift(rect, PaletteCategory.Text), Texture2D.whiteTexture);
             GUI.color = new Color(1, 1, 1, session.Menu.GameplayOpacity);
             var caption = new GUIStyle(GUI.skin.label) { fontSize = 8, alignment = TextAnchor.MiddleLeft };
-            caption.normal.textColor = new Color(.65f, .7f, .75f);
+            caption.normal.textColor = GamePalette.Tint(new Color(.65f, .7f, .75f), PaletteCategory.Text);
             float captionWidth = rect.width >= 100 && rect.height >= 20 ? 35 : 0;
-            if (captionWidth > 0) GUI.Label(new Rect(rect.x + 5, rect.y, 30, rect.height), "TIME", caption);
+            if (captionWidth > 0) PaletteGui.Label(new Rect(rect.x + 5, rect.y, 30, rect.height), "TIME", caption);
             var number = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(1, Mathf.FloorToInt(Mathf.Min(20, rect.height * .85f))), fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleRight, padding = new RectOffset() };
+            number.normal.textColor = GamePalette.Tint(number.normal.textColor, PaletteCategory.Text);
             var time = new Rect(rect.x + captionWidth + 4, rect.y, rect.width - captionWidth - 8, rect.height);
             while (number.fontSize > 1 && number.CalcSize(new GUIContent(session.RoundClockText)).x > time.width) number.fontSize--;
-            GUI.Label(time, session.RoundClockText, number);
+            PaletteGui.Label(time, session.RoundClockText, number);
             GUI.color = previous;
         }
 
@@ -357,28 +384,54 @@ namespace CandyCruisers
             if (PauseButtonVisible) DrawPauseButton(pauseOpacity);
         }
 
-        public static Rect ComboMultiplierRestRect(float playfieldX, float textWidth, float headingTop, int viewHeight = 960)
+        public readonly struct HeaderLayout
         {
-            float width = Mathf.Min(118, textWidth * .35f);
-            float height = viewHeight < 400 ? 27 : 34;
-            var row = PlayerLifeIcons.RowRect(playfieldX, headingTop, viewHeight);
-            return new Rect(playfieldX + textWidth - width, row.center.y - height / 2, width, height);
-        }
+            internal const float CapHeight = .72f;
+            public readonly Rect Level, Score, Lives, ComboBox, ComboLabel, Combo;
+            public readonly int FontSize, ComboFontSize, ComboLabelFontSize;
 
-        public static Rect GameplayLifeRowRect(float x, float y, float textWidth, int viewHeight)
-        {
-            var combo = ComboMultiplierRestRect(x, textWidth, y, viewHeight);
-            return PlayerLifeIcons.RowRect(x, y, viewHeight, combo.xMin - x - 4);
-        }
+            public static HeaderLayout FromViewport(Camera camera, float width, float height, int lifeCount, bool pauseVisible)
+            {
+                var left = camera.WorldToViewportPoint(new Vector3(-3, 5.3f));
+                var right = camera.WorldToViewportPoint(new Vector3(3, 5.3f));
+                return new HeaderLayout(left.x * width + 10, (1 - left.y) * height,
+                    (right.x - left.x) * width - 20, Mathf.RoundToInt(height), lifeCount, pauseVisible);
+            }
 
-        public static Rect GameplayScoreRect(float x, float y, float textWidth, int viewHeight)
-        {
-            float left = PlayerLifeIcons.IconRect(GameplayLifeRowRect(x, y, textWidth, viewHeight), 0).xMin;
-            return new Rect(left, y, x + textWidth * .65f - 4 - left, GameplayHeadingHeight);
-        }
+            public HeaderLayout(float x, float y, float width, int viewHeight, int lifeCount, bool pauseVisible = false)
+            {
+                float inset = Mathf.Min(8, width * .02f);
+                x += inset;
+                width -= 2 * inset + (pauseVisible ? 54 : 0);
+                float centerY = y + (PlayerLifeIcons.ProgressOffset(viewHeight) - 6) / 2;
 
-        public static Rect GameplayLevelRect(float x, float y, float textWidth) =>
-            new Rect(x + textWidth * .65f, y, textWidth * .35f, GameplayHeadingHeight);
+                const float gap = 4;
+                // Reserve the same box for every streak and life count. Bungee's x999
+                // is 2.82 em wide, reaching 4.11 em with the beat and full magic pulse.
+                ComboFontSize = Mathf.Clamp(Mathf.FloorToInt(width / 22), 1, GameplayComboFontSize(viewHeight));
+                float boxWidth = ComboFontSize * 4.65f;
+                ComboBox = new Rect(x + width - boxWidth, centerY - ComboFontSize, boxWidth, ComboFontSize * 2);
+                var valueSize = new Vector2(3.15f, 1.5f) * ComboFontSize;
+                Combo = new Rect(ComboBox.center - valueSize / 2, valueSize);
+                ComboLabelFontSize = Mathf.Max(1, Mathf.RoundToInt(ComboFontSize * .6f));
+                var labelSize = new Vector2(ComboFontSize * 2.65f, ComboLabelFontSize * 1.4f);
+                ComboLabel = new Rect(new Vector2(ComboBox.center.x, ComboBox.yMin) - labelSize / 2, labelSize);
+
+                // Bungee capitals occupy .72 em. With baselines one em apart the
+                // visible two-line stack is 1.72 em, including the gap between lines.
+                const float stackHeight = 1 + CapHeight;
+                float units = 6.25f + lifeCount * stackHeight * PlayerLifeIcons.PeakWidthPerHeight;
+                float available = width - boxWidth - 2 * gap - lifeCount * PlayerLifeIcons.SlotGap;
+                FontSize = Mathf.Clamp(Mathf.FloorToInt(available / units), 1, GameplayHeadingFontSize(viewHeight));
+                float height = FontSize * stackHeight;
+                float rowWidth = lifeCount * PlayerLifeIcons.SlotWidth(height);
+                Lives = new Rect(ComboBox.xMin - gap - rowWidth, centerY - height / 2, rowWidth, height);
+
+                float textWidth = Mathf.Max(1, Lives.xMin - gap - x);
+                Level = new Rect(x, Lives.yMin, textWidth, FontSize * CapHeight);
+                Score = new Rect(x, Lives.yMin + FontSize, textWidth, Level.height);
+            }
+        }
 
         public static List<EnemyColor> ColorClearBarColors(EnemyRowSpawner spawner, EnemyGrid grid)
         {
@@ -424,10 +477,11 @@ namespace CandyCruisers
 
         public static Color ColorClearBarTint(EnemyColor color, bool powered, float opacity = 1)
         {
-            var source = EnemyPalette.Get(color);
-            if (powered) return new Color(source.r, source.g, source.b, .95f * opacity);
-            return new Color(Mathf.Lerp(.08f, source.r, .42f), Mathf.Lerp(.1f, source.g, .42f),
-                Mathf.Lerp(.12f, source.b, .42f), .28f * opacity);
+            var source = GamePalette.StaticColor(color, PaletteCategory.ColorBars);
+            var tint = powered ? new Color(source.r, source.g, source.b, .95f * opacity) :
+                new Color(Mathf.Lerp(.08f, source.r, .42f), Mathf.Lerp(.1f, source.g, .42f),
+                    Mathf.Lerp(.12f, source.b, .42f), .28f * opacity);
+            return GamePalette.ApplyFlicker(tint, PaletteCategory.ColorBars);
         }
 
         public static Color ColorClearBarPowerDownTint(EnemyColor color, float progress, float opacity = 1) =>
@@ -481,16 +535,20 @@ namespace CandyCruisers
             float width = right.x - left.x - 20;
             float x = left.x + 10, y = GuiHeight - left.y;
             int viewHeight = Mathf.RoundToInt(camera.pixelHeight / GuiScale);
-            float textWidth = width - (PauseButtonVisible ? 54 : 0);
-            var lifeRow = GameplayLifeRowRect(x, y, textWidth, viewHeight);
+            int lives = Player != null ? Player.Survival.LifeIcons.SlotCount(Player.Survival.ExtraLives) : 0;
+            var header = new HeaderLayout(x, y, width, viewHeight, lives, PauseButtonVisible);
             float progressY = y + PlayerLifeIcons.ProgressOffset(viewHeight);
             float beat = Music != null ? Music.BeatPosition : Time.time / FullSetCelebration.StepDuration;
             float pulse = GameplayMusicPlayer.BeatPulse(beat);
             var progressBar = new Rect(x, progressY, width, LevelProgressBaseHeight);
+            // Move the whole painted row after slot sizing so bars, glows and outlines stay together.
+            var beforeBars = GUI.matrix;
+            var shift = GamePalette.ShakePixels(PaletteCategory.ColorBars);
+            if (shift != Vector2.zero) GUI.matrix = beforeBars * Matrix4x4.Translate(shift);
             var progressMatrix = GUI.matrix;
             GUIUtility.ScaleAroundPivot(new Vector2(1, MagicTextGrowthScale), progressBar.center);
-            var solidBar = LevelProgressSolidRect(progressBar, pulse);
-            GUI.color = new Color(.3f, .4f, .45f, .7f * opacity);
+            var solidBar = SquashBar(LevelProgressSolidRect(progressBar, pulse), x, width);
+            GUI.color = GamePalette.Tint(new Color(.3f, .4f, .45f, .7f * opacity), PaletteCategory.ColorBars);
             GUI.DrawTexture(solidBar, Texture2D.whiteTexture);
             var progressColor = ProgressBarColor;
             progressColor.a *= opacity;
@@ -514,17 +572,14 @@ namespace CandyCruisers
                 bool powered = i >= 0 && (losingPower || Grid != null && Grid.HasColorClearBar(color) && ClearCelebration.Visible(color));
                 if (!powered)
                 {
-                    DrawPoweredDownColorClearBar(color, resting, opacity);
+                    DrawPoweredDownColorClearBar(color, SquashBar(resting, x, width), opacity);
                     continue;
                 }
                 bool transitioning = ClearCelebration.Active && !ClearCelebration.Waiting;
-                var animated = DisplayedColorClearBarRect(color, resting, beat, i, peakScale);
-                // The enlarged bar stays inside the playfield, including the end slots.
-                animated.width = Mathf.Min(animated.width, width);
-                animated.x = Mathf.Clamp(animated.x, x, x + width - animated.width);
+                var animated = SquashBar(DisplayedColorClearBarRect(color, resting, beat, i, peakScale), x, width);
                 float illumination = ClearCelebration.IlluminationFor(color);
                 bool nextBar = ClearCelebration.IsNextBar(color);
-                if (nextBar) DrawCelebrationBarLightShaft(camera, color, resting, opacity, illumination);
+                if (nextBar) DrawCelebrationBarLightShaft(camera, color, SquashBar(resting, x, width), opacity, illumination);
                 float drain = losingPower ? LostBarAnimation.PowerDownProgressFor(color) : ClearCelebration.PowerDownProgressFor(color);
                 if (losingPower || transitioning && (ClearCelebration.SimultaneousPowerDown || drain > 0))
                     DrawPoweringDownColorClearBar(color, animated, opacity, drain);
@@ -534,31 +589,19 @@ namespace CandyCruisers
                 if (barIllumination > 0) DrawCelebrationBarIllumination(color, animated, opacity, barIllumination);
                 if (nextBar) DrawCelebrationBarOutline(animated, opacity, illumination);
             }
-            var comboRect = ComboMultiplierRestRect(x, textWidth, y, viewHeight);
-            int comboFontSize = GameplayComboFontSize(viewHeight);
-            if (session.State == GameSession.RunState.Playing || session.State == GameSession.RunState.Refilling || session.State == GameSession.RunState.Dying)
-            {
-                var comboStyle = GameplayTextStyle(comboFontSize, TextAnchor.MiddleRight);
-                if (ShouldDrawComboMultiplier(Progress.ComboMultiplier))
-                    DrawComboMultiplier(comboRect, comboStyle, opacity, beat);
-                if (ComboBreak.Active)
-                {
-                    var comboMatrix = GUI.matrix;
-                    var breakRect = ComboBreak.DisplayRect(comboRect, GuiWidth, GuiHeight);
-                    GUIUtility.ScaleAroundPivot(Vector2.one * GameplayTextPulseScale(beat), breakRect.center);
-                    ComboBreak.Draw(comboRect, comboStyle, opacity, GuiWidth, GuiHeight, GameplayTextColor, MagicTextGrowthScale);
-                    GUI.matrix = comboMatrix;
-                }
-            }
+            GUI.matrix = beforeBars;
+            DrawCombo(header, opacity, beat);
+            float halfHeight = header.Lives.height * PlayerLifeIcons.BeatScale(beat) * MagicTextGrowthScale / 2;
+            float top = header.Lives.center.y - halfHeight;
+            float scoreBottom = header.Lives.center.y + halfHeight;
             GUI.color = new Color(1, 1, 1, opacity);
-            if (Player != null) Player.Survival.LifeIcons.Draw(Player, lifeRow, opacity, GuiWidth, GuiHeight, MagicTextGrowthScale);
+            if (Player != null) Player.Survival.LifeIcons.Draw(Player, header.Lives, opacity, GuiWidth, GuiHeight, MagicTextGrowthScale);
             // Keep the heading above life artwork, including traveling reward/loss animations.
             GUI.color = new Color(1, 1, 1, opacity);
-            int headingSize = GameplayHeadingFontSize(viewHeight);
-            DrawGameplayText(GameplayScoreRect(x, y, textWidth, viewHeight), "SCORE " + Progress.Score.ToString("N0"),
-                GameplayTextStyle(headingSize, TextAnchor.MiddleLeft), GameplayTextColor, opacity, beat);
-            DrawGameplayText(GameplayLevelRect(x, y, textWidth), "LEVEL " + RunProgress.LevelLabel(Progress.Level),
-                GameplayTextStyle(headingSize, TextAnchor.MiddleRight), GameplayTextColor, opacity, beat);
+            DrawGameplayText(header.Level, "LEVEL " + RunProgress.LevelLabel(Progress.Level),
+                GameplayTextStyle(header.FontSize, TextAnchor.MiddleLeft), GameplayTextColor, opacity, beat, top);
+            DrawGameplayText(header.Score, "SCORE " + Progress.Score.ToString("N0"),
+                GameplayTextStyle(header.FontSize, TextAnchor.MiddleLeft), GameplayTextColor, opacity, beat, scoreBottom, bottom: true);
             DrawForegroundBrackets(camera, opacity);
             GUI.color = previous;
         }
@@ -566,6 +609,7 @@ namespace CandyCruisers
         private void DrawForegroundBrackets(Camera camera, float opacity)
         {
             if (Border == null || !Border.isActiveAndEnabled) return;
+            var offset = GamePalette.ShakePixels(PaletteCategory.Border);
             foreach (var bracket in Border.CornerBrackets)
             {
                 if (bracket == null || !bracket.enabled) continue;
@@ -577,10 +621,26 @@ namespace CandyCruisers
                 {
                     Vector3 a = bracket.transform.TransformPoint(bracket.GetPosition(i - 1));
                     Vector3 b = bracket.transform.TransformPoint(bracket.GetPosition(i));
-                    GameSession.DrawThinLine(FlipGuiY(ToGuiPoint(camera.WorldToScreenPoint(a))),
-                        FlipGuiY(ToGuiPoint(camera.WorldToScreenPoint(b))), thickness, color);
+                    GameSession.DrawThinLine(FlipGuiY(ToGuiPoint(camera.WorldToScreenPoint(a))) + offset,
+                        FlipGuiY(ToGuiPoint(camera.WorldToScreenPoint(b))) + offset, thickness, color);
                 }
             }
+        }
+
+        private static Rect SquashBar(Rect rect, float x, float width)
+        {
+            // Keep adjacent colors distinct and the progress fraction accurate even at maximum width.
+            var scale = GamePalette.SquashScale(PaletteCategory.ColorBars);
+            if (scale != Vector2.one)
+            {
+                var center = rect.center;
+                rect.width *= Mathf.Min(1, scale.x);
+                rect.height *= scale.y;
+                rect.center = center;
+            }
+            rect.width = Mathf.Min(rect.width, width);
+            rect.x = Mathf.Clamp(rect.x, x, x + width - rect.width);
+            return rect;
         }
 
         private static void DrawPoweredDownColorClearBar(EnemyColor color, Rect resting, float opacity)
@@ -606,7 +666,7 @@ namespace CandyCruisers
             GUI.DrawTexture(Expanded(level, 4, 4), Texture2D.whiteTexture);
             GUI.color = tint;
             GUI.DrawTexture(level, Texture2D.whiteTexture);
-            var shine = Color.Lerp(tint, Color.white, .65f);
+            var shine = Color.Lerp(tint, GamePalette.ApplyFlicker(Color.white, PaletteCategory.ColorBars), .65f);
             shine.a = .35f * opacity;
             GUI.color = shine;
             GUI.DrawTexture(new Rect(level.x, level.y, level.width, Mathf.Min(3, level.height * .28f)), Texture2D.whiteTexture);
@@ -637,7 +697,7 @@ namespace CandyCruisers
                 celebrationBarShaftTexture.SetPixels(pixels);
                 celebrationBarShaftTexture.Apply(false, true);
             }
-            var light = Color.Lerp(EnemyPalette.Get(color), Color.white, .25f);
+            var light = Color.Lerp(GamePalette.Get(color, PaletteCategory.ColorBars), Color.white, .25f);
             light.a = .6f * opacity * Mathf.Lerp(.35f, 1, illumination);
             GUI.color = light;
             GUI.DrawTexture(new Rect(resting.x + resting.width * .05f, resting.y - height, resting.width * .9f, height), celebrationBarShaftTexture);
@@ -645,7 +705,7 @@ namespace CandyCruisers
 
         private static void DrawCelebrationBarIllumination(EnemyColor color, Rect rect, float opacity, float illumination)
         {
-            var light = Color.Lerp(EnemyPalette.Get(color), Color.white, .55f);
+            var light = Color.Lerp(GamePalette.Get(color, PaletteCategory.ColorBars), Color.white, .55f);
             light.a = .25f * opacity * illumination;
             GUI.color = light;
             GUI.DrawTexture(Expanded(rect, 10, 9), Texture2D.whiteTexture);
@@ -686,7 +746,7 @@ namespace CandyCruisers
             GUI.DrawTexture(Expanded(rect, 3 * fade, 3 * fade), Texture2D.whiteTexture);
             GUI.color = tint;
             GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            var shine = Color.Lerp(tint, Color.white, .45f * fade);
+            var shine = Color.Lerp(tint, GamePalette.ApplyFlicker(Color.white, PaletteCategory.ColorBars), .45f * fade);
             shine.a = .22f * opacity * fade;
             GUI.color = shine;
             GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, Mathf.Min(3, rect.height * .22f)), Texture2D.whiteTexture);
@@ -695,20 +755,39 @@ namespace CandyCruisers
         private static Rect Expanded(Rect rect, float x, float y) =>
             new Rect(rect.x - x, rect.y - y, rect.width + x * 2, rect.height + y * 2);
 
-        private void DrawComboMultiplier(Rect resting, GUIStyle baseStyle, float opacity, float beat)
+        private void DrawCombo(HeaderLayout header, float opacity, float beat)
         {
-            bool animating = comboMilestoneMultiplier > 1 && comboMilestoneElapsed < ComboMilestoneAnimationSeconds;
-            int multiplier = Progress.ComboMultiplier;
-            var color = GameplayTextColor;
-            var rect = animating ? ComboMultiplierDisplayRect(resting, GuiWidth, GuiHeight, comboMilestoneElapsed) : resting;
-            float scale = Mathf.Max(1, rect.height / resting.height);
-            var style = new GUIStyle(baseStyle)
+            var style = GameplayTextStyle(header.ComboFontSize, TextAnchor.MiddleCenter);
+            var color = ComboColor;
+            color.a = opacity;
+            string text = ComboText;
+            // Keep the live counter in front of both traveling effects. A lost
+            // multiplier departs from the center while the counter already reads x1.
+            if (comboMilestoneMultiplier > 1 && comboMilestoneElapsed < ComboMilestoneAnimationSeconds)
             {
-                alignment = animating ? TextAnchor.MiddleCenter : TextAnchor.MiddleRight,
-                fontSize = Mathf.RoundToInt(baseStyle.fontSize * Mathf.Min(3, scale))
-            };
-            string text = "x" + multiplier;
-            DrawGameplayText(rect, text, style, color, opacity, beat);
+                var rect = ComboMultiplierDisplayRect(header.Combo, GuiWidth, GuiHeight, comboMilestoneElapsed);
+                float scale = rect.height / header.Combo.height;
+                var enlarged = new GUIStyle(style) { fontSize = Mathf.RoundToInt(style.fontSize * scale) };
+                DrawGameplayText(rect, text, enlarged, color, opacity, beat);
+            }
+            if (ComboBreak.Active)
+            {
+                var matrix = GUI.matrix;
+                var travel = ComboBreak.DisplayRect(header.Combo, GuiWidth, GuiHeight);
+                GUI.matrix = matrix * Matrix4x4.Translate(GamePalette.ShakePixels(PaletteCategory.Text));
+                GUIUtility.ScaleAroundPivot(GamePalette.SquashScale(PaletteCategory.Text) * GameplayTextPulseScale(beat), travel.center);
+                ComboBreak.Draw(header.Combo, style, opacity, GuiWidth, GuiHeight, color, MagicTextGrowthScale);
+                GUI.matrix = matrix;
+            }
+
+            GUI.color = new Color(0, 0, 0, opacity);
+            var box = PaletteGui.Shift(header.ComboBox, PaletteCategory.Text);
+            GUI.DrawTexture(box, Texture2D.whiteTexture);
+            MainMenu.DrawThinRect(box, Mathf.Max(1, Mathf.Round(header.ComboFontSize / 12f)), color);
+            GUI.DrawTexture(PaletteGui.Shift(header.ComboLabel, PaletteCategory.Text), Texture2D.whiteTexture);
+            GUI.color = color;
+            PaletteGui.Label(header.ComboLabel, "COMBO", GameplayTextStyle(header.ComboLabelFontSize, TextAnchor.MiddleCenter));
+            DrawGameplayText(header.Combo, text, style, color, opacity, beat);
         }
 
     }

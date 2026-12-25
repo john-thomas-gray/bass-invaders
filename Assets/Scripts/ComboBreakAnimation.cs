@@ -57,11 +57,11 @@ namespace CandyCruisers
             {
                 alignment = TextAnchor.MiddleCenter
             };
-            while (style.fontSize > 9 && style.CalcSize(new GUIContent(text)).x > resting.width) style.fontSize--;
+            GameplayHud.FitGameplayText(style, text, resting);
             int fontSize = style.fontSize;
-            // Start at the right-aligned digits, so departing text doesn't jump left.
+            // Crop the traveling copy to the digits without changing the box's center.
             float textWidth = Mathf.Min(resting.width, Mathf.Ceil(style.CalcSize(new GUIContent(text)).x));
-            resting.x = resting.xMax - textWidth;
+            resting.x = resting.center.x - textWidth / 2;
             resting.width = textWidth;
             var rect = DisplayRect(resting, screenWidth, screenHeight);
             style.fontSize = Mathf.RoundToInt(fontSize * rect.height / resting.height);

@@ -3,6 +3,7 @@ Shader "CandyCruisers/MimicAbility"
     Properties
     {
         [PerRendererData] _MainTex ("Sprite", 2D) = "white" {}
+        [PerRendererData] _TextureFlicker ("Saturation and value", Vector) = (1,1,0,0)
         _Color ("Tint", Color) = (1,1,1,1)
         _HostColor ("Host", Color) = (0,1,0,1)
         _YellowColor ("Yellow", Color) = (1,1,0,1)
@@ -28,6 +29,7 @@ Shader "CandyCruisers/MimicAbility"
             #pragma multi_compile_instancing
             #pragma multi_compile _ ETC1_EXTERNAL_ALPHA
             #include "UnitySprites.cginc"
+            #include "TextureFlicker.cginc"
             fixed4 _HostColor, _YellowColor;
             float4 _HostSides, _EffectCenter;
             float _Split, _Gradient;
@@ -52,7 +54,7 @@ Shader "CandyCruisers/MimicAbility"
                     _HostSides.z * step(0, p.y) + _HostSides.w * step(p.y, 0));
                 fixed4 tint = lerp(_HostColor, lerp(_YellowColor, _HostColor, covered), _Split);
                 float shade = lerp(1, lerp(1.15, .55, saturate(i.local)), _Gradient);
-                return fixed4(tex.rgb * tint.rgb * shade, tex.a * i.alpha * _Color.a);
+                return fixed4(ApplyTextureFlicker(tex.rgb * tint.rgb * shade), tex.a * i.alpha * _Color.a);
             }
             ENDCG
         }

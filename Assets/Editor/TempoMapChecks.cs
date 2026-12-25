@@ -113,10 +113,10 @@ namespace CandyCruisers.Editor
             Check(starts == 1 && removals == 0 && animation.Color != Color.white, "First bar starts once before its mapped removal");
             animation.Tick(.02f);
             Check(starts == 2 && removals == 1 && animation.NextBarColor == EnemyColor.Green &&
-                animation.Color != EnemyPalette.Get(EnemyColor.Green),
+                animation.Color != GamePalette.Get(EnemyColor.Green),
                 "Second bar and its cue begin at the faster beat boundary while the accents ease toward the next bar");
             animation.Tick(.24f);
-            Check(starts == 3 && removals == 2 && !animation.Finished && animation.Color == EnemyPalette.Get(EnemyColor.Green),
+            Check(starts == 3 && removals == 2 && !animation.Finished && animation.Color == GamePalette.Get(EnemyColor.Green),
                 "Faster second bar is removed and its color ease finishes before the third starts on schedule");
             animation.Tick(.74f);
             Check(removals == 2 && !animation.Finished, "Slower third bar retains its full interval");
@@ -129,7 +129,7 @@ namespace CandyCruisers.Editor
             animation.Begin(colors, duration: 1.9f, beatDurations: new[] { .5f, .25f, .75f }, holdDuration: .4f);
             Near(animation.PlaybackDuration, 1.9f, "Celebration duration includes the lead-in hold");
             animation.Tick(.39f);
-            Check(starts == 0 && removals == 0 && animation.Color == EnemyPalette.Get(EnemyColor.Red) && colors.TrueForAll(animation.Visible),
+            Check(starts == 0 && removals == 0 && animation.Color == GamePalette.Get(EnemyColor.Red) && colors.TrueForAll(animation.Visible),
                 "Lead-in hold keeps every earned bar visible and accents the first bar before removals begin");
             animation.Tick(.27f);
             Check(removals == 0 && animation.Color != Color.white, "First bar still waits its beat after the hold");

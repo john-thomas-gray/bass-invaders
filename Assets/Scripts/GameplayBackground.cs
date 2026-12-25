@@ -21,6 +21,7 @@ namespace CandyCruisers
         private const int AuthoredBackgroundCount = 6;
         private static readonly int CloudFlashMask = Shader.PropertyToID("_CloudFlashMask");
         private static readonly int BeatFlash = Shader.PropertyToID("_BeatFlash");
+        private static readonly int ArtworkScale = Shader.PropertyToID("_ArtworkScale");
         private SpriteRenderer crossFadeBackground;
         private Sprite[] starfields;
         private Texture2D[] starfieldTextures;
@@ -222,13 +223,16 @@ namespace CandyCruisers
             StarBackground.sprite = image;
             float fade = levelBackgroundFadeRemaining > 0
                 ? 1f - levelBackgroundFadeRemaining / framing.LevelCrossFadeSeconds : 1f;
-            var color = Session.Hud.ProgressBarColor;
-            if (color == Color.clear || color == Color.gray) color = TintForLevel(Session.Progress.Level);
+            var player = Session.Player;
+            var color = player != null ? player.Combat.AccentFor(PaletteCategory.Background) : Color.gray;
+            // A gray tint can be an intentional palette choice, not just a missing accent.
+            if (color == Color.clear || color == Color.gray &&
+                (player == null || player.Combat.AccentFor(PaletteCategory.Original) == Color.gray))
+                color = TintForLevel(Session.Progress.Level);
             var music = Session.MusicPlayer;
             float pulse = GameplayMusicPlayer.BeatPulse(music != null ? music.BeatPosition : 0f);
-            var player = Session.Player;
             if (player != null && player.Combat.MagicPowerActive)
-                color = EnemyPalette.MagicFlashColor(music, Time.time);
+                color = GamePalette.MagicFlashColor(music, Time.time, PaletteCategory.Background);
             if (starColorMaterial == null)
             {
                 var shader = Resources.Load<Shader>("StarColors");
@@ -332,6 +336,11 @@ namespace CandyCruisers
             layer.GetPropertyBlock(backgroundFlashProperties);
             backgroundFlashProperties.SetTexture(CloudFlashMask, mask != null ? mask : Texture2D.whiteTexture);
             backgroundFlashProperties.SetVector(BeatFlash, new Vector4(pulse, opaque ? 1f : .72f, 0, 0));
+            var scale = GamePalette.SquashScale(PaletteCategory.Background);
+            var offset = GamePalette.ShakeOffset(PaletteCategory.Background);
+            float width = 2 * (PlayerMovement.HalfWidth - PlayfieldFrame.BoundaryLineWidth);
+            float height = 2 * (PlayfieldFrame.OuterTopY - PlayfieldFrame.BoundaryLineWidth);
+            backgroundFlashProperties.SetVector(ArtworkScale, new Vector4(scale.x, scale.y, offset.x / width, offset.y / height));
             layer.SetPropertyBlock(backgroundFlashProperties);
         }
 
@@ -357,7 +366,7 @@ namespace CandyCruisers
 
         public static Color TintForLevel(int level)
         {
-            var color = EnemyPalette.Get(EnemyPalette.CycleColor(Mathf.Abs(level - 1)));
+            var color = GamePalette.Get(GamePalette.CycleColor(Mathf.Abs(level - 1)), PaletteCategory.Background);
             return Color.Lerp(Color.white, color, .28f);
         }
 
@@ -437,15 +446,17 @@ namespace CandyCruisers
         private void ApplyBackgroundPose(float scale)
         {
             Vector3 position = backgroundHome +
-                Vector3.up * Mathf.Sin(backgroundPhase * Mathf.PI * 2f) * framing.BackgroundDrift;
+                Vector3.up * Mathf.Sin(backgroundPhase * Mathf.PI * 2f) * framing.BackgroundDrift +
+                (Vector3)GamePalette.ShakeOffset(PaletteCategory.Background);
             Quaternion rotation = backgroundHomeRotation * Quaternion.Euler(0, 0, spinAngle);
             StarBackground.transform.localPosition = position;
             StarBackground.transform.localRotation = rotation;
-            StarBackground.transform.localScale = Vector3.one * scale;
+            var artworkScale = GamePalette.SquashScale3(PaletteCategory.Background) * scale;
+            StarBackground.transform.localScale = artworkScale;
             if (crossFadeBackground == null) return;
             crossFadeBackground.transform.localPosition = position;
             crossFadeBackground.transform.localRotation = rotation;
-            crossFadeBackground.transform.localScale = Vector3.one * scale;
+            crossFadeBackground.transform.localScale = artworkScale;
         }
 
         private void EnsureCrossFadeBackground()

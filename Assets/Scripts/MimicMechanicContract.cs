@@ -219,14 +219,14 @@ namespace CandyCruisers
                         "Host destruction preserves the precise windup appearance and removes its link");
                     ability.Suspended = false;
                     for (int i = 0; i < rate / 6; i++) ability.Tick(1f / rate);
-                    Color halfwayBack = Color.Lerp(EnemyPalette.Get(EnemyColor.Yellow), beforeHit, .5f);
+                    Color halfwayBack = Color.Lerp(GamePalette.Get(EnemyColor.Yellow), beforeHit, .5f);
                     Require(ability.IsTransforming && line.enabled &&
                         Vector4.Distance(regular.Visuals.Body.color, halfwayBack) < .001f &&
                         Vector3.Distance(line.GetPosition(line.positionCount / 2), earlierTendrilPoint) < .001f,
                         "Copying tint and tendril retrace the forward animation at the same rate");
                     for (int i = 0; i < rate / 6 + 1; i++) ability.Tick(1f / rate);
                     Require(!ability.IsTransforming && !line.enabled && regular.Color == EnemyColor.Yellow &&
-                        regular.Visuals.Body.color == EnemyPalette.Get(EnemyColor.Yellow),
+                        regular.Visuals.Body.color == GamePalette.Get(EnemyColor.Yellow),
                         "Reversal finishes as a plain Yellow without a tendril");
                 }
                 Require((grid.View(siblingId) == null) == yellowHit,
@@ -280,7 +280,7 @@ namespace CandyCruisers
                 else if (color == EnemyColor.Blue)
                 {
                     Require(result == EnemyGridCombat.TongueHitResult.Deflected && grid.Model.IsAttached(mimicId) && ability.ShieldActive &&
-                        ability.ShieldTint == EnemyPalette.Get(EnemyColor.Yellow), "Blue hits a special mimic's yellow shield with the usual penalty");
+                        ability.ShieldTint == GamePalette.Get(EnemyColor.Yellow), "Blue hits a special mimic's yellow shield with the usual penalty");
                     grid.Combat.ResolveTongueHit(mimicId, EnemyColor.Yellow);
                     Require(grid.View(mimicId) == null && grid.View(siblingId) == null && grid.View(hostId) == host,
                         "Yellow bypasses the special Blue mimic's shield");
@@ -351,7 +351,7 @@ namespace CandyCruisers
             }
             foreach (bool special in new[] { false, true })
             foreach (EnemyColor color in new[] { EnemyColor.Red, EnemyColor.Blue, EnemyColor.Green, EnemyColor.Purple, EnemyColor.Orange })
-            foreach (EnemyColor selected in EnemyPalette.Colors)
+            foreach (EnemyColor selected in GamePalette.Colors)
             using (var board = new Board(prefabs, missile, shield))
             {
                 var mimic = board.Add(EnemyColor.Yellow, 2, 3, special);
@@ -442,10 +442,10 @@ namespace CandyCruisers
                 {
                     mimic.GetComponent<EnemyPresentation>().Tick(1f / rate, EnemyColor.Yellow, 0);
                     diagonalMimic.GetComponent<EnemyPresentation>().Tick(1f / rate, EnemyColor.Red, 0);
-                    Require(diagonalMimic.Visuals.Body.color == EnemyPalette.Get(EnemyColor.Red),
+                    Require(diagonalMimic.Visuals.Body.color == GamePalette.Get(EnemyColor.Red),
                         $"Diagonally adjacent special never flashes (rate={rate}, frame={i})");
                 }
-                Require(mimic.Visuals.Body.color == EnemyPalette.Get(EnemyColor.Yellow) &&
+                Require(mimic.Visuals.Body.color == GamePalette.Get(EnemyColor.Yellow) &&
                     !board.Grid.Model.IsAttached(mimic.Id), "Adjacent special remains revealed after the host-loss flash");
                 Require(board.Grid.Model.IsAttached(diagonalMimic.Id) && board.Grid.View(diagonalHost.Id) == diagonalHost,
                     "Diagonally adjacent special retains its disguise and surviving host");
@@ -488,10 +488,10 @@ namespace CandyCruisers
                     {
                         mimic.GetComponent<EnemyPresentation>().Tick(1f / rate, finalColor, 0);
                         if (!shouldReveal)
-                            Require(mimic.Visuals.Body.color == EnemyPalette.Get(copiedColor),
+                            Require(mimic.Visuals.Body.color == GamePalette.Get(copiedColor),
                                 "Different-color mimic interrupts the reveal chain");
                     }
-                    Require(mimic.Visuals.Body.color == EnemyPalette.Get(finalColor) &&
+                    Require(mimic.Visuals.Body.color == GamePalette.Get(finalColor) &&
                         board.Grid.Model.IsAttached(mimic.Id) != shouldReveal,
                         $"Reveal follows connected same-color special mimics only (interrupted={interrupted}, index={index}, rate={rate})");
                 }
@@ -576,7 +576,7 @@ namespace CandyCruisers
                 var ability = mimic.GetComponent<EnemyAbilities>();
                 ability.Suspended = false; Require(ability.BeginImitation(host), "Color-hold fixture starts copying");
                 player.Combat.RefreshColor();
-                Require(player.Combat.Colors.ReadyColor == EnemyColor.Yellow && player.Combat.DisplayColor == EnemyPalette.Get(EnemyColor.Yellow),
+                Require(player.Combat.Colors.ReadyColor == EnemyColor.Yellow && player.Combat.DisplayColor == GamePalette.Get(EnemyColor.Yellow),
                     "Beginning a copy never replaces a held Yellow, including the last Yellow");
                 if (!special)
                 {
@@ -587,7 +587,7 @@ namespace CandyCruisers
                     ability.Tick(EnemyAbilities.DefaultImitationSeconds * .5f + .001f);
                 }
                 ability.Suspended = true; player.Combat.RefreshColor();
-                Require(player.Combat.Colors.ReadyColor == EnemyColor.Yellow && player.Combat.DisplayColor == EnemyPalette.Get(EnemyColor.Yellow),
+                Require(player.Combat.Colors.ReadyColor == EnemyColor.Yellow && player.Combat.DisplayColor == GamePalette.Get(EnemyColor.Yellow),
                     "Completed copying and new host shields preserve the held Yellow");
                 board.Add(EnemyColor.Green, 0, 6);
                 board.Grid.Combat.ResolveTongueHit(mimic.Id, EnemyColor.Yellow);
@@ -927,7 +927,7 @@ namespace CandyCruisers
                     var summoned = spawner.CompleteSummon(portal);
                     Require(summoned != null && board.Grid.Model.Find(summoned.Id).Color == summoned.Color,
                         "Copied Purple keeps the spawned enemy's true color");
-                    var body = summoned.Visuals.Body.color; var expected = EnemyPalette.Get(summoned.Color);
+                    var body = summoned.Visuals.Body.color; var expected = GamePalette.Get(summoned.Color);
                     Require(Vector3.Distance(new Vector3(body.r, body.g, body.b), new Vector3(expected.r, expected.g, expected.b)) < .001f,
                         "Portal tint preserves the incoming enemy's own body color");
                 }

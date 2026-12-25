@@ -65,10 +65,10 @@ namespace CandyCruisers.Editor
                         line.colorGradient.colorKeys.All(key => TintMatches(key.color, expected)) && TintMatches(tongue.TipBulb.color, expected),
                         "Player, border accent, entire returning tongue and tip share the same celebration tint");
                 }
-                CheckTint(EnemyPalette.Get(EnemyColor.Blue));
+                CheckTint(GamePalette.Get(EnemyColor.Blue));
                 float remaining = tongue.RemainingReturnSeconds;
-                tongue.Tick(remaining * .375f, grid); CheckTint(EnemyPalette.Get(EnemyColor.Blue));
-                tongue.Tick(remaining * .375f, grid); CheckTint(EnemyPalette.Get(EnemyColor.Blue));
+                tongue.Tick(remaining * .375f, grid); CheckTint(GamePalette.Get(EnemyColor.Blue));
+                tongue.Tick(remaining * .375f, grid); CheckTint(GamePalette.Get(EnemyColor.Blue));
                 session.Transition.Celebration.Tick(FullSetCelebration.FirstJumpDelayBeats * session.GetComponent<GameplayMusicPlayer>().BeatDuration + .1f);
                 player.Combat.SetCelebrationColor(session.Transition.Celebration.Color);
                 CheckTint(session.Transition.Celebration.Color);
@@ -78,9 +78,9 @@ namespace CandyCruisers.Editor
                     "The next-shot reservation remains independent of the celebration display");
                 player.Combat.SetCelebrationColor(null);
                 Check(tongue.TryFire(EnemyColor.Red, 3), "The fresh shot is accepted after the final return");
-                Check(TintMatches(tongue.GetComponent<LineRenderer>().startColor, EnemyPalette.Get(EnemyColor.Red)) &&
-                    TintMatches(tongue.TipBulb.color, EnemyPalette.Get(EnemyColor.Red)),
-                    $"A fresh shot cannot inherit a stale celebration tint (line={tongue.GetComponent<LineRenderer>().startColor}, tip={tongue.TipBulb.color}, expected={EnemyPalette.Get(EnemyColor.Red)})");
+                Check(TintMatches(tongue.GetComponent<LineRenderer>().startColor, GamePalette.Get(EnemyColor.Red)) &&
+                    TintMatches(tongue.TipBulb.color, GamePalette.Get(EnemyColor.Red)),
+                    $"A fresh shot cannot inherit a stale celebration tint (line={tongue.GetComponent<LineRenderer>().startColor}, tip={tongue.TipBulb.color}, expected={GamePalette.Get(EnemyColor.Red)})");
             });
         }
 
@@ -152,12 +152,12 @@ namespace CandyCruisers.Editor
                 SpawnOverride.Types = 1 << (int)EnemyColor.Red;
                 tongue.Tick(10, grid);
                 player.Combat.RefreshColor(true);
-                Check(player.Combat.Colors.ReadyColor == EnemyColor.Blue && player.Combat.DisplayColor == EnemyPalette.Get(EnemyColor.Red) &&
+                Check(player.Combat.Colors.ReadyColor == EnemyColor.Blue && player.Combat.DisplayColor == GamePalette.Get(EnemyColor.Red) &&
                     player.Combat.CelebrationColor == session.Transition.Celebration.Color && !player.Combat.Fire(),
                     "The player reserves the next fleet color while the celebration displays the outgoing color");
                 session.Tick(session.Transition.Celebration.PlaybackDuration - firstWhitePhase - FullSetCelebration.ColorTransitionSeconds / 2);
                 Check(grid.Model.Count == 0 && TintMatches(player.Combat.DisplayColor,
-                    Color.Lerp(EnemyPalette.Get(EnemyColor.Red), EnemyPalette.Get(EnemyColor.Blue), .5f)),
+                    Color.Lerp(GamePalette.Get(EnemyColor.Red), GamePalette.Get(EnemyColor.Blue), .5f)),
                     "The removed color eases into the incoming color before the next fleet spawns");
                 session.Tick(FullSetCelebration.ColorTransitionSeconds / 2 - .001f);
                 session.Tick(.002f);
@@ -166,7 +166,7 @@ namespace CandyCruisers.Editor
                 session.Tick(player.Survival.LifeIcons.Gain.Duration + music.BeatDuration + .001f);
                 Check(grid.Fleet.RemainingColorCount(EnemyColor.Blue) == SpawnScript.DevelopmentBatchSize(session.Progress.Level) && player.Combat.Colors.ReadyColor == EnemyColor.Blue,
                     "The reserved fleet and player use the same planned color");
-                Check(player.Combat.DisplayColor == EnemyPalette.Get(EnemyColor.Blue) && !player.Combat.CelebrationColor.HasValue,
+                Check(player.Combat.DisplayColor == GamePalette.Get(EnemyColor.Blue) && !player.Combat.CelebrationColor.HasValue,
                     "Removing the celebration tint cannot recolor the player on the spawn frame");
 
                 grid.Formation.FinishFormationMotion();
@@ -182,7 +182,7 @@ namespace CandyCruisers.Editor
                 session.Tick(session.Transition.Celebration.PlaybackDuration);
                 Check(grid.Model.Count == 0, "Magic refill also keeps the last bar-removal frame empty");
                 session.Tick(player.Survival.LifeIcons.Gain.Duration + music.BeatDuration + .001f);
-                Check(player.Combat.Colors.ReadyColor == EnemyColor.Red && player.Combat.DisplayColor == EnemyPalette.Get(EnemyColor.Red) &&
+                Check(player.Combat.Colors.ReadyColor == EnemyColor.Red && player.Combat.DisplayColor == GamePalette.Get(EnemyColor.Red) &&
                     grid.Fleet.RemainingColorCount(EnemyColor.Red) > 0,
                     "The next celebration ends on a color in the new reserved fleet");
             }

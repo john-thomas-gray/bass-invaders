@@ -15,7 +15,9 @@ namespace CandyCruisers
         private readonly Vector3[] directions = new Vector3[GrainCount];
         private readonly float[] speeds = new float[GrainCount];
         private readonly float[] sizes = new float[GrainCount];
-        private readonly Color[] tints = new Color[GrainCount];
+        private readonly List<EnemyColor> palette = new List<EnemyColor>();
+        private Color[] tints;
+        private Color fallback;
         private Mesh mesh;
         private MeshRenderer visual;
         private Material material;
@@ -25,11 +27,15 @@ namespace CandyCruisers
         {
             var root = new GameObject("Player fatal dust burst", typeof(MeshFilter), typeof(MeshRenderer));
             root.transform.SetParent(parent, false);
+            Shake.Bind(root.transform, PaletteCategory.Particles);
             var burst = root.AddComponent<PlayerFatalDustBurst>();
-            var palette = new List<Color>();
-            if (colors != null)
-                foreach (var color in colors) palette.Add(EnemyPalette.Get(color));
-            if (palette.Count == 0) palette.Add(source.color);
+            if (colors != null) burst.palette.AddRange(colors);
+            burst.tints = new Color[Mathf.Max(1, burst.palette.Count)];
+            if (burst.palette.Count == 0)
+            {
+                var player = source.GetComponentInParent<PlayerMovement>();
+                burst.fallback = player != null ? player.Combat.DisplayFor(PaletteCategory.Original) : source.color;
+            }
             var bounds = source.bounds;
             var visuals = source.GetComponentInParent<CharacterVisuals>();
             if (visuals != null)
@@ -60,7 +66,6 @@ namespace CandyCruisers
                 burst.speeds[i] = (i < CoreGrains ? Mathf.Lerp(.25f, 2.8f, seed * seed) :
                     Mathf.Lerp(2.8f, 5.8f, seed)) * fan;
                 burst.sizes[i] = Mathf.Lerp(.03f, .11f, Mathf.Pow((float)random.NextDouble(), 2));
-                burst.tints[i] = palette[i % palette.Count];
                 int vertex = i * 4, triangle = i * 6;
                 coordinates[vertex] = Vector2.zero;
                 coordinates[vertex + 1] = Vector2.right;
@@ -91,8 +96,14 @@ namespace CandyCruisers
                 camera.orthographicSize * 2 * Mathf.Min(1, camera.aspect) / 6.4f : 1;
             visual.enabled = age >= 0 && age < Duration;
             flash.enabled = age >= PlayerDeathBurst.ShatterSeconds && flight < .12f;
-            flash.transform.localScale = Vector3.one * Mathf.Lerp(.85f, 1.6f, flight / .12f) * viewScale;
+            var scale = GamePalette.SquashScale3(PaletteCategory.Particles);
+            flash.transform.localScale = scale * Mathf.Lerp(.85f, 1.6f, flight / .12f) * viewScale;
             flash.color = new Color(1, 1, 1, 1 - Mathf.Clamp01(flight / .12f));
+            for (int i = 0; i < palette.Count; i++)
+                tints[i] = GamePalette.Get(palette[i], PaletteCategory.Particles);
+            if (palette.Count == 0) tints[0] = GamePalette.Tint(fallback, PaletteCategory.Particles);
+            for (int i = 0; i < tints.Length; i++)
+                tints[i] = Color.Lerp(Color.white, tints[i], Mathf.Clamp01(flight / .1f));
             for (int i = 0; i < GrainCount; i++)
             {
                 float seed = Mathf.Repeat(i * .618034f, 1);
@@ -101,13 +112,13 @@ namespace CandyCruisers
                 Vector3 sideways = new Vector3(-directions[i].y, directions[i].x, 0) *
                     Mathf.Sin(flight * 1.7f + i) * .08f * t;
                 Vector3 position = (directions[i] * (travel + .14f * seed * (1 - gather)) + sideways) * viewScale;
-                float size = sizes[i] * perspective * viewScale;
+                var size = scale * (sizes[i] * perspective * viewScale);
                 int vertex = i * 4;
-                vertices[vertex] = position + new Vector3(-size, -size);
-                vertices[vertex + 1] = position + new Vector3(size, -size);
-                vertices[vertex + 2] = position + new Vector3(size, size);
-                vertices[vertex + 3] = position + new Vector3(-size, size);
-                var tint = Color.Lerp(Color.white, tints[i], Mathf.Clamp01(flight / .1f));
+                vertices[vertex] = position + new Vector3(-size.x, -size.y);
+                vertices[vertex + 1] = position + new Vector3(size.x, -size.y);
+                vertices[vertex + 2] = position + new Vector3(size.x, size.y);
+                vertices[vertex + 3] = position + new Vector3(-size.x, size.y);
+                var tint = tints[i % tints.Length];
                 tint.a = (1 - Mathf.SmoothStep(0, 1, (t - .63f) / .37f)) * Mathf.Lerp(.55f, 1, seed);
                 for (int corner = 0; corner < 4; corner++) colors[vertex + corner] = tint;
             }

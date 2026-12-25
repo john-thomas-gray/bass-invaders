@@ -35,6 +35,7 @@ namespace CandyCruisers.Editor
         private static bool liveShieldPrepared;
         private static GridEnemy liveShooter;
         private static IEnumerator playlistCheck;
+        private static PaletteCheckSettings palette;
 
         static RuntimeGameplayChecks()
         {
@@ -42,6 +43,7 @@ namespace CandyCruisers.Editor
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += (scene, mode) =>
             {
                 if (!SessionState.GetBool(PendingKey, false)) return;
+                palette ??= new PaletteCheckSettings();
                 // Restart reloads the authored catalog too. Preserve this mechanics fixture's
                 // baseline before Start reserves its opening fleet, just as on initial entry.
                 foreach (var root in scene.GetRootGameObjects())
@@ -633,6 +635,8 @@ namespace CandyCruisers.Editor
 
         private static void RestoreRuntimeSettings()
         {
+            palette?.Dispose();
+            palette = null;
             MetronomeCheckSettings.EndRuntime(PendingKey);
             int lastStart = SessionState.GetInt(PendingKey + ".LastStart", -1);
             int highestLevel = SessionState.GetInt(PendingKey + ".HighestLevel", -1);
@@ -705,11 +709,11 @@ namespace CandyCruisers.Editor
             var beatMusic = grid.GetComponent<GameplayMusicPlayer>();
             var beatColor = (EnemyColor)(Mathf.FloorToInt(Mathf.Max(0, beatMusic.BeatPosition) * 4) % 6);
             var previewColor = player.Combat.ReturnColorPreview ?? tongue.ShotColor;
-            var expectedAccent = Color.Lerp(accentAtMagicLaunch, EnemyPalette.Get(previewColor), tongue.ReturnPreviewProgress);
+            var expectedAccent = Color.Lerp(accentAtMagicLaunch, GamePalette.Get(previewColor), tongue.ReturnPreviewProgress);
             Require(Vector4.Distance(session.Hud.ProgressBarColor, expectedAccent) < .0001f &&
-                player.Combat.DisplayColor == EnemyPalette.Get(beatColor),
+                player.Combat.DisplayColor == GamePalette.Get(beatColor),
                 "Progress fill previews the next color while the magic player's body keeps its beat-driven flash: progress=" + session.Hud.ProgressBarColor +
-                ", expected=" + expectedAccent + ", body=" + player.Combat.DisplayColor + ", beatColor=" + EnemyPalette.Get(beatColor) +
+                ", expected=" + expectedAccent + ", body=" + player.Combat.DisplayColor + ", beatColor=" + GamePalette.Get(beatColor) +
                 ", previous=" + accentAtMagicLaunch + ", preview=" + previewColor + ", fade=" + tongue.ReturnPreviewProgress +
                 ", retracting=" + tongue.Retracting + ", magic=" + player.Combat.MagicPowerActive + ", celebration=" + player.Combat.CelebrationColor);
             player.enabled = false;

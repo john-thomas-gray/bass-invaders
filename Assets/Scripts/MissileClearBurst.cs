@@ -13,6 +13,7 @@ namespace CandyCruisers
         public static MissileClearBurst Create(Vector3 position, SpriteRenderer source)
         {
             var burst = new GameObject("Missile clear burst").AddComponent<MissileClearBurst>();
+            Shake.Bind(burst.transform, PaletteCategory.Particles);
             burst.transform.position = position;
             for (int i = 0; i < burst.sparks.Length; i++)
             {
@@ -38,14 +39,16 @@ namespace CandyCruisers
             if (Finished) return;
             age += Mathf.Max(0, seconds);
             float progress = Mathf.Clamp01(age / Duration);
+            var color = GamePalette.Tint(Color.Lerp(new Color(1, .95f, .65f), new Color(1, .35f, .08f), progress),
+                PaletteCategory.Particles);
+            color.a = 1 - progress;
+            var size = GamePalette.SquashScale3(PaletteCategory.Particles) * Mathf.Lerp(.12f, .015f, progress);
             for (int i = 0; i < sparks.Length; i++)
             {
                 float angle = i * Mathf.PI * 2 / sparks.Length;
                 var spark = sparks[i];
                 spark.transform.localPosition = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0) * (.025f + .3f * progress);
-                spark.transform.localScale = Vector3.one * Mathf.Lerp(.12f, .015f, progress);
-                var color = Color.Lerp(new Color(1, .95f, .65f), new Color(1, .35f, .08f), progress);
-                color.a = 1 - progress;
+                spark.transform.localScale = size;
                 spark.color = color;
             }
             if (progress < 1) return;

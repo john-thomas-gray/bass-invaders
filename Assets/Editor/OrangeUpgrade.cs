@@ -33,7 +33,7 @@ namespace CandyCruisers.Editor
                 try
                 {
                     root.name = "Orange Enemy";
-                    root.GetComponentInChildren<SpriteRenderer>().color = EnemyPalette.Get(EnemyColor.Orange);
+                    root.GetComponentInChildren<SpriteRenderer>().color = GamePalette.Get(EnemyColor.Orange);
                     prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
                 }
                 finally { PrefabUtility.UnloadPrefabContents(root); }

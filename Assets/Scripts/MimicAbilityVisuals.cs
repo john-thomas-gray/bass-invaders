@@ -8,14 +8,14 @@ namespace CandyCruisers
         private static Material material;
         public static Material Material => material != null ? material : material = new Material(
             Resources.Load<Shader>("MimicAbility")) { name = "Yellow copied ability" };
-        public static Color ShieldBlue => EnemyPalette.Get(EnemyColor.Blue);
-        public static Color ShieldYellow => EnemyPalette.Get(EnemyColor.Yellow);
+        public static Color ShieldBlue => GamePalette.Get(EnemyColor.Blue, PaletteCategory.Shields);
+        public static Color ShieldYellow => GamePalette.Get(EnemyColor.Yellow, PaletteCategory.Shields);
 
         public static void Configure(MaterialPropertyBlock block, EnemyAbilities ability, Vector3 center, bool gradient)
         {
             int mask = ability.MimicHostMask;
-            block.SetColor("_HostColor", EnemyPalette.Get(ability.EffectColor));
-            block.SetColor("_YellowColor", ShieldYellow);
+            // The copied arrow uses gradient shading. The circular shield uses the flat pass.
+            SetColors(block, ability.EffectColor, gradient ? PaletteCategory.Abilities : PaletteCategory.Shields);
             block.SetVector("_HostSides", new Vector4((mask & 1) != 0 ? 1 : 0, (mask & 2) != 0 ? 1 : 0,
                 (mask & 4) != 0 ? 1 : 0, (mask & 8) != 0 ? 1 : 0));
             block.SetVector("_EffectCenter", center);
@@ -23,12 +23,20 @@ namespace CandyCruisers
             block.SetFloat("_Gradient", gradient ? 1 : 0);
         }
 
+        internal static void SetColors(MaterialPropertyBlock block, EnemyColor host, PaletteCategory category)
+        {
+            block.SetColor("_HostColor", GamePalette.Get(host, category));
+            block.SetColor("_YellowColor", GamePalette.Get(EnemyColor.Yellow, category));
+        }
+
         public static Color ShieldBand(Color tint, float progress)
         {
             // Dark outside keyline, bright edge, saturated band, then a clean inward fade.
-            if (progress < .0625f) return Color.Lerp(Color.black, tint, .22f);
-            if (progress < .1875f) return Color.Lerp(tint, Color.white, .7f);
-            var color = Color.Lerp(tint, Color.black, Mathf.Clamp01((progress - .25f) * .9f));
+            if (progress < .0625f) return Color.Lerp(GamePalette.StaticTint(Color.black, PaletteCategory.Shields), tint, .22f);
+            if (progress < .1875f)
+                return Color.Lerp(tint, GamePalette.StaticTint(Color.white, PaletteCategory.Shields), .7f);
+            var shadow = GamePalette.StaticTint(Color.black, PaletteCategory.Shields);
+            var color = Color.Lerp(tint, shadow, Mathf.Clamp01((progress - .25f) * .9f));
             color.a = 1 - Mathf.SmoothStep(0, 1, Mathf.Clamp01((progress - .375f) / .625f));
             return color;
         }

@@ -30,6 +30,7 @@ namespace CandyCruisers
             var root = new GameObject("Fatal impact backdrop", typeof(MeshFilter), typeof(MeshRenderer));
             root.transform.SetParent(owner, false);
             var impact = root.AddComponent<FatalImpactBackdrop>();
+            Shake.Bind(root.transform, PaletteCategory.Particles);
             impact.origin = position;
             if (colors != null) impact.particleColors.AddRange(colors);
             impact.visual = root.GetComponent<MeshRenderer>();
@@ -126,6 +127,7 @@ namespace CandyCruisers
         {
             float flight = age - PlayerDeathBurst.ShatterSeconds;
             if (flight < 0) return;
+            var scale = GamePalette.SquashScale(PaletteCategory.Particles);
             // Analytic motion keeps every unlocked color in the burst without consuming gameplay randomness.
             for (int colorIndex = 0; colorIndex < particleColors.Count; colorIndex++)
             for (int shard = 0; shard < 8; shard++)
@@ -144,9 +146,9 @@ namespace CandyCruisers
                 particle.transform.rotation = viewCamera.transform.rotation;
                 float worldSize = Vector3.Distance(position, edge);
                 var parentScale = transform.lossyScale;
-                particle.transform.localScale = new Vector3(worldSize / Mathf.Max(.001f, Mathf.Abs(parentScale.x)),
-                    worldSize / Mathf.Max(.001f, Mathf.Abs(parentScale.y)), 1);
-                Color color = EnemyPalette.Get(particleColors[colorIndex]);
+                particle.transform.localScale = new Vector3(worldSize * scale.x / Mathf.Max(.001f, Mathf.Abs(parentScale.x)),
+                    worldSize * scale.y / Mathf.Max(.001f, Mathf.Abs(parentScale.y)), 1);
+                Color color = GamePalette.Get(particleColors[colorIndex], PaletteCategory.Particles);
                 color.a = fade * Mathf.Lerp(.7f, 1, shimmer);
                 particle.color = color;
             }

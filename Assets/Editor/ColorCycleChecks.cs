@@ -9,6 +9,10 @@ namespace CandyCruisers.Editor
     {
         public static void Run()
         {
+            using var palette = new PaletteCheckSettings();
+            CheckPaletteAdjustments();
+            CheckPaletteSettings();
+            CheckShotAndParticlePalette();
             CheckLifeReward();
             CheckHitLosesBars();
             bool previous = SpawnOverride.Enabled;
@@ -79,6 +83,100 @@ namespace CandyCruisers.Editor
                 UnityEngine.Random.state = random;
             }
             Debug.Log("Color cycle checks passed: row/summon exclusion, override locks, stable eligibility counts and refill reset.");
+        }
+
+        private static void CheckPaletteAdjustments()
+        {
+            var source = new Color(.8f, .4f, .4f, .3f);
+            Check(GamePalette.AdjustColor(source) == source, "Neutral adjustments preserve the original tint and opacity");
+            Check(GamePalette.AdjustColor(source, hueShift: -120) == new Color(.4f, .4f, .8f, .3f) &&
+                GamePalette.AdjustColor(source, hueShift: 480) == new Color(.4f, .8f, .4f, .3f),
+                "Hue wraps in both directions in degrees");
+            Check(GamePalette.AdjustColor(source, saturation: .5f) == new Color(.8f, .6f, .6f, .3f),
+                "Scaling saturation preserves hue and value");
+            Check(GamePalette.AdjustColor(source, value: .5f) == new Color(.4f, .2f, .2f, .3f),
+                "Scaling value preserves hue and saturation");
+            Check(GamePalette.AdjustColor(source, saturation: 3, value: 2) == new Color(1, 0, 0, .3f) &&
+                GamePalette.AdjustColor(source, saturation: -1) == new Color(.8f, .8f, .8f, .3f),
+                "Saturation and value stay within the display range");
+        }
+
+        private static void CheckPaletteSettings()
+        {
+            var settings = GamePalette.EditorSettings;
+            Check(settings != null, "Shared palette settings are available at runtime");
+            using var serialized = new SerializedObject(settings);
+            var value = serialized.FindProperty("valueMultiplier");
+            float previous = value.floatValue;
+            var original = GamePalette.Colors.Select(GamePalette.Get).ToArray();
+            try
+            {
+                value.floatValue = 0;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                Check(GamePalette.Colors.All(color => GamePalette.Get(color) == Color.black),
+                    "Inspector changes refresh every cached tint");
+            }
+            finally
+            {
+                value.floatValue = previous;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+            }
+            Check(GamePalette.Colors.Select(GamePalette.Get).SequenceEqual(original),
+                "Restoring the slider rebuilds colors from their original values");
+        }
+
+        public static void CheckShotAndParticlePalette()
+        {
+            using var palette = new PaletteCheckSettings();
+            var settings = GamePalette.EditorSettings;
+            using var serialized = new SerializedObject(settings);
+            var groups = serialized.FindProperty("categories");
+            SerializedProperty Value(PaletteCategory category) =>
+                groups.GetArrayElementAtIndex((int)category).FindPropertyRelative("valueMultiplier");
+            var shot = Value(PaletteCategory.PlayerShot);
+            var particles = Value(PaletteCategory.Particles);
+            shot.floatValue = .6f;
+            particles.floatValue = .25f;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var blue = ProgressionChecks.Add(grid, EnemyColor.Blue, 4, 0);
+                var line = tongue.GetComponent<LineRenderer>();
+                bool Matches(Color actual, EnemyColor key, PaletteCategory category = PaletteCategory.PlayerShot) =>
+                    Vector4.Distance(actual, GamePalette.Get(key, category)) < .01f;
+                Check(tongue.TryFire(EnemyColor.Red, 4) && Matches(line.startColor, EnemyColor.Red) &&
+                    Matches(tongue.TipBulb.color, EnemyColor.Red), "The shot and tip use their own palette");
+                tongue.Tick(4f / 14f);
+                tongue.Tick(tongue.RemainingReturnSeconds * .8f);
+                player.Combat.RefreshPresentation(0);
+                Check(tongue.Retracting && Matches(line.startColor, EnemyColor.Blue) &&
+                    Matches(tongue.TipBulb.color, EnemyColor.Blue) &&
+                    Matches(player.Combat.DisplayColor, EnemyColor.Blue, PaletteCategory.Player),
+                    "The returning shot and player independently display the next color");
+                tongue.Cancel();
+                Check(tongue.TryFire(EnemyColor.Red, 4, true) && Matches(line.colorGradient.Evaluate(.5f), EnemyColor.Green) &&
+                    Matches(tongue.TipBulb.color, EnemyColor.Purple), "Magic uses shot colors along the entire gradient");
+
+                grid.gameObject.AddComponent<EnemyDeathBurstPool>().Prepare(1);
+                var burst = EnemyDeathBurst.Create(blue.Visuals.Body, EnemyColor.Blue, 1, 2);
+                try
+                {
+                    var shard = burst.transform.Find("Shard").GetComponent<SpriteRenderer>();
+                    Check(Matches(shard.color, EnemyColor.Blue, PaletteCategory.Particles) &&
+                        Matches(burst.GetComponentInChildren<TextMesh>().color, EnemyColor.Blue, PaletteCategory.Text),
+                        "The shard and multiplier use independent palettes");
+                    particles.floatValue = .75f;
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                    burst.Tick(0);
+                    Check(Matches(shard.color, EnemyColor.Blue, PaletteCategory.Particles),
+                        "A frozen particle picks up slider edits");
+                    burst.Release();
+                    Check(EnemyDeathBurst.Create(blue.Visuals.Body, EnemyColor.Red, 1) == burst &&
+                        Matches(shard.color, EnemyColor.Red, PaletteCategory.Particles),
+                        "A reused particle takes the new enemy color");
+                }
+                finally { burst.Release(); }
+            });
         }
 
         private static void CheckHitLosesBars()

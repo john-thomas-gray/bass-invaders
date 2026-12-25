@@ -26,9 +26,13 @@ namespace CandyCruisers.Editor
             {
                 var field = new Rect(0, 0, screen.x, screen.y);
                 var takeoff = new Rect(screen.x * .6f, screen.y * .84f, 40, 32);
-                var tally = PlayerLifeIcons.IconRect(PlayerLifeIcons.RowRect(12, 0, (int)screen.y), slot);
+                var header = new GameplayHud.HeaderLayout(10, 0, screen.x - 20, (int)screen.y, slot + 1);
                 var gain = new PlayerLifeGainAnimation();
                 gain.Begin(slot, new Bounds(Vector3.zero, Vector3.one), Color.red, 1, 1);
+                var tally = PlayerLifeIcons.IconRect(header.Lives, gain.Slot);
+                float leftmostX = header.Lives.xMin + header.Lives.width / (2 * (slot + 1));
+                Check(Mathf.Abs(tally.center.x - leftmostX) < .001f,
+                    "A new spare fills the leftmost slot of the right-aligned row");
                 Check(gain.Outgoing && gain.FlightRect(takeoff, tally, field) == takeoff,
                     "The outgoing character starts in its actual playing position");
                 float previousY = takeoff.center.y;
@@ -74,14 +78,13 @@ namespace CandyCruisers.Editor
                     float scale = GameSession.GuiScaleFor(mobile, screen.x, screen.y);
                     float width = screen.x / scale, height = screen.y / scale;
                     var field = PlayerLifeIcons.LossPlayfieldRect(camera, width, height);
-                    var header = camera.WorldToViewportPoint(new Vector3(-3, 5.3f));
-                    var row = PlayerLifeIcons.RowRect(header.x * width + 10, (1 - header.y) * height, (int)height);
+                    var header = GameplayHud.HeaderLayout.FromViewport(camera, width, height, PlayerSurvival.MaxExtraLives, mobile);
                     for (int slot = 0; slot < PlayerSurvival.MaxExtraLives; slot++)
                     for (int frame = 0; frame <= 120; frame++)
                     {
                         float t = frame / 120f;
                         const float growth = 1.35f;
-                        var flip = PlayerLifeIcons.CapFlipDisplayRect(PlayerLifeIcons.IconRect(row, slot), t, field, growth);
+                        var flip = PlayerLifeIcons.CapFlipDisplayRect(PlayerLifeIcons.IconRect(header.Lives, slot), t, field, growth);
                         var bounds = PlayerLifeIcons.LossArtworkBounds(flip, 360 * Mathf.SmoothStep(0, 1, t),
                             PlayerLifeIcons.LossVerticalScale(t), growth);
                         Check(bounds.xMin >= field.xMin - .002f && bounds.xMax <= field.xMax + .002f &&
@@ -246,6 +249,7 @@ namespace CandyCruisers.Editor
                 Check(!player.Survival.LifeIcons.Gain.Active, "No character leaves the field before the final bounce");
                 session.Tick(.002f);
                 var gain = player.Survival.LifeIcons.Gain;
+                int rewardSlot = gain.Slot;
                 Check(gain.Active == rewarded && player.Survival.Lives == lives + (rewarded ? 1 : 0),
                     "Only the successful mini-game starts the extra-life handoff");
                 if (rewarded)
@@ -270,6 +274,9 @@ namespace CandyCruisers.Editor
                 }
                 session.Tick(10); player.Survival.TickSurvival(10); session.Tick(10);
                 Check(arrivals == 1 && player.Survival.Lives == lives + (rewarded ? 1 : 0), "The next wave and life award complete exactly once");
+                if (rewarded)
+                    Check(player.Survival.Hit(true) && player.Survival.LifeIcons.ConsumedSlot == rewardSlot,
+                        "The next jump spends the same leftmost slot the reward filled");
             });
         }
 

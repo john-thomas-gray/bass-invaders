@@ -56,6 +56,7 @@ namespace CandyCruisers.Editor
                 if (stage < 3 && session.IsPaused) session.Resume();
                 if (stage == 0)
                 {
+                    if (session.Warning.Active) session.MenuInput.HandleKey(KeyCode.Space);
                     session.PresentationPreview = true;
                     session.LevelCatalog = null;
                     DeveloperOptions.PlayerInvincible = true;
@@ -68,7 +69,7 @@ namespace CandyCruisers.Editor
                     EditorApplication.timeSinceStartup - changed > 2)
                 {
                     MagicPowerChecks.Run();
-                    PlayfieldFrameChecks.RunColorChecks();
+                    using (new PaletteCheckSettings()) PlayfieldFrameChecks.RunColorChecks();
                     var enemies = grid.GetComponentsInChildren<GridEnemy>();
                     grid.GetComponent<EnemyGridMovement>().enabled = false;
                     foreach (var enemy in enemies)
@@ -76,7 +77,7 @@ namespace CandyCruisers.Editor
                         enemy.GetComponent<EnemyAbilities>().Suspended = true;
                         Check(grid.SetColor(enemy.Id, EnemyColor.Red), "Prepare a surviving color");
                     }
-                    var colors = EnemyPalette.Colors.Where(color => color != EnemyColor.Red).ToArray();
+                    var colors = GamePalette.Colors.Where(color => color != EnemyColor.Red).ToArray();
                     for (int i = 0; i < colors.Length; i++)
                         Check(grid.SetColor(enemies[i].Id, colors[i]), "Prepare each color-clear bar");
                     for (int i = 0; i < colors.Length; i++) grid.Combat.ClearMatchingChain(enemies[i].Id, colors[i]);
@@ -145,7 +146,7 @@ namespace CandyCruisers.Editor
                 yield return new WaitForEndOfFrame();
                 yield return new WaitForEndOfFrame();
                 normal = ScreenCapture.CaptureScreenshotAsTexture();
-                CheckHudGrowth(powered, normal, session, scale);
+                CheckHudGrowth(powered, normal, player, scale);
                 var first = powered.GetPixels32();
                 var second = normal.GetPixels32();
                 foreach (var rect in new[] { rectangles.Clock, rectangles.Metronome })
@@ -186,15 +187,17 @@ namespace CandyCruisers.Editor
             }
         }
 
-        private static void CheckHudGrowth(Texture2D powered, Texture2D normal, GameSession session, float scale)
+        private static void CheckHudGrowth(Texture2D powered, Texture2D normal, PlayerMovement player, float scale)
         {
             var camera = Camera.main;
             var left = camera.WorldToScreenPoint(new Vector3(-3, 5.3f));
             var right = camera.WorldToScreenPoint(new Vector3(3, 5.3f));
             float x = left.x / scale + 10, y = (Screen.height - left.y) / scale;
             int viewHeight = Mathf.RoundToInt(camera.pixelHeight / scale);
-            var icon = PlayerLifeIcons.IconRect(PlayerLifeIcons.RowRect(x, y, viewHeight), 0);
-            var lifeArea = new Rect(icon.center - icon.size * .9f, icon.size * 1.8f);
+            var header = new GameplayHud.HeaderLayout(x, y, (right.x - left.x) / scale - 20, viewHeight,
+                player.Survival.ExtraLives);
+            float peak = PlayerLifeIcons.BeatScale(0) * MagicPowerPresentation.TextGrowthScale(GamePalette.Colors.Count, 0);
+            var lifeArea = PlayerLifeIcons.IconRect(header.Lives, 0, peak);
             float progressY = y + PlayerLifeIcons.ProgressOffset(viewHeight);
             var barArea = new Rect(x - 4, progressY - 8, (right.x - left.x) / scale - 12,
                 GameplayHud.LevelProgressBaseHeight + 16);
@@ -206,6 +209,13 @@ namespace CandyCruisers.Editor
                 float ratio = enlarged.height / Mathf.Max(1, resting.height);
                 Check(ratio > 1.22f && ratio < 1.39f,
                     $"Actual life/progress artwork receives the 30 percent bonus: ratio={ratio}, enlarged={enlarged}, normal={resting}");
+                if (i == 0)
+                {
+                    var labels = new Rect(header.Level.x, lifeArea.y, header.Level.width, lifeArea.height);
+                    var text = InkBounds(powered, labels, scale);
+                    Check(Mathf.Abs(text.yMin - enlarged.yMin) <= 2 * scale && Mathf.Abs(text.yMax - enlarged.yMax) <= 2 * scale,
+                        $"The life artwork spans the rendered level and score at peak growth: text={text}, life={enlarged}");
+                }
                 if (i == 1)
                     Check(Mathf.Abs(enlarged.x - resting.x) <= 1 && Mathf.Abs(enlarged.width - resting.width) <= 1 &&
                         Mathf.Abs(enlarged.width - ((right.x - left.x) - 20 * scale)) <= 2,

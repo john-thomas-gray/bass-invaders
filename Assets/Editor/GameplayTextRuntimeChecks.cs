@@ -12,8 +12,9 @@ namespace CandyCruisers.Editor
         private const string Pending = "CandyCruisers.GameplayTextRuntimeChecks";
         private static int stage;
         private static double began, changed;
-        private static readonly float[] Beats = { .5f, 1, .75f, 1.75f, 2.75f };
-        private static readonly string[] Frames = { "rest", "beat", "magic-1", "magic-2", "magic-shot" };
+        private static PaletteCheckSettings palette;
+        private static readonly float[] Beats = { .5f, 1, .75f, 1.75f, 2, 2.5f, 2.75f };
+        private static readonly string[] Frames = { "rest", "beat", "magic-1", "magic-2", "combo-999", "combo-break", "magic-shot" };
         static GameplayTextRuntimeChecks() => EditorApplication.update += Poll;
 
         public static void RunDesktop() => RunSized(1100, 740, false);
@@ -48,6 +49,7 @@ namespace CandyCruisers.Editor
                 var music = session.GetComponent<GameplayMusicPlayer>();
                 if (stage == 0)
                 {
+                    palette ??= new PaletteCheckSettings();
                     session.PresentationPreview = true;
                     if (session.IsPaused) session.Resume();
                     session.LevelCatalog = null; session.StartLevel = 7; session.StartRun();
@@ -57,12 +59,7 @@ namespace CandyCruisers.Editor
                     Time.timeSinceLevelLoad > 1.5f)
                 {
                     session.Progress.RegisterClear(12, false);
-                    for (int i = 0; i < 11; i++)
-                    {
-                        session.Progress.BeginShot();
-                        session.Progress.RegisterShotColor(EnemyColor.Red);
-                        session.Progress.FinishShot(true);
-                    }
+                    ComboLeaderboardBackgroundChecks.AdvanceCombo(session, 11);
                     session.Tick(2);
                     foreach (var presentation in session.GetComponentsInChildren<EnemyPresentation>())
                     { presentation.Tick(2, presentation.GetComponent<GridEnemy>().Color, 0); presentation.enabled = false; }
@@ -92,7 +89,7 @@ namespace CandyCruisers.Editor
                     else
                     {
                         Debug.Log("Gameplay text runtime checks passed: " + (phone ? "simulated phone" : "desktop") +
-                            ", Bungee headings, resting/beat frames, charged colors and active magic shot.");
+                            ", Bungee headings, resting/beat frames, x999, x1 on break, charged colors and active magic shot.");
                         Finish(0);
                     }
                 }
@@ -107,6 +104,21 @@ namespace CandyCruisers.Editor
             typeof(PlayerCombat).GetProperty("MagicCharges").SetValue(player.Combat, index >= 2 ? 1 : 0);
             if (index == 4)
             {
+                ComboLeaderboardBackgroundChecks.AdvanceCombo(session, 998);
+                session.Tick(GameplayHud.ComboMilestoneAnimationSeconds);
+                Check(session.Hud.ComboText == "x999", "The box displays a three-digit multiplier");
+            }
+            if (index == 5)
+            {
+                session.Progress.BeginShot();
+                session.Progress.FinishShot(false);
+                session.Tick(ComboBreakAnimation.TravelSeconds);
+                Check(session.Hud.ComboText == "x1" && session.Hud.ComboBreak.Multiplier == 999,
+                    "The box resets while the lost multiplier travels to the center");
+            }
+            if (index == 6)
+            {
+                session.Hud.ComboBreak.Tick(ComboBreakAnimation.Duration);
                 Check(player.Tongue.TryFire(EnemyColor.Green, 1, true), "Preview starts an active magic shot");
                 typeof(PlayerCombat).GetProperty("MagicCharges").SetValue(player.Combat, 0);
             }
@@ -128,16 +140,20 @@ namespace CandyCruisers.Editor
             if (index >= 2)
             {
                 var edge = frame.GetComponent<LineRenderer>().startColor;
+                // The border flashes white on the beat, then matches the text on the offbeat.
                 // LineRenderer stores its colors at eight-bit precision.
-                Check(Mathf.Abs(edge.r - session.Hud.GameplayTextColor.r) < .005f &&
-                    Mathf.Abs(edge.g - session.Hud.GameplayTextColor.g) < .005f &&
-                    Mathf.Abs(edge.b - session.Hud.GameplayTextColor.b) < .005f, "Magic text and border share the same hue: frame " +
+                var expected = onBeat ? Color.white : session.Hud.GameplayTextColor;
+                Check(Mathf.Abs(edge.r - expected.r) < .005f &&
+                    Mathf.Abs(edge.g - expected.g) < .005f &&
+                    Mathf.Abs(edge.b - expected.b) < .005f, "Magic border follows the beat: frame " +
                     index + ", fleet " + session.Fleet.Count + ", edge " + edge + ", text " + session.Hud.GameplayTextColor);
             }
         }
 
         private static void Finish(int code)
         {
+            palette?.Dispose();
+            palette = null;
             Time.timeScale = 1;
             GameSession.ForceMobileMenuForTests = false;
             GameplayFraming.ForceIphoneNotchOffsetForTests = false;

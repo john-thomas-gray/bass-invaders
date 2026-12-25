@@ -145,7 +145,7 @@ Transform:
   m_GameObject: {fileID: 90618262}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: -0, y: -0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -309,6 +309,8 @@ MonoBehaviour:
   spinDegreesPerLevel: 1.25
   levelCrossFadeSeconds: 1.2
   wavePulseSeconds: 1.2
+  hitShakeStrength: 1.06
+  hitShakeDuration: 0.19
 --- !u!20 &242020927
 Camera:
   m_ObjectHideFlags: 0
@@ -1176,7 +1178,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CandyCruisers.EnemyGrid
   spacing: 0.75
-  retreatStepSeconds: 0.15
   missilePrefab: {fileID: 3598612984875198622, guid: 11fe021d5dd1f4a079e34ff5e1c42435, type: 3}
   shieldSprite: {fileID: 21300000, guid: b6344387e972940e7904b6a66edf30d2, type: 3}
 --- !u!114 &1463775471
@@ -2053,7 +2054,7 @@ Transform:
   m_GameObject: {fileID: 2064859521}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: -0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -2205,7 +2206,7 @@ Transform:
   m_GameObject: {fileID: 2083057521}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 0, y: -0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

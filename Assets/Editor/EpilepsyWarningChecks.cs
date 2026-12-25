@@ -98,8 +98,10 @@ namespace CandyCruisers.Editor
                         var metronome = MetronomeSettings.VisualEnabled;
                         Check(session.MenuInput.ActivateTouch(point), "Both buttons consume pointer input");
                         CheckDismissed();
-                        Check(MetronomeSettings.VisualEnabled == metronome,
-                            "Neither choice changes the visual effects setting");
+                        var flicker = new FlickerSettings { enabled = true };
+                        Check(OpeningWarning.FlickerDisabled == disable &&
+                            (flicker.SampleAt(.5) == Vector2.one) == disable && MetronomeSettings.VisualEnabled == metronome,
+                            "Disable Flashing Effects suppresses texture flicker and leaves the metronome alone");
                     }
                 }
             }

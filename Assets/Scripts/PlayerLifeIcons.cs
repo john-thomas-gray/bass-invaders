@@ -14,7 +14,6 @@ namespace CandyCruisers
         public bool LossHandedOff { get; private set; }
         public float LossRotation => LossFlips ? -360 * Mathf.SmoothStep(0, 1,
             Mathf.Clamp01((Age - AnticipationSeconds) / (ApexSeconds - AnticipationSeconds))) : 0;
-        private const int LayoutSlots = PlayerSurvival.MaxExtraLives;
         public int ConsumedSlot { get; private set; } = -1;
         public bool Active => ConsumedSlot >= 0;
         public bool Started => Active && Age > 0;
@@ -62,23 +61,23 @@ namespace CandyCruisers
         }
 
         public static float BeatScale(float beat) => 1 + .09f * GameplayMusicPlayer.BeatPulse(beat);
-        public const float SizeScale = 1.3f;
-        public static Rect RowRect(float x, float y, int viewHeight, float availableWidth = float.PositiveInfinity)
-        {
-            float size = (viewHeight < 400 ? 10 : viewHeight < 600 ? 14 : 18) * SizeScale;
-            float center = viewHeight < 400 ? 46 : 50;
-            float pitch = size * 1.09f * MagicPowerPresentation.TextGrowthScale(EnemyPalette.Colors.Count, 0) + 4;
-            return new Rect(x + 2, y + center - size / 2, Mathf.Max(1, Mathf.Min(pitch * LayoutSlots, availableWidth - 2)), size);
-        }
+        // The departing spare still needs its original slot until the jump finishes.
+        public int SlotCount(int extraLives) => Mathf.Max(extraLives, ConsumedSlot + 1);
+
+        // The neutral slime (including eyes) is .64 wide by .495 tall. Fit keeps the
+        // artwork's own proportions inside this slightly wider frame.
+        private const float FrameAspect = 1.3f;
+        internal const float SlotGap = 4;
+        internal static float PeakWidthPerHeight => FrameAspect * BeatScale(0) *
+            MagicPowerPresentation.TextGrowthScale(GamePalette.Colors.Count, 0);
+        internal static float SlotWidth(float height) => height * PeakWidthPerHeight + SlotGap;
         public static float ProgressOffset(int viewHeight) => viewHeight < 400 ? 68 : viewHeight < 600 ? 76 : 78;
         public static Rect IconRect(Rect row, int slot, float scale = 1)
         {
-            float cell = row.width / LayoutSlots;
-            float peakGrowth = 1.09f * MagicPowerPresentation.TextGrowthScale(EnemyPalette.Colors.Count, 0);
-            float size = Mathf.Min(20 * SizeScale, Mathf.Min(row.height, Mathf.Max(1, (cell - 4) / peakGrowth)));
-            var center = new Vector2(row.x + cell * (slot + .5f), row.center.y);
-            size *= scale;
-            return new Rect(center.x - size / 2, center.y - size / 2, size, size);
+            // Slot zero stays on the right. New spares arrive and depart on the left.
+            var center = new Vector2(row.xMax - SlotWidth(row.height) * (slot + .5f), row.center.y);
+            var size = new Vector2(FrameAspect, 1) * (row.height * scale);
+            return new Rect(center - size / 2, size);
         }
 
         public static Rect CapFlipDisplayRect(Rect rect, float progress, Rect field, float growth = 1)
@@ -155,7 +154,7 @@ namespace CandyCruisers
         {
             if (camera == null) return new Rect(0, 0, width, height);
             float inset = PlayfieldFrame.BoundaryLineWidth * PlayfieldFrame.InnerEdgePeakScale *
-                MagicPowerPresentation.TextGrowthScale(EnemyPalette.Colors.Count, 0) * .5f;
+                MagicPowerPresentation.TextGrowthScale(GamePalette.Colors.Count, 0) * .5f;
             var lo = camera.WorldToViewportPoint(new Vector3(-PlayerMovement.HalfWidth + inset,
                 -GameplayFraming.PlayfieldBoundaryTopY + inset));
             var hi = camera.WorldToViewportPoint(new Vector3(PlayerMovement.HalfWidth - inset,
@@ -189,14 +188,11 @@ namespace CandyCruisers
 #endif
             float scale = GameSession.GuiScaleFor(mobile, camera.pixelWidth, camera.pixelHeight);
             float width = camera.pixelWidth / scale, height = camera.pixelHeight / scale;
-            var left = camera.WorldToViewportPoint(new Vector3(-3, 5.3f));
-            var right = camera.WorldToViewportPoint(new Vector3(3, 5.3f));
             var session = player.Music != null ? player.Music.GetComponent<GameSession>() : null;
-            float textWidth = (right.x - left.x) * width - 20 - (session != null && session.Hud.PauseButtonVisible ? 54 : 0);
-            var row = GameplayHud.GameplayLifeRowRect(left.x * width + 10, (1 - left.y) * height, textWidth,
-                Mathf.RoundToInt(height));
+            var header = GameplayHud.HeaderLayout.FromViewport(camera, width, height, SlotCount(player.Survival.ExtraLives),
+                session != null && session.Hud.PauseButtonVisible);
             var destination = PlayerRect(player, width, height);
-            var apex = LossDisplayRect(IconRect(row, Mathf.Max(0, ConsumedSlot)), destination, ApexProgress, width / 2,
+            var apex = LossDisplayRect(IconRect(header.Lives, Mathf.Max(0, ConsumedSlot)), destination, ApexProgress, width / 2,
                 LossPlayfieldRect(camera, width, height));
             var playerPoint = camera.WorldToViewportPoint(player.transform.position);
             var rootOffset = new Vector2(playerPoint.x * width, (1 - playerPoint.y) * height) - destination.center;
@@ -229,7 +225,7 @@ namespace CandyCruisers
         public void Draw(PlayerMovement player, Rect row, float opacity, float screenWidth, float screenHeight, float growth = 1)
         {
             Rect destination = PlayerRect(player, screenWidth, screenHeight);
-            var color = player.Combat.AccentColor;
+            var color = player.Combat.AccentFor(PaletteCategory.LifeIndicators);
             for (int slot = 0; slot < PlayerSurvival.MaxExtraLives; slot++)
             {
                 bool consuming = Active && slot == ConsumedSlot;
@@ -248,7 +244,7 @@ namespace CandyCruisers
                         ? CapFlipDisplayRect(rect, Choreography.FlipProgress, field, growth)
                         : ConstrainLossRect(rect, field, growth: growth);
                     DrawGrowing(artwork, rect, color, opacity, growth, Choreography.Lean, Choreography.FlipAngle,
-                        Choreography.FlipVerticalScale);
+                        Choreography.FlipVerticalScale, row.height * PeakWidthPerHeight);
                 }
             }
             if (Gain.Outgoing)
@@ -269,10 +265,22 @@ namespace CandyCruisers
         }
 
         private static void DrawGrowing(LifeSlimeArtwork artwork, Rect rect, Color color, float opacity, float growth,
-            float lean = 0, float rotation = 0, float verticalScale = 1)
+            float lean = 0, float rotation = 0, float verticalScale = 1, float slotWidth = 0)
         {
+            rect = PaletteGui.Shift(rect, PaletteCategory.LifeIndicators);
             var previous = GUI.matrix;
             GUI.matrix = MagicPowerPresentation.ElementMatrix(previous, rect, growth);
+            // Apply the deformation outside Fit so every part, including the eyes, follows the same transform.
+            var scale = GamePalette.SquashScale(PaletteCategory.LifeIndicators);
+            if (scale != Vector2.one)
+            {
+                if (slotWidth > 0)
+                {
+                    scale.x = Mathf.Min(scale.x, Mathf.Max(1, slotWidth / Mathf.Max(.001f, rect.width * growth)));
+                    scale.y = Mathf.Min(scale.y, Mathf.Max(1, slotWidth / Mathf.Max(.001f, FrameAspect * rect.height * growth)));
+                }
+                GUI.matrix *= PaletteGui.Transform(rect.center, scale);
+            }
             try { artwork.Draw(rect, color, opacity, lean, rotation, verticalScale); }
             finally { GUI.matrix = previous; }
         }

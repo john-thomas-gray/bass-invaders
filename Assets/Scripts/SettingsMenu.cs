@@ -3,6 +3,95 @@ using UnityEngine;
 
 namespace CandyCruisers
 {
+    // Only transform the painted controls. Mouse, touch and keyboard events use the original layout.
+    internal static class PaletteGui
+    {
+        private static readonly GUIContent Measurement = new GUIContent();
+
+        public static Matrix4x4 Transform(Vector2 pivot, Vector2 scale, Vector2 offset = default)
+        {
+            if (scale == Vector2.one && offset == Vector2.zero) return Matrix4x4.identity;
+            return Matrix4x4.TRS(pivot - Vector2.Scale(pivot, scale) + offset, Quaternion.identity,
+                new Vector3(scale.x, scale.y, 1));
+        }
+
+        public static Rect Shift(Rect rect, PaletteCategory category)
+        {
+            rect.position += GamePalette.ShakePixels(category);
+            return rect;
+        }
+
+        public static void Label(Rect rect, string text, GUIStyle style, PaletteCategory category = PaletteCategory.Text)
+        {
+            var scale = GamePalette.SquashScale(category);
+            var offset = GamePalette.ShakePixels(category);
+            if (Event.current.type != EventType.Repaint || scale == Vector2.one && offset == Vector2.zero)
+            {
+                GUI.Label(rect, text, style);
+                return;
+            }
+            // Keep long song names and settings captions inside their allotted width.
+            if (scale.x > 1)
+            {
+                Measurement.text = text;
+                scale.x = Mathf.Min(scale.x, Mathf.Max(1, rect.width / Mathf.Max(1, style.CalcSize(Measurement).x)));
+            }
+            var pivot = rect.center;
+            int alignment = (int)style.alignment % 3;
+            if (alignment == 0) pivot.x = rect.xMin;
+            if (alignment == 2) pivot.x = rect.xMax;
+            var previous = GUI.matrix;
+            GUI.matrix = previous * Transform(pivot, scale, offset);
+            try { GUI.Label(rect, text, style); }
+            finally { GUI.matrix = previous; }
+        }
+
+        // A built-in button normally draws the caption and face together. Split them only
+        // when animated, so each can follow its own category without compounding the scales.
+        public static bool Button(Rect rect, string text, GUIStyle style, bool interactive = true)
+        {
+            bool separate = Event.current.type == EventType.Repaint &&
+                (GamePalette.SquashScale(PaletteCategory.Menu) != Vector2.one ||
+                 GamePalette.SquashScale(PaletteCategory.Text) != Vector2.one ||
+                 GamePalette.ShakeOffset(PaletteCategory.Menu) != Vector2.zero ||
+                 GamePalette.ShakeOffset(PaletteCategory.Text) != Vector2.zero);
+            var face = separate ? GamePalette.SquashRect(rect, PaletteCategory.Menu) : rect;
+            var caption = separate ? string.Empty : text;
+            bool clicked = false;
+            if (interactive) clicked = GUI.Button(face, caption, style);
+            else GUI.Box(face, caption, style);
+            if (!separate) return clicked;
+            var previous = GUI.backgroundColor;
+            GUI.backgroundColor = Color.clear;
+            try { Label(rect, text, style); }
+            finally { GUI.backgroundColor = previous; }
+            return clicked;
+        }
+    }
+
+    // Button faces and captions share GUI.color. Tint the two channels separately
+    // and restore both before the next screen draws.
+    internal readonly struct MenuControlTint : System.IDisposable
+    {
+        private readonly Color background, content;
+
+        public MenuControlTint(Color source, bool allowFlicker = true)
+        {
+            background = GUI.backgroundColor;
+            content = GUI.contentColor;
+            GUI.backgroundColor = allowFlicker ? GamePalette.Tint(source, PaletteCategory.Menu) :
+                GamePalette.StaticTint(source, PaletteCategory.Menu);
+            GUI.contentColor = allowFlicker ? GamePalette.Tint(source, PaletteCategory.Text) :
+                GamePalette.StaticTint(source, PaletteCategory.Text);
+        }
+
+        public void Dispose()
+        {
+            GUI.backgroundColor = background;
+            GUI.contentColor = content;
+        }
+    }
+
     public sealed class SettingsMenu
     {
         private readonly GameSession session;
@@ -185,25 +274,27 @@ namespace CandyCruisers
 
         private void DrawMetronomeMenuButton()
         {
+            using var tint = new MenuControlTint(Color.white);
             var rect = MetronomeMenuButtonRect(new Vector2(Screen.width, Screen.height), Screen.safeArea, GuiScale, MobileMenuActive);
             var style = new GUIStyle(GUI.skin.button) { font = ComboFont, fontSize = 16 };
             while (style.fontSize > 9 && style.CalcSize(new GUIContent("Settings")).x > rect.width - 8) style.fontSize--;
-            GUI.Box(rect, "Settings", style);
+            PaletteGui.Button(rect, "Settings", style, interactive: false);
         }
 
         private void DrawMetronomeMenu()
         {
             if (SoundEffectsOpen) { DrawSoundEffectsMenu(); return; }
             var previous = GUI.color;
-            GUI.color = new Color(0, 0, 0, .94f);
+            GUI.color = GamePalette.Tint(new Color(0, 0, 0, .94f), PaletteCategory.Menu);
             GUI.DrawTexture(new Rect(0, 0, GuiWidth, GuiHeight), Texture2D.whiteTexture);
             var panel = MetronomeMenuRect(new Vector2(Screen.width, Screen.height), Screen.safeArea, GuiScale, MobileMenuActive);
             GUI.color = Color.white;
-            GUI.Box(panel, "");
+            using var tint = new MenuControlTint(Color.white);
+            GUI.Box(GamePalette.SquashRect(panel, PaletteCategory.Menu), "");
             var heading = new GUIStyle(GUI.skin.label) { font = ComboFont, fontSize = 20, alignment = TextAnchor.MiddleCenter };
             var title = new Rect(panel.x + 12, panel.y + 10, panel.width - 24, 30);
             GameplayHud.FitGameplayText(heading, "SETTINGS", title);
-            GUI.Label(title, "SETTINGS", heading);
+            PaletteGui.Label(title, "SETTINGS", heading);
             string[] labels = { "Voice metronome: " + (MetronomeSettings.VoiceEnabled ? "ON" : "OFF"),
                 "Visual metronome: " + (MetronomeSettings.VisualEnabled ? "ON" : "OFF"),
                 "Round clock: " + (MetronomeSettings.RoundClockEnabled ? "ON" : "OFF"),
@@ -218,14 +309,15 @@ namespace CandyCruisers
         private void DrawSoundEffectsMenu()
         {
             var previous = GUI.color;
-            GUI.color = new Color(0, 0, 0, .94f);
+            GUI.color = GamePalette.Tint(new Color(0, 0, 0, .94f), PaletteCategory.Menu);
             GUI.DrawTexture(new Rect(0, 0, GuiWidth, GuiHeight), Texture2D.whiteTexture);
             GUI.color = Color.white;
+            using var tint = new MenuControlTint(Color.white);
             var layout = SongMenuLayout;
             ChangeSoundEffectPage(0, layout.Rows);
-            GUI.Box(layout.Panel, "");
+            GUI.Box(GamePalette.SquashRect(layout.Panel, PaletteCategory.Menu), "");
             var heading = new GUIStyle(GUI.skin.label) { font = ComboFont, fontSize = 20, alignment = TextAnchor.MiddleCenter };
-            GUI.Label(new Rect(layout.Panel.x, layout.Panel.y + 10, layout.Panel.width, 30), "SFX", heading);
+            PaletteGui.Label(new Rect(layout.Panel.x, layout.Panel.y + 10, layout.Panel.width, 30), "SFX", heading);
             int start = soundEffectPage * layout.Rows;
             for (int row = 0; row < layout.Rows && start + row < MenuSoundEffects.Length; row++)
             {
@@ -244,7 +336,7 @@ namespace CandyCruisers
         {
             var style = new GUIStyle(GUI.skin.button) { fontSize = 18 };
             while (style.fontSize > 10 && style.CalcSize(new GUIContent(label)).x > rect.width - 12) style.fontSize--;
-            GUI.Box(rect, label, style);
+            PaletteGui.Button(rect, label, style, interactive: false);
         }
 
     }

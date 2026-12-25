@@ -70,7 +70,7 @@ namespace CandyCruisers.Editor
                         presentation.Tick(.06f, EnemyColor.Purple, 0);
                         Check(purple.Visuals.Body.color == Color.white, "Summon flash holds white long enough to read");
                         presentation.Tick(EnemyPresentation.SummonFlashSeconds, EnemyColor.Purple, 0);
-                        Check(purple.Visuals.Body.color == EnemyPalette.Get(EnemyColor.Purple) &&
+                        Check(purple.Visuals.Body.color == GamePalette.Get(EnemyColor.Purple) &&
                             halo.All(line => !line.enabled) && purple.Visuals.Body.transform.localScale == scale,
                             "Summon flash fades to Purple without changing geometry");
                         var ability = purple.GetComponent<EnemyAbilities>();
@@ -348,7 +348,7 @@ namespace CandyCruisers.Editor
                     Check(portal != null && portal.SpawnColor == color, "A portal advertises a reserved spawn color from its first frame");
                     var line = portal.GetComponent<LineRenderer>();
                     var initial = line.startColor;
-                    Check(PortalTintMatches(initial, Color.Lerp(EnemyPalette.Get(EnemyColor.Purple), Color.white, .25f)),
+                    Check(PortalTintMatches(initial, Color.Lerp(GamePalette.Get(EnemyColor.Purple), Color.white, .25f)),
                         "The portal starts Purple before fading toward its reserved spawn color");
                     portal.SetProgress(.5f);
                     Check(PortalTintMatches(line.startColor, initial), "The portal remains Purple through the first half of its animation");
@@ -358,12 +358,12 @@ namespace CandyCruisers.Editor
                         progress = Mathf.Min(.725f, progress + 1f / frameRate);
                         portal.SetProgress(progress);
                     }
-                    Check(PortalTintMatches(line.startColor, Color.Lerp(initial, EnemyPalette.Get(color), .5f)),
+                    Check(PortalTintMatches(line.startColor, Color.Lerp(initial, GamePalette.Get(color), .5f)),
                         "Portal color reaches the smooth halfway blend halfway through the delayed fade to the 95% deadline at every frame rate");
                     portal.SetProgress(.95f);
-                    Check(PortalTintMatches(line.startColor, EnemyPalette.Get(color)), "The portal fully matches its spawn color at 95%");
+                    Check(PortalTintMatches(line.startColor, GamePalette.Get(color)), "The portal fully matches its spawn color at 95%");
                     portal.SetProgress(.98f);
-                    Check(PortalTintMatches(line.startColor, EnemyPalette.Get(color)), "The committed spawn tint holds until materialization");
+                    Check(PortalTintMatches(line.startColor, GamePalette.Get(color)), "The committed spawn tint holds until materialization");
                     var summoned = spawner.CompleteSummon(portal);
                     Check(summoned != null && summoned.Color == color && portal.Dispersing,
                         "The materialized enemy always matches the advertised portal color");
@@ -415,7 +415,7 @@ namespace CandyCruisers.Editor
                             "The portal continues through beat three with an updated target color");
                         portal.SetProgress(.95f);
                         Check(portal.SpawnColor == EnemyColor.Purple &&
-                            PortalTintMatches(portal.GetComponent<LineRenderer>().startColor, EnemyPalette.Get(EnemyColor.Purple)),
+                            PortalTintMatches(portal.GetComponent<LineRenderer>().startColor, GamePalette.Get(EnemyColor.Purple)),
                             "An early palette change finishes retargeting the portal by the original 95% deadline");
                         music.PreviewTime = 180 / tempo;
                         ability.Tick(0);

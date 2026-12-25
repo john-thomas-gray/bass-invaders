@@ -6,6 +6,8 @@ namespace CandyCruisers
     public sealed class PlayerSurvival
     {
         private readonly PlayerMovement player;
+        private GameSession Session => player.Grid != null ? player.Grid.GetComponent<GameSession>() : null;
+        private bool ReplacingLastTestLife => replacementJump && ExtraLives == 0 && Session?.PaletteTest != null;
 
         internal PlayerSurvival(PlayerMovement player) => this.player = player;
 
@@ -138,7 +140,7 @@ namespace CandyCruisers
         private void BeginRewardHandoff(int slot, int count, float flightDuration, float entranceDuration)
         {
             var visuals = CharacterVisuals.Ensure(player.gameObject);
-            LifeIcons.BeginRewardHandoff(slot, visuals.HitBounds, player.Combat.AccentColor, flightDuration, entranceDuration, count);
+            LifeIcons.BeginRewardHandoff(slot, visuals.HitBounds, player.Combat.AccentFor(PaletteCategory.LifeIndicators), flightDuration, entranceDuration, count);
             ClearRecoveryCue();
             PrepareReplacementEntrance(visuals);
         }
@@ -163,7 +165,7 @@ namespace CandyCruisers
 
         public void TickLifeRewardHandoff(float seconds)
         {
-            if (!LifeIcons.Gain.Active || player.Grid != null && player.Grid.GetComponent<GameSession>()?.IsPaused == true) return;
+            if (!LifeIcons.Gain.Active || Session?.IsPaused == true) return;
             if (recoveryCue != null) recoveryCue.Tick(seconds);
             LifeIcons.Tick(seconds, player.Music);
             LifeIcons.Gain.Tick(seconds);
@@ -193,7 +195,7 @@ namespace CandyCruisers
             var lower = camera.WorldToScreenPoint(entranceLandingBounds.min);
             var upper = camera.WorldToScreenPoint(entranceLandingBounds.max);
             var landing = Rect.MinMaxRect(lower.x, Screen.height - upper.y, upper.x, Screen.height - lower.y);
-            var session = player.Grid != null ? player.Grid.GetComponent<GameSession>() : null;
+            var session = Session;
             float rightEdge = session != null && session.Border != null
                 ? session.Border.InteriorGuiRect(camera, 1, Screen.height).xMax
                 : camera.WorldToScreenPoint(new Vector3(PlayerMovement.HalfWidth, 0, 0)).x;
@@ -210,6 +212,7 @@ namespace CandyCruisers
         {
             if (DeveloperOptions.PlayerInvincible) return false;
             if (ControlsLocked || FatallyDefeated || !Alive || (!ignoreInvulnerability && Invulnerable)) return false;
+            if (ReplacingLastTestLife) return false;
             player.GetComponent<PlayerShockVisual>()?.ResetEffect();
             CharacterVisuals.Ensure(player.gameObject).ResetJumpPose();
             player.Grid?.ResetColorClearStreak();
@@ -261,7 +264,7 @@ namespace CandyCruisers
 
         public void TickSurvival(float seconds)
         {
-            if (FatallyDefeated || player.Grid != null && player.Grid.GetComponent<GameSession>()?.IsPaused == true) return;
+            if (FatallyDefeated || Session?.IsPaused == true) return;
             seconds = Mathf.Max(0, seconds);
             LifeIcons.Tick(seconds, player.Music);
             if (LifeIcons.Gain.Active) return;
@@ -291,6 +294,8 @@ namespace CandyCruisers
                     {
                         if (TryPlaceRespawn())
                         {
+                            // Refill the empty slot on landing without playing a life reward.
+                            if (ReplacingLastTestLife) Lives++;
                             replacementJump = false;
                             CharacterVisuals.Ensure(player.gameObject).BeginLanding(waitingForLanding ? 0 :
                                 Mathf.Max(0, recoveryElapsed - PlayerLifeIcons.Duration));

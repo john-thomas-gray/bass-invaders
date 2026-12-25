@@ -296,7 +296,7 @@ namespace CandyCruisers.Editor
                 var order = new List<EnemyColor> { EnemyColor.Blue, EnemyColor.Red, EnemyColor.Green };
                 wave.Begin(order, holdDuration: 2, beatDurations: new[] { .5f, .5f, .5f },
                     order: FullSetCelebration.BarOrder.ClearOrder, buildupDurations: new[] { 2f, 2f, 2f });
-                Check(order.All(color => wave.IlluminationFor(color) == 0) && wave.Color == EnemyPalette.Get(EnemyColor.Blue),
+                Check(order.All(color => wave.IlluminationFor(color) == 0) && wave.Color == GamePalette.Get(EnemyColor.Blue),
                     "Four-beat buildup starts from normal bar brightness and accents the first bar");
                 for (int i = 0; i < Mathf.RoundToInt(1.25f / frame); i++) wave.Tick(frame);
                 float first = wave.IlluminationFor(EnemyColor.Blue), second = wave.IlluminationFor(EnemyColor.Red),
@@ -308,7 +308,7 @@ namespace CandyCruisers.Editor
                 wave.Tick(2 - Mathf.RoundToInt(1.25f / frame) * frame + .001f);
                 Check(!wave.Waiting && wave.IlluminationFor(EnemyColor.Blue) == 1 &&
                     wave.IlluminationFor(EnemyColor.Red) > second && wave.IlluminationFor(EnemyColor.Green) > third &&
-                    wave.NextBarColor == EnemyColor.Red && wave.Color != EnemyPalette.Get(EnemyColor.Red),
+                    wave.NextBarColor == EnemyColor.Red && wave.Color != GamePalette.Get(EnemyColor.Red),
                     "First bar jumps while later buildups continue and the accent begins easing to the next color");
                 wave.Tick(10);
                 Check(order.All(color => !wave.IsNextBar(color) && wave.IlluminationFor(color) == 0),
@@ -341,28 +341,28 @@ namespace CandyCruisers.Editor
                 var wave = new FullSetCelebration();
                 wave.Begin(order, holdDuration: 1.5f, beatDurations: new[] { 1f, 1f, 1f }, order: FullSetCelebration.BarOrder.ClearOrder);
                 wave.Tick(1.5f);
-                Check(wave.NextBarColor == EnemyColor.Red && wave.Color == EnemyPalette.Get(EnemyColor.Blue),
+                Check(wave.NextBarColor == EnemyColor.Red && wave.Color == GamePalette.Get(EnemyColor.Blue),
                     "The cue changes immediately but the displayed color stays continuous at the jump boundary");
                 float elapsed = 0;
                 while (elapsed < .1f - .000001f)
                 {
                     float step = Mathf.Min(frame, .1f - elapsed); wave.Tick(step); elapsed += step;
                 }
-                var expected = Color.Lerp(EnemyPalette.Get(EnemyColor.Blue), EnemyPalette.Get(EnemyColor.Red), .5f);
+                var expected = Color.Lerp(GamePalette.Get(EnemyColor.Blue), GamePalette.Get(EnemyColor.Red), .5f);
                 Check(ColorDistance(wave.Color, expected) < .0001f, "Celebration accents ease through the midpoint at every frame rate");
                 var held = wave.Color; wave.Tick(0); wave.Tick(-1);
                 Check(wave.Color == held, "Pause freezes the shared celebration tint");
                 wave.Tick(.1f);
-                Check(ColorDistance(wave.Color, EnemyPalette.Get(EnemyColor.Red)) < .0001f,
+                Check(ColorDistance(wave.Color, GamePalette.Get(EnemyColor.Red)) < .0001f,
                     "The short ease reaches the exact next-bar color");
                 wave.Tick(10);
-                Check(wave.Color == EnemyPalette.Get(EnemyColor.Green), "Long frames settle on the correct final color");
+                Check(wave.Color == GamePalette.Get(EnemyColor.Green), "Long frames settle on the correct final color");
                 wave.Reset(); Check(wave.Color == Color.white, "Reset clears the celebration tint");
             }
             var fast = new FullSetCelebration();
             fast.Begin(order, holdDuration: .5f, beatDurations: new[] { .05f, .05f, .05f }, order: FullSetCelebration.BarOrder.ClearOrder);
             fast.Tick(.55f);
-            Check(ColorDistance(fast.Color, EnemyPalette.Get(EnemyColor.Red)) < .0001f,
+            Check(ColorDistance(fast.Color, GamePalette.Get(EnemyColor.Red)) < .0001f,
                 "An unusually short bar interval finishes its ease before the following color starts");
         }
 

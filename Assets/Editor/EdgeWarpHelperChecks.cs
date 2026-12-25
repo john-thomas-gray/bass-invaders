@@ -31,7 +31,7 @@ namespace CandyCruisers.Editor
                 Tick(.1f);
                 Check(!Visible(), "Helper stays hidden away from edges");
                 SetX(2.5f);
-                player.Combat.SetCelebrationColor(EnemyPalette.Get(EnemyColor.Blue));
+                player.Combat.SetCelebrationColor(GamePalette.Get(EnemyColor.Blue));
                 Tick(.1f);
                 Check(Visible() && Arrow().sprite.name == "arrow_0" && !Arrow().flipX &&
                     Arrow().color.a > 0 && Arrow().color.a < 1, "Right arrow fades in using supplied art");
@@ -39,7 +39,7 @@ namespace CandyCruisers.Editor
                 Check(tint == new Color(player.Combat.AccentColor.r, player.Combat.AccentColor.g, player.Combat.AccentColor.b, tint.a),
                     "Arrow uses the player accent color while fading in");
                 float start = Arrow().transform.position.x;
-                player.Combat.SetCelebrationColor(EnemyPalette.Get(EnemyColor.Red));
+                player.Combat.SetCelebrationColor(GamePalette.Get(EnemyColor.Red));
                 Tick(.4f);
                 Check(Arrow().color == player.Combat.AccentColor, "Visible arrow updates to the new accent color");
                 Check(Arrow().transform.position.x > start && Arrow().color.a == 1, "Arrow moves outward and reaches full opacity");

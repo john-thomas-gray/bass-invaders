@@ -26,6 +26,19 @@ namespace CandyCruisers
         [SerializeField, Min(0f)] private float spinDegreesPerLevel = 1.25f;
         [SerializeField, Min(0.01f)] private float levelCrossFadeSeconds = 1.2f;
         [SerializeField, Min(0.01f)] private float wavePulseSeconds = 1.2f;
+        [Header("Screen Shake")]
+
+        [SerializeField, Range(0f, 3f)]
+        private float hitShakeStrength = 1f;
+
+        [SerializeField, Range(.01f, 3f)]
+        private float hitShakeDuration = .20f;
+
+        private Vector3 cameraBeforeShake;
+        private Vector3 borderBeforeShake;
+
+        private PlayfieldFrame shakenBorder;
+        private bool shakeApplied;
         private Camera view;
         private GameSession session;
         private GameSession subscribedSession;
@@ -54,8 +67,14 @@ namespace CandyCruisers
         private void OnEnable() => Refresh();
         private void OnDisable()
         {
+            RestoreShake();
+
             BindSession(null);
-            if (view != null && cameraHomeCaptured) view.transform.position = cameraHome;
+
+            if (view != null && cameraHomeCaptured)
+            {
+                view.transform.position = cameraHome;
+            }
         }
         private void OnDestroy()
         {
@@ -64,6 +83,78 @@ namespace CandyCruisers
         }
 
         private void LateUpdate() => Background.Tick(Time.deltaTime);
+        private void OnPreCull()
+        {
+            RestoreShake();
+
+            if (!Application.isPlaying ||
+                session == null ||
+                !session.isActiveAndEnabled ||
+                session.IsPaused ||
+                session.Player == null ||
+                session.Border == null ||
+                !session.Border.isActiveAndEnabled)
+            {
+                return;
+            }
+
+            if (session.State != GameSession.RunState.Playing &&
+                session.State != GameSession.RunState.Refilling)
+            {
+                return;
+            }
+
+            var lifeIcons = session.Player.Survival.LifeIcons;
+
+            Vector3 offset = ScreenShake.ForLifeLoss(
+                lifeIcons,
+                hitShakeStrength,
+                hitShakeDuration
+            );
+
+            if (offset == Vector3.zero)
+            {
+                return;
+            }
+
+            // Remember the original positions.
+            shakenBorder = session.Border;
+
+            cameraBeforeShake = transform.position;
+            borderBeforeShake = shakenBorder.transform.position;
+
+            shakeApplied = true;
+
+            // Move the camera and border together.
+            transform.position = cameraBeforeShake + offset;
+            shakenBorder.transform.position = borderBeforeShake + offset;
+
+            shakenBorder.RefreshPlayerClip();
+        }
+
+        private void OnPostRender()
+        {
+            RestoreShake();
+        }
+
+        private void RestoreShake()
+        {
+            if (!shakeApplied)
+            {
+                return;
+            }
+
+            transform.position = cameraBeforeShake;
+
+            if (shakenBorder != null)
+            {
+                shakenBorder.transform.position = borderBeforeShake;
+                shakenBorder.RefreshPlayerClip();
+            }
+
+            shakenBorder = null;
+            shakeApplied = false;
+        }
 
         public void Refresh()
         {
@@ -135,6 +226,8 @@ namespace CandyCruisers
 
         private bool ShouldApplyIphoneNotchOffset()
         {
+            // The palette test camera already fits inside the safe area.
+            if (session != null && session.PaletteTest != null) return false;
             if (!IphoneFramingActive() || view == null || view.aspect > IphoneNotchPortraitAspectLimit)
                 return false;
             float topInset = TopUnsafeInsetRatio();

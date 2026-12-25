@@ -25,7 +25,9 @@ namespace CandyCruisers.Editor
                     Check(player.Survival.Hit() && player.Survival.LifeIcons.Active && !player.Survival.FatallyDefeated,
                         "A nonfatal hit starts a spare's downward jump");
                     Check(player.Survival.LifeIcons.ConsumedSlot == PlayerSurvival.MaxExtraLives - hit && !player.Survival.Hit(),
-                        "Exactly the rightmost spare is spent and repeat damage is ignored");
+                        "Exactly the leftmost spare is spent and repeat damage is ignored");
+                    Check(player.Survival.LifeIcons.SlotCount(player.Survival.ExtraLives) == PlayerSurvival.MaxExtraLives - hit + 1,
+                        "The departing spare retains its original slot during the jump");
                     player.Survival.TickSurvival(.1f);
                     Check(player.Survival.LifeIcons.Started && player.Survival.LifeIcons.TravelProgress > 0 && !player.Survival.Alive,
                         "Spare jumps down while the player's death animation plays");
@@ -35,6 +37,8 @@ namespace CandyCruisers.Editor
                     player.Survival.TickSurvival(4);
                     Check(player.Survival.Alive && !player.Survival.Invulnerable && !player.Survival.LifeIcons.Active,
                         "Spare is consumed once and the player recovers normally");
+                    Check(player.Survival.LifeIcons.SlotCount(player.Survival.ExtraLives) == player.Survival.ExtraLives,
+                        "Landing releases the spent spare's slot");
                 }
                 Check(player.Survival.ExtraLives == 0 && player.Combat.Fire(), "Final active life remains playable");
                 Check(player.Survival.Hit() && player.Survival.FatallyDefeated && !player.Survival.LifeIcons.Active && !player.Survival.GrantLife(),
@@ -209,8 +213,8 @@ namespace CandyCruisers.Editor
                 {
                     missile.transform.position = player.transform.position;
                     missile.SetTarget(player); missile.Tick(.01f);
-                    Check(missile.Finished && player.Survival.Lives == lives && player.Survival.ReplacementFalling,
-                        "A direct missile collision cannot consume a falling extra life");
+                    Check(!missile.Finished && missile.isActiveAndEnabled && player.Survival.Lives == lives && player.Survival.ReplacementFalling,
+                        "A missile overlapping the falling player stays in flight without costing a life");
                 }
                 finally { if (missile != null) UnityEngine.Object.DestroyImmediate(missile.gameObject); }
                 player.Survival.TickSurvival(PlayerLifeIcons.Duration - PlayerLifeIcons.ApexSeconds - .9f);
@@ -249,16 +253,26 @@ namespace CandyCruisers.Editor
                     "Jump starts, hands off and ends at neutral scale");
             CheckAnimatedGuiTransform();
             foreach (var size in new[] { new Vector2(320, 320), new Vector2(390, 844), new Vector2(960, 540), new Vector2(1179, 2556) })
-            for (int slot = 0; slot < PlayerSurvival.MaxExtraLives; slot++)
+            for (int count = 1; count <= PlayerSurvival.MaxExtraLives; count++)
             {
-                var row = PlayerLifeIcons.RowRect(12, 0, (int)size.y);
+                var header = new GameplayHud.HeaderLayout(10, 0, size.x - 20, (int)size.y, count);
+                var row = header.Lives;
+                int slot = count - 1;
                 var resting = PlayerLifeIcons.IconRect(row, slot);
-                var pulsing = PlayerLifeIcons.IconRect(row, slot, PlayerLifeIcons.BeatScale(0));
-                float originalSize = size.y < 400 ? 10 : size.y < 600 ? 14 : 18;
-                Check(Mathf.Abs(resting.width - originalSize * 1.3f) < .001f,
-                    "Extra lives are thirty percent larger at each layout size");
-                Check(pulsing.yMin > GameplayHud.GameplayHeadingHeight && pulsing.yMax < PlayerLifeIcons.ProgressOffset((int)size.y) - 3,
-                    "Normal life pulses do not cover the score or progress bar");
+                float peak = PlayerLifeIcons.BeatScale(0) * MagicPowerPresentation.TextGrowthScale(GamePalette.Colors.Count, 0);
+                var pulsing = PlayerLifeIcons.IconRect(row, slot, peak);
+                Check(Mathf.Abs(resting.yMin - header.Level.yMin) < .001f &&
+                    Mathf.Abs(resting.yMax - header.Score.yMax) < .001f &&
+                    Mathf.Abs(resting.width - resting.height * 1.3f) < .001f,
+                    "Each extra life spans both lines of text and keeps its artwork proportions");
+                float leftmostX = row.xMin + row.width / (2 * count);
+                var rightmost = PlayerLifeIcons.IconRect(row, 0, peak);
+                Check(Mathf.Abs(resting.center.x - leftmostX) < .001f &&
+                    Mathf.Abs(rightmost.center.x - (row.xMax - row.width / (2 * count))) < .001f,
+                    "Spare slots fill right to left, with the spent spare at the left edge");
+                Check(pulsing.xMin > Mathf.Max(header.Level.xMax, header.Score.xMax) && rightmost.xMax <= row.xMax &&
+                    pulsing.yMax < PlayerLifeIcons.ProgressOffset((int)size.y) - 3,
+                    "Pulsing lives stay to the right of the text and above the progress bar");
                 var destination = new Rect(size.x / 2 - 20, size.y - 70, 40, 32);
                 Check(PlayerLifeIcons.LossDisplayRect(resting, destination, 0) == resting,
                     "Spent slime starts in its own top-row slot");
@@ -272,9 +286,12 @@ namespace CandyCruisers.Editor
                 var ascent = PlayerLifeIcons.LossDisplayRect(resting, destination,
                     (PlayerLifeIcons.AnticipationProgress + PlayerLifeIcons.ApexProgress) / 2);
                 var apex = PlayerLifeIcons.LossDisplayRect(resting, destination, PlayerLifeIcons.ApexProgress);
-                Check(ascent.center.x > resting.center.x && apex.center.x > ascent.center.x &&
+                Check(Mathf.Abs(apex.center.x - Mathf.MoveTowards(leftmostX, destination.center.x, destination.width * .8f)) < .001f,
+                    "The player takes over at the apex of the leftmost spare's jump");
+                float direction = Mathf.Sign(destination.center.x - resting.center.x);
+                Check((ascent.center.x - resting.center.x) * direction > 0 && (apex.center.x - ascent.center.x) * direction > 0 &&
                     apex.center.y < ascent.center.y && ascent.center.y < resting.center.y,
-                    "The replacement arcs sideways and upward after its crouch hold");
+                    "The replacement arcs upward toward its landing position after its crouch hold");
                 var afterApex = PlayerLifeIcons.LossDisplayRect(resting, destination, PlayerLifeIcons.ApexProgress + .001f);
                 Check(Vector2.Distance(afterApex.center, apex.center) < 2,
                     "The arc remains continuous through the controllable handoff");
@@ -285,11 +302,12 @@ namespace CandyCruisers.Editor
                     "Spent slime lands at the player position rather than breaking apart");
                 if (slot > 0)
                 {
-                    var previous = PlayerLifeIcons.IconRect(row, slot - 1, PlayerLifeIcons.BeatScale(0));
-                    float currentLeft = pulsing.center.x - pulsing.width * 1.35f / 2;
-                    float previousRight = previous.center.x + previous.width * 1.35f / 2;
-                    Check(currentLeft - previousRight >= 3.999f,
-                        "Fixed life slots leave four pixels between icons at maximum magic growth");
+                    var previous = PlayerLifeIcons.IconRect(row, slot - 1, peak);
+                    Check(previous.xMin - pulsing.xMax >= 3.999f,
+                        "Life slots leave four pixels between icons at maximum magic growth");
+                    var remaining = new GameplayHud.HeaderLayout(10, 0, size.x - 20, (int)size.y, count - 1);
+                    Check(Mathf.Abs(remaining.Lives.xMax - row.xMax) < .001f,
+                        "Removing the leftmost spare keeps the right edge of the row fixed");
                 }
                 Check(PlayerLifeIcons.ApexSeconds - PlayerLifeIcons.AnticipationSeconds >= .3f,
                     "The takeoff has enough time to read before the apex handoff");
@@ -318,9 +336,7 @@ namespace CandyCruisers.Editor
                     float scale = GameSession.GuiScaleFor(mobile, size.x, size.y);
                     float width = size.x / scale, height = size.y / scale;
                     var field = PlayerLifeIcons.LossPlayfieldRect(view, width, height);
-                    var header = view.WorldToViewportPoint(new Vector3(-3, 5.3f));
-                    var row = PlayerLifeIcons.RowRect(header.x * width + 10, (1 - header.y) * height, (int)height);
-                    foreach (int slot in new[] { 0, 1, 2 })
+                    for (int slot = 0; slot < PlayerSurvival.MaxExtraLives; slot++)
                     foreach (float landingX in new[] { -2.8f, 0, 2.8f })
                     foreach (bool flip in new[] { false, true })
                     foreach (int frameRate in new[] { 30, 60, 120 })
@@ -329,7 +345,8 @@ namespace CandyCruisers.Editor
                         var hi = view.WorldToViewportPoint(new Vector3(landingX + .4f, -4.1f));
                         var destination = new Rect(lo.x * width, (1 - hi.y) * height,
                             (hi.x - lo.x) * width, (hi.y - lo.y) * height);
-                        var resting = PlayerLifeIcons.IconRect(row, slot);
+                        var header = GameplayHud.HeaderLayout.FromViewport(view, width, height, slot + 1, mobile);
+                        var resting = PlayerLifeIcons.IconRect(header.Lives, slot);
                         for (int frame = 0; frame <= frameRate * PlayerLifeIcons.Duration; frame++)
                         {
                             float t = frame / (frameRate * PlayerLifeIcons.Duration);

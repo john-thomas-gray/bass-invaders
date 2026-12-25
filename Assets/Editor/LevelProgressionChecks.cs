@@ -611,7 +611,7 @@ namespace CandyCruisers.Editor
                 sparse.PlayerColorWeights()[EnemyColor.Blue] == 6, "Blanks preserve positions, row depth, occupied counts and player weights");
             var copied = sparse.CopyCells(); copied[0] = EnemyColor.Green;
             Check(sparse.CopyCells()[0] == null, "A copied cell array cannot mutate a reserved fleet");
-            fleet.possibleColors = EnemyPalette.Colors.ToArray();
+            fleet.possibleColors = GamePalette.Colors.ToArray();
             fleet.initialFleet = new[] { "o11223", "334455" }; fleet.lineSpawns = new[] { "112233" };
             var orange = SpawnScript.Plan(fleet);
             Check(orange != null && orange.OccupiedColors().Count(c => c == EnemyColor.Orange) == 1 &&
@@ -659,7 +659,7 @@ namespace CandyCruisers.Editor
             fleet.initialFleet = new[] { "1*1*1" }; fleet.lineSpawns = new[] { "*11**" };
             var stars = SpawnScript.Plan(fleet);
             Check(stars != null && stars.OccupiedColors().All(c => c == EnemyColor.Red), "Stars may freely match strict numbered colors");
-            fleet.possibleColors = EnemyPalette.Colors.ToArray();
+            fleet.possibleColors = GamePalette.Colors.ToArray();
             fleet.initialFleet = new[] { "123456", "700000" }; fleet.lineSpawns = Array.Empty<string>();
             Check(SpawnScript.Plan(fleet) == null && fleet.ValidationErrors().Count > 0, "Too many distinct numbered groups are rejected");
         }
@@ -691,7 +691,7 @@ namespace CandyCruisers.Editor
             }
             Check(matched && differed && variations.Count > 1, "Independent stars can agree or differ across randomized openings");
 
-            fleet.possibleColors = fleet.requiredColors = EnemyPalette.Colors.ToArray();
+            fleet.possibleColors = fleet.requiredColors = GamePalette.Colors.ToArray();
             fleet.initialFleet = Enumerable.Repeat("******", GridModel.Rows).ToArray(); fleet.lineSpawns = new[] { "******" };
             for (int sample = 0; sample < 20; sample++)
             {

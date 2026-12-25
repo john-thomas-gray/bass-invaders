@@ -31,7 +31,7 @@ namespace CandyCruisers.Editor
             foreach (string path in new[] { "space-invader-normal", "space-invader-squid", "space-invader-sentinel" })
                 Check(AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/" + path + ".png") != null,
                     "Earlier artwork remains available: " + path);
-            foreach (var color in EnemyPalette.Colors)
+            foreach (var color in GamePalette.Colors)
             {
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/" + color + " Enemy.prefab");
                 Check(prefab.GetComponent<CharacterVisuals>().Body.sprite ==

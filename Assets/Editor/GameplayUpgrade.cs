@@ -47,7 +47,7 @@ namespace CandyCruisers.Editor
             var instance = new GameObject(color + " Enemy", typeof(SpriteRenderer));
             var renderer = instance.GetComponent<SpriteRenderer>();
             renderer.sprite = sprite;
-            renderer.color = EnemyPalette.Get(color);
+            renderer.color = GamePalette.Get(color);
             renderer.sortingOrder = 10;
             instance.transform.localScale = Vector3.one * (.58f / Mathf.Max(sprite.bounds.size.x, sprite.bounds.size.y));
             var prefab = PrefabUtility.SaveAsPrefabAsset(instance, path);
@@ -180,7 +180,7 @@ namespace CandyCruisers.Editor
 
             var player = new GameObject("Player", typeof(PlayerMovement));
             player.transform.position = new Vector3(0, -4.6f, 0);
-            var body = Part(player.transform, "Body", sprite, Vector3.zero, new Vector3(0.64f, 0.46f, 1), EnemyPalette.Get(EnemyColor.Blue), 20);
+            var body = Part(player.transform, "Body", sprite, Vector3.zero, new Vector3(0.64f, 0.46f, 1), GamePalette.Get(EnemyColor.Blue), 20);
             foreach (float x in new[] { -0.17f, 0.17f })
             {
                 Part(player.transform, "Eye", sprite, new Vector3(x, 0.16f, 0), Vector3.one * 0.21f, Color.white, 21);

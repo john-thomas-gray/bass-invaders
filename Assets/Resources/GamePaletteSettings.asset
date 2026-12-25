@@ -1,0 +1,802 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d766cbb43dcc4b429ceac47e010841b5, type: 3}
+  m_Name: GamePaletteSettings
+  m_EditorClassIdentifier: Assembly-CSharp::CandyCruisers.GamePaletteSettings
+  hueShift: 0
+  saturationMultiplier: 0.8
+  valueMultiplier: 1
+  categories:
+  - linkHueToGlobal: 0
+    hueShift: 0
+    saturationMultiplier: 0.85
+    valueMultiplier: 1
+    flicker:
+      enabled: 1
+      timing: 1
+      milliseconds: 840.3361
+      beatLength: 1
+      peakSaturation: 1.3
+      peakValue: 1.48
+      rate: -1
+    squash:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      squashAmount: 0.2
+      stretchAmount: 0.2
+    shake:
+      enabled: 0
+      timing: 0
+      milliseconds: 80
+      beatLength: 2
+      xRange: 0.06
+      yRange: 0.04
+      curve:
+        serializedVersion: 2
+        m_Curve:
+        - serializedVersion: 3
+          time: 0
+          value: 0
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        - serializedVersion: 3
+          time: 1
+          value: 1
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+    colorChannel: 0
+    flickerChannel: 0
+    squashChannel: 0
+    shakeChannel: 0
+  - linkHueToGlobal: 1
+    hueShift: 0
+    saturationMultiplier: 1
+    valueMultiplier: 1
+    flicker:
+      enabled: 1
+      timing: 1
+      milliseconds: 1000
+      beatLength: 1
+      peakSaturation: 1.39
+      peakValue: 0.96999997
+      rate: -1
+    squash:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      squashAmount: 0.2
+      stretchAmount: 0.2
+    shake:
+      enabled: 0
+      timing: 0
+      milliseconds: 80
+      beatLength: 2
+      xRange: 0.06
+      yRange: 0.04
+      curve:
+        serializedVersion: 2
+        m_Curve:
+        - serializedVersion: 3
+          time: 0
+          value: 0
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        - serializedVersion: 3
+          time: 1
+          value: 1
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+    colorChannel: 0
+    flickerChannel: 0
+    squashChannel: 0
+    shakeChannel: 0
+  - linkHueToGlobal: 1
+    hueShift: 0
+    saturationMultiplier: 1
+    valueMultiplier: 1
+    flicker:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      peakSaturation: 0.5
+      peakValue: 0.65
+      rate: -1
+    squash:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      squashAmount: 0.2
+      stretchAmount: 0.2
+    shake:
+      enabled: 0
+      timing: 0
+      milliseconds: 80
+      beatLength: 2
+      xRange: 0.06
+      yRange: 0.04
+      curve:
+        serializedVersion: 2
+        m_Curve:
+        - serializedVersion: 3
+          time: 0
+          value: 0
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        - serializedVersion: 3
+          time: 1
+          value: 1
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+    colorChannel: 0
+    flickerChannel: 0
+    squashChannel: 0
+    shakeChannel: 0
+  - linkHueToGlobal: 1
+    hueShift: 0
+    saturationMultiplier: 1
+    valueMultiplier: 1
+    flicker:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      peakSaturation: 0.5
+      peakValue: 0.65
+      rate: -1
+    squash:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      squashAmount: 0.2
+      stretchAmount: 0.2
+    shake:
+      enabled: 0
+      timing: 0
+      milliseconds: 80
+      beatLength: 2
+      xRange: 0.06
+      yRange: 0.04
+      curve:
+        serializedVersion: 2
+        m_Curve:
+        - serializedVersion: 3
+          time: 0
+          value: 0
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        - serializedVersion: 3
+          time: 1
+          value: 1
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+    colorChannel: 0
+    flickerChannel: 0
+    squashChannel: 0
+    shakeChannel: 0
+  - linkHueToGlobal: 1
+    hueShift: 0
+    saturationMultiplier: 0.94
+    valueMultiplier: 0.65999997
+    flicker:
+      enabled: 1
+      timing: 1
+      milliseconds: 1000
+      beatLength: 2
+      peakSaturation: 1.44
+      peakValue: 2
+      rate: -1
+    squash:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      squashAmount: 0.2
+      stretchAmount: 0.2
+    shake:
+      enabled: 0
+      timing: 0
+      milliseconds: 80
+      beatLength: 2
+      xRange: 0.06
+      yRange: 0.04
+      curve:
+        serializedVersion: 2
+        m_Curve:
+        - serializedVersion: 3
+          time: 0
+          value: 0
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        - serializedVersion: 3
+          time: 1
+          value: 1
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+    colorChannel: 0
+    flickerChannel: 0
+    squashChannel: 0
+    shakeChannel: 0
+  - linkHueToGlobal: 1
+    hueShift: 0
+    saturationMultiplier: 2
+    valueMultiplier: 1.52
+    flicker:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      peakSaturation: 0.5
+      peakValue: 0.65
+      rate: -1
+    squash:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      squashAmount: 0.2
+      stretchAmount: 0.2
+    shake:
+      enabled: 0
+      timing: 0
+      milliseconds: 80
+      beatLength: 2
+      xRange: 0.06
+      yRange: 0.04
+      curve:
+        serializedVersion: 2
+        m_Curve:
+        - serializedVersion: 3
+          time: 0
+          value: 0
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        - serializedVersion: 3
+          time: 1
+          value: 1
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+    colorChannel: 0
+    flickerChannel: 0
+    squashChannel: 0
+    shakeChannel: 0
+  - linkHueToGlobal: 1
+    hueShift: 0
+    saturationMultiplier: 2
+    valueMultiplier: 2
+    flicker:
+      enabled: 0
+      timing: 1
+      milliseconds: 1000
+      beatLength: 3
+      peakSaturation: 1
+      peakValue: 1
+      rate: -1
+    squash:
+      enabled: 1
+      timing: 1
+      milliseconds: 1000
+      beatLength: 3
+      squashAmount: 0.15
+      stretchAmount: 0.089999996
+    shake:
+      enabled: 0
+      timing: 0
+      milliseconds: 80
+      beatLength: 2
+      xRange: 0.06
+      yRange: 0.04
+      curve:
+        serializedVersion: 2
+        m_Curve:
+        - serializedVersion: 3
+          time: 0
+          value: 0
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        - serializedVersion: 3
+          time: 1
+          value: 1
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+    colorChannel: 0
+    flickerChannel: 0
+    squashChannel: 0
+    shakeChannel: 0
+  - linkHueToGlobal: 1
+    hueShift: 0
+    saturationMultiplier: 1
+    valueMultiplier: 1
+    flicker:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      peakSaturation: 0.5
+      peakValue: 0.65
+      rate: -1
+    squash:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      squashAmount: 0.2
+      stretchAmount: 0.2
+    shake:
+      enabled: 0
+      timing: 0
+      milliseconds: 80
+      beatLength: 2
+      xRange: 0.06
+      yRange: 0.04
+      curve:
+        serializedVersion: 2
+        m_Curve:
+        - serializedVersion: 3
+          time: 0
+          value: 0
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        - serializedVersion: 3
+          time: 1
+          value: 1
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+    colorChannel: 0
+    flickerChannel: 0
+    squashChannel: 0
+    shakeChannel: 0
+  - linkHueToGlobal: 1
+    hueShift: 0
+    saturationMultiplier: 1
+    valueMultiplier: 1
+    flicker:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      peakSaturation: 0.5
+      peakValue: 0.65
+      rate: -1
+    squash:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      squashAmount: 0.2
+      stretchAmount: 0.2
+    shake:
+      enabled: 0
+      timing: 0
+      milliseconds: 80
+      beatLength: 2
+      xRange: 0.06
+      yRange: 0.04
+      curve:
+        serializedVersion: 2
+        m_Curve:
+        - serializedVersion: 3
+          time: 0
+          value: 0
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        - serializedVersion: 3
+          time: 1
+          value: 1
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+    colorChannel: 0
+    flickerChannel: 0
+    squashChannel: 0
+    shakeChannel: 0
+  - linkHueToGlobal: 1
+    hueShift: 0
+    saturationMultiplier: 0.88
+    valueMultiplier: 1.56
+    flicker:
+      enabled: 1
+      timing: 1
+      milliseconds: 1000
+      beatLength: -3
+      peakSaturation: 2
+      peakValue: 1.98
+      rate: -1
+    squash:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      squashAmount: 0.2
+      stretchAmount: 0.2
+    shake:
+      enabled: 0
+      timing: 0
+      milliseconds: 80
+      beatLength: 2
+      xRange: 0.06
+      yRange: 0.04
+      curve:
+        serializedVersion: 2
+        m_Curve:
+        - serializedVersion: 3
+          time: 0
+          value: 0
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        - serializedVersion: 3
+          time: 1
+          value: 1
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+    colorChannel: 0
+    flickerChannel: 0
+    squashChannel: 0
+    shakeChannel: 0
+  - linkHueToGlobal: 1
+    hueShift: 0
+    saturationMultiplier: 1
+    valueMultiplier: 1
+    flicker:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      peakSaturation: 0.5
+      peakValue: 0.65
+      rate: -1
+    squash:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      squashAmount: 0.2
+      stretchAmount: 0.2
+    shake:
+      enabled: 0
+      timing: 0
+      milliseconds: 80
+      beatLength: 2
+      xRange: 0.06
+      yRange: 0.04
+      curve:
+        serializedVersion: 2
+        m_Curve:
+        - serializedVersion: 3
+          time: 0
+          value: 0
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        - serializedVersion: 3
+          time: 1
+          value: 1
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+    colorChannel: 0
+    flickerChannel: 0
+    squashChannel: 0
+    shakeChannel: 0
+  - linkHueToGlobal: 1
+    hueShift: 0
+    saturationMultiplier: 1
+    valueMultiplier: 1
+    flicker:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      peakSaturation: 0.5
+      peakValue: 0.65
+      rate: -1
+    squash:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      squashAmount: 0.2
+      stretchAmount: 0.2
+    shake:
+      enabled: 0
+      timing: 0
+      milliseconds: 80
+      beatLength: 2
+      xRange: 0.06
+      yRange: 0.04
+      curve:
+        serializedVersion: 2
+        m_Curve:
+        - serializedVersion: 3
+          time: 0
+          value: 0
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        - serializedVersion: 3
+          time: 1
+          value: 1
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+    colorChannel: 0
+    flickerChannel: 0
+    squashChannel: 0
+    shakeChannel: 0
+  - linkHueToGlobal: 1
+    hueShift: 0
+    saturationMultiplier: 1
+    valueMultiplier: 1
+    flicker:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      peakSaturation: 0.5
+      peakValue: 0.65
+      rate: -1
+    squash:
+      enabled: 0
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      squashAmount: 0.2
+      stretchAmount: 0.2
+    shake:
+      enabled: 0
+      timing: 0
+      milliseconds: 80
+      beatLength: 2
+      xRange: 0.06
+      yRange: 0.04
+      curve:
+        serializedVersion: 2
+        m_Curve:
+        - serializedVersion: 3
+          time: 0
+          value: 0
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        - serializedVersion: 3
+          time: 1
+          value: 1
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+    colorChannel: 0
+    flickerChannel: 0
+    squashChannel: 0
+    shakeChannel: 0
+  tongueBaseWidth: 0.324
+  tongueEndWidth: 0.164
+  tongueMaxLength: 8.4
+  wiggle:
+    enabled: 1
+    timing: 0
+    milliseconds: 250
+    beatLength: 2
+    amplitude: 0.22
+    frequency: 2
+    direction: 0
+    pinTip: 1
+    straightenAt: 0.9
+    verticalStretch: 0.25
+    wiggleOnRetract: 0
+    damping: 0.15
+  wiggleChannel: 0
+  channels:
+  - linkHueToGlobal: 1
+    hueShift: 0
+    saturationMultiplier: 1
+    valueMultiplier: 1
+    flicker:
+      enabled: 1
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      peakSaturation: 0.5
+      peakValue: 0.65
+      rate: -1
+    squash:
+      enabled: 1
+      timing: 0
+      milliseconds: 1000
+      beatLength: 2
+      squashAmount: 0.2
+      stretchAmount: 0.2
+    shake:
+      enabled: 1
+      timing: 0
+      milliseconds: 80
+      beatLength: 2
+      xRange: 0.06
+      yRange: 0.04
+      curve:
+        serializedVersion: 2
+        m_Curve:
+        - serializedVersion: 3
+          time: 0
+          value: 0
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        - serializedVersion: 3
+          time: 1
+          value: 1
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0
+          outWeight: 0
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+    name: Channel 1
+    wiggle:
+      enabled: 1
+      timing: 0
+      milliseconds: 250
+      beatLength: 2
+      amplitude: 0.22
+      frequency: 2
+      direction: 0
+      pinTip: 1
+      straightenAt: 0.9
+      verticalStretch: 0.25
+      wiggleOnRetract: 0
+      damping: 0.15

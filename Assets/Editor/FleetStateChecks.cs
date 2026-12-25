@@ -148,7 +148,7 @@ namespace CandyCruisers.Editor
                     var spawner = grid.GetComponent<EnemyRowSpawner>();
                     foreach (int count in new[] { 1, 2, 3, 4, 5, 6, 2, 1 })
                     {
-                        definition.fleets[0].possibleColors = EnemyPalette.Colors.Take(count).ToArray();
+                        definition.fleets[0].possibleColors = GamePalette.Colors.Take(count).ToArray();
                         string pattern = string.Concat(Enumerable.Range(0, 10).Select(i => ((char)('1' + i % count)).ToString()));
                         definition.fleets[0].initialFleet = new[] { pattern.Substring(0, 5), pattern.Substring(5) };
                         definition.fleets[0].lineSpawns = Array.Empty<string>();

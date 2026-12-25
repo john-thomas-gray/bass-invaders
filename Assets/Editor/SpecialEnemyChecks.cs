@@ -14,7 +14,7 @@ namespace CandyCruisers.Editor
             var art = CharacterVisuals.Ensure(player.gameObject);
             player.gameObject.AddComponent<PlayerSlimeVisual>().Configure(art);
             player.transform.position = Vector3.zero;
-            player.Combat.SetCelebrationColor(EnemyPalette.Get(EnemyColor.Green));
+            player.Combat.SetCelebrationColor(GamePalette.Get(EnemyColor.Green));
             GameObject.Find("Playfield Border").GetComponent<PlayfieldFrame>().RefreshPlayerClip();
             var camera = Camera.main;
             camera.GetComponent<GameplayFraming>().enabled = false;
@@ -266,7 +266,7 @@ namespace CandyCruisers.Editor
                 UnityEngine.Object.DestroyImmediate(ordinary.gameObject);
                 var flashing = new GameObject("Flashing missile", typeof(SpriteRenderer), typeof(EnemyMissile));
                 var renderer = flashing.GetComponentInChildren<SpriteRenderer>();
-                renderer.color = EnemyPalette.Get(EnemyColor.Red);
+                renderer.color = GamePalette.Get(EnemyColor.Red);
                 var original = renderer.color;
                 var pulse = flashing.GetComponent<EnemyMissile>();
                 StartAtCruiseSpeed(pulse);
@@ -323,7 +323,7 @@ namespace CandyCruisers.Editor
                     third.Tick(EnemyDeathBurst.RingDelay * 2);
                     Color digitColor = third.GetComponentInChildren<TextMesh>().color;
                     Check(third.Exploded && third.GetComponentInChildren<TextMesh>().text == "3" &&
-                        Vector4.Distance(digitColor, EnemyPalette.Get(EnemyColor.Blue)) < .01f, "Branch becomes its own colored digit");
+                        Vector4.Distance(digitColor, GamePalette.Get(EnemyColor.Blue)) < .01f, "Branch becomes its own colored digit");
                     Check(third.GetComponentInChildren<GridEnemy>() == null && third.GetComponentInChildren<EnemyAbilities>() == null,
                         "Death placeholders cannot fire, be hit or score again");
                     first.Tick(1); third.Tick(1);

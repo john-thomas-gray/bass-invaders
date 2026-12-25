@@ -9,7 +9,7 @@ color follows the player and their art copies the actual player sprite pieces
 and proportions, while their movement is independent. They
 pulse together, occasionally swaying left and right for a complete four-beat
 measure. Routine changes only occur at measure boundaries. After a recoverable
-hit, the rightmost spare jumps down from the life row toward the player rather
+hit, the leftmost spare jumps down from the life row toward the player rather
 than draining, slashing or splitting. The third death ends the run unless a
 life has been regained. Full reward bar sets replenish one spare, capped at two.
 An earned slime emerges from behind the nearest border, takes a short step onto

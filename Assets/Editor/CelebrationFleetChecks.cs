@@ -52,7 +52,7 @@ namespace CandyCruisers.Editor
                         "Live bar starts use the correct spacing at desktop and phone frame rates");
                     grid.Formation.FinishFormationMotion();
                     Check(session.State == GameSession.RunState.Playing && player.Combat.Colors.ReadyColor == next &&
-                        player.Combat.DisplayColor == EnemyPalette.Get(next) && grid.Fleet.ColorCount(next) > 0,
+                        player.Combat.DisplayColor == GamePalette.Get(next) && grid.Fleet.ColorCount(next) > 0,
                         "The celebration ends on a color in the next fleet");
                     player.Combat.RefreshColor(); player.Combat.RefreshColor();
                     Check(player.Combat.Colors.ReadyColor == next && player.Combat.Fire() && tongue.ShotColor == next,
@@ -115,7 +115,7 @@ namespace CandyCruisers.Editor
                         if (!celebration && (removed || introduced.Length > 0))
                         {
                             var before = player.Combat.DisplayColor;
-                            var target = EnemyPalette.Get(player.Combat.Colors.PlannedWaveColor.Value);
+                            var target = GamePalette.Get(player.Combat.Colors.PlannedWaveColor.Value);
                             session.Tick(FullSetCelebration.ColorTransitionSeconds / 2);
                             Check(grid.Fleet.Count == 0 && Vector4.Distance(player.Combat.DisplayColor, Color.Lerp(before, target, .5f)) < .001f &&
                                 player.Combat.AccentColor == player.Combat.DisplayColor, "An uncelebrated palette change eases the player and shared accents before spawning");
@@ -123,7 +123,7 @@ namespace CandyCruisers.Editor
                         for (int frame = 0; frame < 6 && session.State == GameSession.RunState.Refilling; frame++) session.Tick(100);
                         grid.Formation.FinishFormationMotion();
                         Check(session.State == GameSession.RunState.Playing && player.Combat.Colors.ReadyColor.HasValue &&
-                            incoming.Contains(player.Combat.Colors.ReadyColor.Value) && player.Combat.DisplayColor == EnemyPalette.Get(player.Combat.Colors.ReadyColor.Value),
+                            incoming.Contains(player.Combat.Colors.ReadyColor.Value) && player.Combat.DisplayColor == GamePalette.Get(player.Combat.Colors.ReadyColor.Value),
                             "Every authored refill starts with a matching loaded and displayed player color");
                         seen.UnionWith(incoming.Colors);
                     }

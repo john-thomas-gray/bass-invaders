@@ -18,17 +18,25 @@ namespace CandyCruisers
         private static Sprite tipBulbSprite;
         private float travel;
         private float maximumLength;
+        private bool useLiveLength;
         private float retractionStartLength;
-        private float normalStartWidth, normalEndWidth;
-        private bool widthInitialized;
+        private bool contactedEnemy;
+        private double waveSeconds;
+        private AnimationCurve restingWidth, stretchedWidth;
+        private readonly Keyframe[] tensionKeys = new Keyframe[4];
+        private bool tapered;
+        internal TongueWiggle WiggleOverride { get; set; }
+        private float widthScale, returnPreviewWidthScale;
         private float deflectedRetractSpeed;
         private bool magicMissReturn;
         private Color? celebrationColor;
         private readonly Gradient celebrationGradient = new Gradient();
-        private readonly GradientColorKey[] celebrationKeys = new GradientColorKey[2];
+        private readonly GradientColorKey[] solidKeys = new GradientColorKey[2];
         public const float ShieldShockSeconds = 60f / GameplayMusicPlayer.DefaultBeatsPerMinute;
+        private const float GlowWidth = .15f, CoreWidth = .045f;
         private float shockAge, shockDuration;
         private LineRenderer shockGlow, shockCore;
+        private readonly GradientColorKey[] shockKeys = new GradientColorKey[4];
         public bool ShockActive => Active && shockAge < shockDuration;
         public float ShockProgress => shockDuration > 0 ? Mathf.Clamp01(shockAge / shockDuration) : 1;
         public float ShockDuration => shockDuration;
@@ -38,10 +46,13 @@ namespace CandyCruisers
         private float returnPreviewElapsed, returnPreviewDuration;
         private float returnPreviewStartDistance;
         public const float ReturnColorCompletionFraction = .75f;
-        private Gradient returnPreviewFrom, returnPreviewTo;
-        private float returnPreviewStartWidth, returnPreviewEndWidth;
+        private static readonly EnemyColor[] Rainbow = {
+            EnemyColor.Red, EnemyColor.Yellow, EnemyColor.Green, EnemyColor.Blue, EnemyColor.Purple };
+        // Store untinted stops so a retarget or Inspector edit can be rendered independently for the player and shot.
+        private readonly Color[] returnPreviewFrom = new Color[Rainbow.Length];
+        private bool returnStartsRainbow;
         private readonly Gradient returnPreviewBlend = new Gradient();
-        private readonly GradientColorKey[] returnPreviewKeys = new GradientColorKey[5];
+        private readonly GradientColorKey[] returnPreviewKeys = new GradientColorKey[Rainbow.Length];
         private static readonly GradientAlphaKey[] PreviewAlpha = {
             new GradientAlphaKey(1, 0), new GradientAlphaKey(1, 1) };
         public float ReturnPreviewProgress => returnPreviewDuration > 0 ?
@@ -59,12 +70,12 @@ namespace CandyCruisers
             }
         }
         public bool ReturnPreviewFading => returnPreviewColor.HasValue && ReturnPreviewProgress < 1;
-        public Color PlayerReturnColor(Color magicColor)
+        public Color PlayerReturnColor(Color magicColor, PaletteCategory category = PaletteCategory.Original)
         {
             // Retain the player's beat-driven magic colors while sharing the tongue's fade.
-            Color from = IsMagic ? magicColor : returnPreviewFrom.Evaluate(0);
-            Color to = returnPreviewMagic ? magicColor : returnPreviewTo.Evaluate(0);
-            return Color.Lerp(from, to, TongueReturnColorProgress);
+            Color from = IsMagic ? magicColor : returnPreviewFrom[0];
+            Color to = returnPreviewMagic ? magicColor : GamePalette.GetBaseColor(returnPreviewColor ?? ShotColor);
+            return GamePalette.Tint(Color.Lerp(from, to, TongueReturnColorProgress), category);
         }
         public bool IsDeflected => Active && deflectedRetractSpeed > 0;
         // legacy-v1 Tongue.cs: maxSpeed 20, speedFactor = -0.25 + 0.01 * level.
@@ -74,10 +85,14 @@ namespace CandyCruisers
         public bool HitRegularShield { get; private set; }
         public bool RevealedYellow { get; private set; }
         public bool Retracting => Active && travel >= maximumLength;
-        public float Length => Active ? (Retracting ? Mathf.Max(0, 2 * maximumLength - travel) : travel) : 0;
+        // During a freeze, preview a shorter limit without advancing the simulation.
+        // Once the shot turns, keep the actual point of contact for the entire return.
+        private float ExtensionLimit => useLiveLength && !Retracting ? GamePalette.TongueMaxLength : maximumLength;
+        public float Length => Active ? (Retracting ? Mathf.Max(0, 2 * maximumLength - travel) : Mathf.Min(travel, ExtensionLimit)) : 0;
         public float ReturnSpeed => deflectedRetractSpeed > 0 ? deflectedRetractSpeed : retractSpeed * (IsMagic && !magicMissReturn ? 4 : 1);
+        internal float NormalShotSeconds => GamePalette.TongueMaxLength * (1 / extendSpeed + 1 / retractSpeed);
         public float RemainingReturnSeconds => !Active ? 0 :
-            Mathf.Max(0, Retracting ? 2 * maximumLength - travel : maximumLength) / Mathf.Max(.0001f, ReturnSpeed);
+            Mathf.Max(0, Retracting ? 2 * maximumLength - travel : ExtensionLimit) / Mathf.Max(.0001f, ReturnSpeed);
         public EnemyColor ShotColor { get; private set; }
         public bool IsMagic { get; private set; }
         public int MagicMultiplier { get; private set; }
@@ -90,6 +105,7 @@ namespace CandyCruisers
 
         private void Awake()
         {
+            Shake.Bind(transform, PaletteCategory.PlayerShot);
             line = GetComponent<LineRenderer>();
             line.enabled = false;
             EnsureTipBulb();
@@ -137,18 +153,21 @@ namespace CandyCruisers
                 return tipBulbSprite;
             }
         }
-        public bool TryFire(EnemyColor color, float length, bool magic = false)
+
+        public bool TryFire(EnemyColor color, bool magic = false) =>
+            StartShot(color, GamePalette.TongueMaxLength, magic, true);
+
+        // Explicitly sized shots retain the caller's reach throughout the flight.
+        public bool TryFire(EnemyColor color, float length, bool magic = false) =>
+            StartShot(color, length, magic, false);
+
+        private bool StartShot(EnemyColor color, float length, bool magic, bool liveLength)
         {
             if (Active || length <= 0) return false;
             if (line == null) line = GetComponent<LineRenderer>();
-            if (!widthInitialized)
-            {
-                normalStartWidth = line.startWidth;
-                normalEndWidth = line.endWidth;
-                widthInitialized = true;
-            }
-            line.startWidth = normalStartWidth * (magic ? 2 : 1);
-            line.endWidth = normalEndWidth * (magic ? 2 : 1);
+            restingWidth ??= line.widthCurve;
+            useLiveLength = liveLength;
+            widthScale = magic ? 1.2f : 1;
             ShotColor = color;
             IsMagic = magic;
             MagicMultiplier = 0;
@@ -162,12 +181,18 @@ namespace CandyCruisers
             returnPreviewStartDistance = 0;
             maximumLength = length;
             retractionStartLength = 0;
+            contactedEnemy = false;
+            waveSeconds = 0;
             travel = 0;
             Active = true;
             LastCompletionCancelled = false;
             HitRegularShield = false;
             RevealedYellow = false;
-            SetVisualColor(color, magic);
+            returnStartsRainbow = magic;
+            returnPreviewMagic = false;
+            for (int i = 0; i < Rainbow.Length; i++)
+                returnPreviewFrom[i] = GamePalette.GetBaseColor(magic ? Rainbow[i] : color);
+            RefreshReturnPreview();
             Draw();
             ExtensionStarted?.Invoke();
             return true;
@@ -177,13 +202,15 @@ namespace CandyCruisers
         {
             if (!Active || returnPreviewColor == color && returnPreviewMagic == magic) return false;
             float remainingFade = ReturnPreviewFading ? returnPreviewDuration - returnPreviewElapsed : 0;
-            returnPreviewFrom = line.colorGradient;
-            returnPreviewStartWidth = line.startWidth;
-            returnPreviewEndWidth = line.endWidth;
+            float progress = TongueReturnColorProgress;
+            if (returnPreviewColor.HasValue && progress > 0)
+            {
+                for (int i = 0; i < Rainbow.Length; i++) returnPreviewFrom[i] = ReturnStop(i, progress);
+                returnStartsRainbow = returnPreviewMagic || returnStartsRainbow && progress < 1;
+            }
+            returnPreviewWidthScale = widthScale;
             returnPreviewColor = color;
             returnPreviewMagic = magic;
-            if (!IsDeflected) SetVisualColor(color, magic);
-            returnPreviewTo = line.colorGradient;
             // Retarget smoothly from the current tint, keeping the 75%-retracted deadline.
             returnPreviewStartDistance = Retracting ? Mathf.Max(0, retractionStartLength - Length) : 0;
             var music = GetComponentInParent<PlayerMovement>()?.Music;
@@ -194,24 +221,22 @@ namespace CandyCruisers
             return true;
         }
 
-        private void SetVisualColor(EnemyColor color, bool magic)
+        private Color ReturnStop(int index, float progress)
         {
-            var plain = new Gradient();
-            plain.SetKeys(new[] { new GradientColorKey(EnemyPalette.Get(color), 0), new GradientColorKey(EnemyPalette.Get(color), 1) },
-                new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(1, 1) });
-            line.colorGradient = plain;
-            if (magic)
-            {
-                var gradient = new Gradient();
-                gradient.SetKeys(new[] {
-                    new GradientColorKey(EnemyPalette.Get(EnemyColor.Red), 0),
-                    new GradientColorKey(EnemyPalette.Get(EnemyColor.Yellow), .25f),
-                    new GradientColorKey(EnemyPalette.Get(EnemyColor.Green), .5f),
-                    new GradientColorKey(EnemyPalette.Get(EnemyColor.Blue), .75f),
-                    new GradientColorKey(EnemyPalette.Get(EnemyColor.Purple), 1)
-                }, new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(1, 1) });
-                line.colorGradient = gradient;
-            }
+            if (progress <= 0) return returnPreviewFrom[index];
+            var key = returnPreviewMagic ? Rainbow[index] : returnPreviewColor.Value;
+            return Color.Lerp(returnPreviewFrom[index], GamePalette.GetBaseColor(key), progress);
+        }
+
+        internal void RefreshPalette(Color? celebration = null)
+        {
+            if (!Active) return;
+            if (celebration.HasValue) celebrationColor = celebration;
+            RefreshReturnPreview();
+            ApplyShotShape();
+            if (ShockActive) DrawShock();
+            // A tint change does not move the shot or emit a motion event.
+            if (tipBulb != null) tipBulb.color = line.colorGradient.Evaluate(1);
         }
 
         public void SetCelebrationColor(Color? color)
@@ -225,32 +250,27 @@ namespace CandyCruisers
         private void ApplyCelebrationColor()
         {
             if (!celebrationColor.HasValue) return;
-            celebrationKeys[0] = new GradientColorKey(celebrationColor.Value, 0);
-            celebrationKeys[1] = new GradientColorKey(celebrationColor.Value, 1);
-            celebrationGradient.SetKeys(celebrationKeys, PreviewAlpha);
+            solidKeys[0] = new GradientColorKey(celebrationColor.Value, 0);
+            solidKeys[1] = new GradientColorKey(celebrationColor.Value, 1);
+            celebrationGradient.SetKeys(solidKeys, PreviewAlpha);
             line.colorGradient = celebrationGradient;
         }
 
         private void RefreshReturnPreview()
         {
-            float progress = TongueReturnColorProgress;
+            float progress = returnPreviewColor.HasValue ? TongueReturnColorProgress : 0;
             if (magicMissReturn && returnPreviewColor.HasValue)
-            {
-                line.startWidth = Mathf.Lerp(returnPreviewStartWidth, normalStartWidth, progress);
-                line.endWidth = Mathf.Lerp(returnPreviewEndWidth, normalEndWidth, progress);
-            }
+                widthScale = Mathf.Lerp(returnPreviewWidthScale, 1, progress);
             if (celebrationColor.HasValue) { ApplyCelebrationColor(); return; }
-            if (IsDeflected || !returnPreviewColor.HasValue) return;
-            // Keep the fired gradient intact until retraction actually starts.
-            if (progress <= 0) { line.colorGradient = returnPreviewFrom; return; }
-            if (progress >= 1) { line.colorGradient = returnPreviewTo; return; }
-            for (int i = 0; i < returnPreviewKeys.Length; i++)
+            if (IsDeflected) return;
+            bool rainbow = returnStartsRainbow && progress < 1 || returnPreviewMagic && progress > 0;
+            var keys = rainbow ? returnPreviewKeys : solidKeys;
+            for (int i = 0; i < keys.Length; i++)
             {
-                float t = i / (float)(returnPreviewKeys.Length - 1);
-                returnPreviewKeys[i] = new GradientColorKey(Color.Lerp(returnPreviewFrom.Evaluate(t),
-                    returnPreviewTo.Evaluate(t), progress), t);
+                var color = GamePalette.Tint(ReturnStop(i, progress), PaletteCategory.PlayerShot);
+                keys[i] = new GradientColorKey(color, i / (float)(keys.Length - 1));
             }
-            returnPreviewBlend.SetKeys(returnPreviewKeys, PreviewAlpha);
+            returnPreviewBlend.SetKeys(keys, PreviewAlpha);
             line.colorGradient = returnPreviewBlend;
         }
 
@@ -260,7 +280,13 @@ namespace CandyCruisers
             // The accent preview retains its independent one-beat fade from firing.
             if (ReturnPreviewFading) returnPreviewElapsed += seconds;
             if (!Active) return;
+            waveSeconds += seconds;
             bool wasRetracting = Retracting;
+            if (!wasRetracting && useLiveLength)
+            {
+                maximumLength = GamePalette.TongueMaxLength;
+                travel = Mathf.Min(travel, maximumLength);
+            }
             float extensionRate = extendSpeed * (IsMagic ? 4 : 1);
             if (grid != null && grid.Fleet.Count == 0 && !Retracting)
             {
@@ -280,6 +306,7 @@ namespace CandyCruisers
                     while (grid.Combat.FindMatchingHit(transform.position, travel, nextLength,
                         ShotColor, MagicHitRadius, out int magicId, out float magicHitLength, true, magicHitRows))
                     {
+                        contactedEnemy = true;
                         magicHitRows.Add(grid.View(magicId).Row);
                         MagicMultiplier += grid.Combat.ClearMagicChain(magicId, MagicMultiplier);
                         if (!Active) return;
@@ -307,8 +334,10 @@ namespace CandyCruisers
                     {
                         var result = grid.Combat.ResolveTongueHit(id, ShotColor);
                         if (!Active) return;
+                        if (result == EnemyGridCombat.TongueHitResult.PassThrough) continue;
+                        contactedEnemy = true;
                         RevealedYellow |= result == EnemyGridCombat.TongueHitResult.Revealed;
-                        if (result == EnemyGridCombat.TongueHitResult.PassThrough || result == EnemyGridCombat.TongueHitResult.Revealed) continue;
+                        if (result == EnemyGridCombat.TongueHitResult.Revealed) continue;
                         HitRegularShield = result == EnemyGridCombat.TongueHitResult.ShieldAbsorbed;
                         seconds -= (hitLength - travel) / extensionRate;
                         if (result == EnemyGridCombat.TongueHitResult.Deflected)
@@ -357,10 +386,10 @@ namespace CandyCruisers
             shockAge = 0;
             float beat = music != null ? music.SecondsForBeats(1) : ShieldShockSeconds;
             shockDuration = Mathf.Min(Mathf.Max(.0001f, beat), Mathf.Max(.0001f, length / ReturnSpeed));
-            if (shockGlow == null) shockGlow = CreateShockLine("Shield shock glow", .15f, new Color(.2f, .65f, 1, .85f), 1);
-            if (shockCore == null) shockCore = CreateShockLine("Shield shock core", .045f, new Color(.88f, .97f, 1), 2);
+            if (shockGlow == null) shockGlow = CreateShockLine("Shield shock glow", GlowWidth, 1);
+            if (shockCore == null) shockCore = CreateShockLine("Shield shock core", CoreWidth, 2);
         }
-        private LineRenderer CreateShockLine(string name, float width, Color tint, int order)
+        private LineRenderer CreateShockLine(string name, float width, int order)
         {
             var child = new GameObject(name, typeof(LineRenderer));
             child.transform.SetParent(transform, false);
@@ -369,7 +398,6 @@ namespace CandyCruisers
             renderer.useWorldSpace = false;
             renderer.positionCount = 11;
             renderer.startWidth = renderer.endWidth = width;
-            renderer.startColor = renderer.endColor = tint;
             renderer.sortingLayerID = line.sortingLayerID;
             renderer.sortingOrder = line.sortingOrder + order;
             renderer.numCapVertices = 3;
@@ -392,15 +420,16 @@ namespace CandyCruisers
             bool visible = ShockActive && !celebrationColor.HasValue;
             shockGlow.enabled = shockCore.enabled = visible;
             if (!visible) return;
+            shockGlow.startColor = shockGlow.endColor = GamePalette.Tint(new Color(.2f, .65f, 1, .85f), PaletteCategory.PlayerShot);
+            shockCore.startColor = shockCore.endColor = GamePalette.Tint(new Color(.88f, .97f, 1), PaletteCategory.PlayerShot);
             float front = Mathf.Clamp01(1 - ShockProgress);
-            var gradient = new Gradient();
-            gradient.SetKeys(new[] {
-                new GradientColorKey(EnemyPalette.Get(ShotColor), 0),
-                new GradientColorKey(EnemyPalette.Get(ShotColor), Mathf.Max(0, front - .015f)),
-                new GradientColorKey(Color.gray, Mathf.Min(1, front + .015f)),
-                new GradientColorKey(Color.gray, 1)
-            }, new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(1, 1) });
-            line.colorGradient = gradient;
+            var shot = GamePalette.Get(ShotColor, PaletteCategory.PlayerShot);
+            shockKeys[0] = new GradientColorKey(shot, 0);
+            shockKeys[1] = new GradientColorKey(shot, Mathf.Max(0, front - .015f));
+            shockKeys[2] = new GradientColorKey(Color.gray, Mathf.Min(1, front + .015f));
+            shockKeys[3] = new GradientColorKey(Color.gray, 1);
+            returnPreviewBlend.SetKeys(shockKeys, PreviewAlpha);
+            line.colorGradient = returnPreviewBlend;
             float head = Length * (1 - ShockProgress);
             float tail = Mathf.Min(Length, head + .8f);
             for (int i = 0; i < 11; i++)
@@ -419,21 +448,94 @@ namespace CandyCruisers
             if (shockCore != null) shockCore.enabled = false;
         }
 
+        private void LateUpdate()
+        {
+            if (!Active || Time.timeScale != 0) return;
+            waveSeconds += Time.unscaledDeltaTime;
+            ApplyShotShape();
+        }
+
+        private WiggleSettings CurrentWiggle(out double seconds)
+        {
+            if (WiggleOverride != null) return WiggleOverride.Settings(out seconds);
+            var settings = GamePalette.ShotWiggle(out bool linked);
+            seconds = linked ? Time.unscaledTimeAsDouble : waveSeconds;
+            return settings;
+        }
+
+        // Stretch the middle of the shaft while preserving both authored attachment widths.
+        // A width curve is sampled at the line vertices, including on a straight return.
+        private void SetTension(float start, float end, float stretch)
+        {
+            if (stretch <= 0)
+            {
+                if (tapered) line.widthCurve = restingWidth;
+                tapered = false;
+                line.startWidth = start;
+                line.endWidth = end;
+                return;
+            }
+            var factor = SquashStretchSettings.ScaleForHeight(1 + stretch).x;
+            float multiplier = line.widthMultiplier;
+            if (multiplier == 0) return;
+            start /= multiplier;
+            end /= multiplier;
+            tensionKeys[0] = new Keyframe(0, start);
+            tensionKeys[1] = new Keyframe(.18f, Mathf.SmoothStep(start, end, .18f) * factor);
+            tensionKeys[2] = new Keyframe(.82f, Mathf.SmoothStep(start, end, .82f) * factor);
+            tensionKeys[3] = new Keyframe(1, end);
+            stretchedWidth ??= new AnimationCurve();
+            stretchedWidth.keys = tensionKeys;
+            line.widthCurve = stretchedWidth;
+            tapered = true;
+        }
+
+        private void ApplyShotShape()
+        {
+            float length = Length;
+            var settings = CurrentWiggle(out double seconds);
+            float wave = 0, stretch = 0;
+            if (Active && settings != null)
+            {
+                float returnSeconds = Retracting ? (retractionStartLength - length) / ReturnSpeed : 0;
+                settings.Sample(length / ExtensionLimit, contactedEnemy, Retracting, returnSeconds, out wave, out stretch);
+                if (IsMagic) wave *= 2f;
+                // Avoid folding a full-size wave over itself as it first leaves the mouth.
+                wave = Mathf.Min(wave, length * .45f / Mathf.Max(.25f, settings.frequency));
+            }
+            float phase = wave > 0 ? settings.Phase(seconds) : 0;
+            int count = IsMagic || Active && returnPreviewMagic || ShockActive || wave > 0 || stretch > 0 ? 33 : 2;
+            line.positionCount = count;
+            float x = 0;
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / (count - 1);
+                if (wave > 0) x = wave * settings.Offset(t, phase);
+                line.SetPosition(i, new Vector3(x, length * t, 0));
+            }
+            if (!Active) return;
+            var scale = GamePalette.SquashScale3(PaletteCategory.PlayerShot);
+            var widths = GamePalette.TongueWidths * widthScale;
+            SetTension(widths.x * scale.x, widths.y * scale.x, stretch);
+            float diameter = widths.y * TipBulbWidthMultiplier;
+            // Elongate toward the mouth so the leading edge stays at its normal reach.
+            tipBulb.transform.localPosition = new Vector3(x, length + diameter * scale.y * (.2f - stretch * .5f), -.001f);
+            scale.y *= 1 + stretch;
+            tipBulb.transform.localScale = scale * diameter;
+            if (ShockActive)
+            {
+                shockGlow.startWidth = shockGlow.endWidth = GlowWidth * scale.x;
+                shockCore.startWidth = shockCore.endWidth = CoreWidth * scale.x;
+            }
+        }
+
         public void Draw()
         {
             if (line == null) line = GetComponent<LineRenderer>();
             EnsureTipBulb();
             line.enabled = Active;
-            line.positionCount = IsMagic || Active && returnPreviewMagic || ShockActive ? 33 : 2;
-            for (int i = 0; i < line.positionCount; i++)
-                line.SetPosition(i, Vector3.up * (Length * i / (line.positionCount - 1)));
             tipBulb.enabled = Active;
-            if (Active)
-            {
-                float diameter = line.endWidth * TipBulbWidthMultiplier;
-                tipBulb.transform.localPosition = new Vector3(0, Length + diameter * .2f, -.001f);
-                tipBulb.transform.localScale = Vector3.one * diameter;
-            }
+            ApplyShotShape();
             DrawShock();
             if (Active) ApplyCelebrationColor();
             if (Active) tipBulb.color = line.colorGradient.Evaluate(1);

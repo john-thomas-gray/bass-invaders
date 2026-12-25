@@ -34,7 +34,14 @@ namespace CandyCruisers
         private static Material smokeTrailMaterial;
         private SpriteRenderer visual;
         private LineRenderer smokeTrail;
+        private readonly Gradient trailGradient = new Gradient();
+        private readonly GradientColorKey[] trailKeys = new GradientColorKey[2];
+        private static readonly GradientAlphaKey[] TrailOpacity = {
+            new GradientAlphaKey(0, 0), new GradientAlphaKey(.2f, .35f), new GradientAlphaKey(.48f, 1) };
+        private Color trailTail, trailHead;
+        private bool trailFlickering;
         private Color baseColor;
+        private Vector3 restingScale, lastSquash = Vector3.one;
         private float traveledDistance;
         private GameplayMusicPlayer music;
         // Accumulating small steps in single precision can delay a peak by a frame.
@@ -85,6 +92,8 @@ namespace CandyCruisers
             bounds.center = new Vector3(bounds.center.x, bounds.center.y, transform.position.z);
             return true;
         }
+        private void Awake() => Shake.Bind(transform, PaletteCategory.Missiles);
+
         public void SetTarget(PlayerMovement player)
         {
             target = player;
@@ -128,7 +137,18 @@ namespace CandyCruisers
 
         public void Tick(float seconds)
         {
-            if (Suspended || Finished || seconds <= 0 || float.IsNaN(seconds) || float.IsInfinity(seconds)) return;
+            if (Finished || float.IsNaN(seconds) || float.IsInfinity(seconds)) return;
+            if (Suspended || seconds <= 0)
+            {
+                if (ApplySquash() && smokeTrail != null && smokeTrail.enabled)
+                    smokeTrail.startWidth = smokeTrail.endWidth = SmokeTrailWidth();
+                if (trailFlickering || GamePalette.FlickerActive(PaletteCategory.Missiles))
+                {
+                    RefreshSpriteColor();
+                    if (smokeTrail != null) ApplyTrailFilter();
+                }
+                return;
+            }
             if (OutsideField(transform.position)) { Finish(); return; }
             // Read the song once per frame. Each movement step gets its share of those beats.
             float frameBeats = BeatDelta(seconds);
@@ -149,6 +169,24 @@ namespace CandyCruisers
 
         private void RefreshVisual()
         {
+            RefreshSpriteColor();
+            ApplySquash();
+            RefreshSmokeTrail();
+        }
+
+        // Flight and swept hits use the missile's position, never its sprite size.
+        private bool ApplySquash()
+        {
+            var squash = GamePalette.SquashScale3(PaletteCategory.Missiles);
+            if (squash.Equals(lastSquash)) return false;
+            if (lastSquash.Equals(Vector3.one)) restingScale = transform.localScale;
+            transform.localScale = Vector3.Scale(restingScale, squash);
+            lastSquash = squash;
+            return true;
+        }
+
+        private void RefreshSpriteColor()
+        {
             if (visual == null)
             {
                 visual = GetComponent<SpriteRenderer>();
@@ -158,9 +196,8 @@ namespace CandyCruisers
             {
                 float pulse = .5f - .5f * Mathf.Cos(FlashCycles * Mathf.PI * 2);
                 var bright = new Color(1, 1, 1, baseColor.a);
-                visual.color = Color.Lerp(baseColor, bright, pulse * .85f);
+                visual.color = GamePalette.Tint(Color.Lerp(baseColor, bright, pulse * .85f), PaletteCategory.Missiles);
             }
-            RefreshSmokeTrail();
         }
 
         private void RefreshSmokeTrail()
@@ -170,6 +207,7 @@ namespace CandyCruisers
             float length = SmokeTrailLength();
             smokeTrail.enabled = !Finished && length > .01f;
             if (!smokeTrail.enabled) return;
+            ApplyTrailFilter();
             smokeTrail.startWidth = smokeTrail.endWidth = SmokeTrailWidth();
             Vector3 heading = direction.sqrMagnitude > .000001f ? direction.normalized : transform.rotation * Vector3.down;
             Vector3 head = transform.position - heading * .06f;
@@ -191,20 +229,45 @@ namespace CandyCruisers
             }
             smokeTrail = child.GetComponent<LineRenderer>();
             if (smokeTrail == null) smokeTrail = child.gameObject.AddComponent<LineRenderer>();
-            smokeTrail.sharedMaterial = visual != null ? visual.sharedMaterial : SmokeTrailMaterial();
+            smokeTrail.sharedMaterial = visual != null ? TextureFlicker.SourceMaterial(visual) : SmokeTrailMaterial();
             smokeTrail.useWorldSpace = true;
+            Shake.Bind(smokeTrail.transform, PaletteCategory.Missiles);
             smokeTrail.loop = false;
             smokeTrail.positionCount = 4;
             smokeTrail.numCapVertices = 4;
             smokeTrail.numCornerVertices = 3;
             smokeTrail.sortingLayerID = visual != null ? visual.sortingLayerID : 0;
             smokeTrail.sortingOrder = visual != null ? visual.sortingOrder - 1 : 24;
-            var color = new Color(.74f, .76f, .78f, 1);
-            var gradient = new Gradient();
-            gradient.SetKeys(
-                new[] { new GradientColorKey(color, 0), new GradientColorKey(Color.white, 1) },
-                new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(.2f, .35f), new GradientAlphaKey(.48f, 1) });
-            smokeTrail.colorGradient = gradient;
+            SetTrailColors();
+        }
+
+#if UNITY_EDITOR
+        internal void RefreshPalette()
+        {
+            RefreshSpriteColor();
+            if (smokeTrail != null) SetTrailColors();
+        }
+#endif
+
+        private void SetTrailColors()
+        {
+            trailTail = GamePalette.StaticTint(new Color(.74f, .76f, .78f), PaletteCategory.Missiles);
+            trailHead = GamePalette.StaticTint(Color.white, PaletteCategory.Missiles);
+            ApplyTrailFilter(true);
+        }
+
+        private void ApplyTrailFilter(bool force = false)
+        {
+            bool active = GamePalette.FlickerActive(PaletteCategory.Missiles);
+            if (!force && !active && !trailFlickering) return;
+            trailFlickering = active;
+            var tail = GamePalette.ApplyFlicker(trailTail, PaletteCategory.Missiles);
+            var head = GamePalette.ApplyFlicker(trailHead, PaletteCategory.Missiles);
+            if (!force && tail.Equals(trailKeys[0].color) && head.Equals(trailKeys[1].color)) return;
+            trailKeys[0] = new GradientColorKey(tail, 0);
+            trailKeys[1] = new GradientColorKey(head, 1);
+            trailGradient.SetKeys(trailKeys, TrailOpacity);
+            smokeTrail.colorGradient = trailGradient;
         }
 
         private float SmokeTrailLength()
@@ -241,7 +304,7 @@ namespace CandyCruisers
             traveledDistance += Vector3.Distance(before, after);
             transform.position = after;
             AdvanceFlash(beats);
-            if (target != null && target.Survival.Alive)
+            if (target != null && target.Survival.Alive && !target.Survival.Invulnerable)
             {
                 var bounds = target.HitBounds;
                 bounds.Expand(HitboxExpansion);

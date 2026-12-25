@@ -61,22 +61,20 @@ namespace CandyCruisers.Editor
                 !GameplayHud.IsComboMilestone(50) && !GameplayHud.IsComboMilestone(74) &&
                 GameplayHud.IsComboMilestone(75) && GameplayHud.IsComboMilestone(125),
                 "Combo milestone thresholds are displayed x5, x25, x75 and every fifty after");
-            Check(!GameplayHud.ShouldDrawComboMultiplier(1) && GameplayHud.ShouldDrawComboMultiplier(2),
-                "Baseline x1 combo stays hidden until the streak raises the multiplier");
-            var resting = GameplayHud.ComboMultiplierRestRect(10, 360, 20);
-            Check(Mathf.Abs(resting.xMax - 370) < .001f && resting.yMin > 46 &&
-                resting.yMax < 20 + PlayerLifeIcons.ProgressOffset(960),
-                "Combo multiplier rests below the level at the top-right, above the progress bar");
+            var header = new GameplayHud.HeaderLayout(10, 20, 360, 960, 1);
+            var resting = header.Combo;
+            Check(header.ComboBox.xMin > header.Lives.xMax && Close(resting.center, header.ComboBox.center),
+                "Combo multiplier rests in the center of its box to the right of the lives");
             var start = GameplayHud.ComboMultiplierDisplayRect(resting, 400, 800, 0);
             Check(Close(start.center, new Vector2(200, 400)) && start.width > resting.width * 2,
                 "Milestone combo starts enlarged at screen center");
             var pulse = GameplayHud.ComboMultiplierDisplayRect(resting, 400, 800, GameplayHud.ComboMilestonePulseSeconds * .25f);
-            Check(Close(pulse.center, new Vector2(200, 400)) && Mathf.Abs(pulse.width - start.width) > .1f,
+            Check(Close(pulse.center, start.center) && Mathf.Abs(pulse.width - start.width) > .1f,
                 "Milestone combo pulses before traveling");
             var shrink = GameplayHud.ComboMultiplierDisplayRect(resting, 400, 800,
                 GameplayHud.ComboMilestonePulseSeconds + (GameplayHud.ComboMilestoneAnimationSeconds - GameplayHud.ComboMilestonePulseSeconds) * .5f);
-            Check(shrink.center.x > 200 && shrink.center.x < resting.center.x &&
-                shrink.center.y < 400 && shrink.center.y > resting.center.y &&
+            Check(shrink.center.x > start.center.x && shrink.center.x < resting.center.x &&
+                shrink.center.y < start.center.y && shrink.center.y > resting.center.y &&
                 shrink.width < pulse.width && shrink.width > resting.width,
                 "Milestone combo shrinks toward the resting corner");
             Check(Close(GameplayHud.ComboMultiplierDisplayRect(resting, 400, 800,
@@ -92,6 +90,7 @@ namespace CandyCruisers.Editor
             try
             {
                 var session = root.AddComponent<GameSession>();
+                Check(session.Hud.ComboText == "x1", "The combo box starts at x1");
                 AdvanceCombo(session, 3);
                 Check(!ComboMilestoneActive(session), "Sub-threshold streaks do not trigger combo presentation");
                 AdvanceCombo(session, 4);
@@ -114,8 +113,8 @@ namespace CandyCruisers.Editor
                 session.Progress.FinishShot(false);
                 session.Tick(0);
                 Check(!ComboMilestoneActive(session), "Misses clear active combo milestone presentation");
-                Check(session.Hud.ComboBreak.Active && session.Hud.ComboBreak.Multiplier == 75,
-                    "A miss retains the lost multiplier for its break animation");
+                Check(session.Hud.ComboText == "x1" && session.Hud.ComboBreak.Active && session.Hud.ComboBreak.Multiplier == 75,
+                    "A miss immediately shows x1 while the lost multiplier animates separately");
             }
             finally
             {
@@ -127,11 +126,12 @@ namespace CandyCruisers.Editor
         {
             foreach (var size in new[] { new Vector2(390, 844), new Vector2(960, 540), new Vector2(320, 320) })
             {
-                var resting = GameplayHud.ComboMultiplierRestRect(10, size.x - 74, 10, (int)size.y);
-                Check(resting.yMin >= 26 && resting.yMax <= 10 + PlayerLifeIcons.ProgressOffset((int)size.y),
-                    "Compact multiplier clears the heading and progress bar");
+                var header = new GameplayHud.HeaderLayout(10, 10, size.x - 20, (int)size.y, PlayerSurvival.StartingExtraLives, true);
+                var resting = header.Combo;
+                Check(resting.yMin >= 10 && header.ComboBox.xMin > header.Score.xMax,
+                    "Compact multiplier clears the score");
                 var animation = new ComboBreakAnimation();
-                var originalColor = EnemyPalette.Get(EnemyColor.Blue);
+                var originalColor = GamePalette.Get(EnemyColor.Blue);
                 animation.Begin(26, originalColor);
                 Check(Close(animation.DisplayRect(resting, size.x, size.y), resting), "Broken combo departs from its resting location");
                 Check(animation.Tint == originalColor && animation.DrainProgress == 0 && animation.SlashOpacity == 0,
@@ -177,7 +177,8 @@ namespace CandyCruisers.Editor
             var phonePixels = new Vector2(1179, 2556);
             float phoneScale = GameSession.GuiScaleFor(true, phonePixels.x, phonePixels.y);
             var phoneCanvas = phonePixels / phoneScale;
-            var phoneResting = GameplayHud.ComboMultiplierRestRect(10, phoneCanvas.x - 74, 10, Mathf.RoundToInt(phoneCanvas.y));
+            var phoneResting = new GameplayHud.HeaderLayout(10, 10, phoneCanvas.x - 20,
+                Mathf.RoundToInt(phoneCanvas.y), PlayerSurvival.StartingExtraLives, true).Combo;
             var phoneBreak = new ComboBreakAnimation();
             phoneBreak.Begin(99, Color.red);
             phoneBreak.Tick(ComboBreakAnimation.TravelSeconds);
@@ -219,7 +220,7 @@ namespace CandyCruisers.Editor
                     }
                     Check(player.Survival.Hit() && player.Survival.LifeIcons.Active && session.Hud.ComboBreak.Active &&
                         !ComboMilestoneActive(session) && session.Hud.ComboBreak.Multiplier == 5 &&
-                        session.Hud.ComboBreak.Age == 0 && session.Progress.ComboMultiplier == 1,
+                        session.Hud.ComboBreak.Age == 0 && session.Progress.ComboMultiplier == 1 && session.Hud.ComboText == "x1",
                         "Life loss breaks the retained combo and clears its milestone, including canceled shots");
                     Check(session.Hud.ComboBreak.SourceColor == player.Combat.AccentColor,
                         "Death break starts in the current player accent");
@@ -295,7 +296,7 @@ namespace CandyCruisers.Editor
                 ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
                 foreach (EnemyColor color in Enum.GetValues(typeof(EnemyColor)))
                 {
-                    player.Combat.SetCelebrationColor(EnemyPalette.Get(color));
+                    player.Combat.SetCelebrationColor(GamePalette.Get(color));
                     Check(session.Hud.ComboColor == player.Combat.AccentColor && session.Hud.GameplayTextColor == player.Combat.DisplayColor,
                         "Combo, score and level follow the live player color " + color);
                 }
@@ -312,15 +313,15 @@ namespace CandyCruisers.Editor
                     flashed.Add(session.Hud.GameplayTextColor);
                     Check(session.Hud.ComboColor == player.Combat.DisplayColor, "Charged text follows every magic flash without a clear event");
                 }
-                Check(flashed.Count == EnemyPalette.Colors.Count, "Magic text flashes through the full player palette");
+                Check(flashed.Count == GamePalette.Colors.Count, "Magic text flashes through the full player palette");
                 music.PreviewTime = null;
                 Check(player.Combat.Fire() && tongue.IsMagic && player.Combat.MagicCharges == 0,
                     "Fixture spends the charge on a magic shot");
                 player.Combat.RefreshPresentation(.21f);
                 Check(session.Hud.ComboColor == player.Combat.DisplayColor, "Magic shot keeps the text multicolored after spending the charge");
                 tongue.Cancel();
-                player.Combat.SetCelebrationColor(EnemyPalette.Get(EnemyColor.Green));
-                Check(session.Hud.ComboColor == EnemyPalette.Get(EnemyColor.Green), "Text immediately restores the current player color");
+                player.Combat.SetCelebrationColor(GamePalette.Get(EnemyColor.Green));
+                Check(session.Hud.ComboColor == GamePalette.Get(EnemyColor.Green), "Text immediately restores the current player color");
                 player.Combat.SetCelebrationColor(null);
                 typeof(PlayerColorSelection).GetProperty("ReadyColor").SetValue(player.Combat.Colors, EnemyColor.Red);
                 player.Combat.RefreshPresentation(0);
@@ -351,30 +352,47 @@ namespace CandyCruisers.Editor
                 Check(GameplayHud.GameplayTextPulseScale(.5f) == 1 &&
                     GameplayHud.GameplayTextPulseScale(1) == GameplayHud.GameplayTextMaxPulseScale,
                     "Text expands on the beat and returns to resting size between beats");
+                foreach (float width in new[] { 200f, 320f, 540f, 680f })
+                {
+                    var layout = new GameplayHud.HeaderLayout(10, 20, width, 960, PlayerSurvival.MaxExtraLives, true);
+                    var style = session.Hud.GameplayTextStyle(layout.ComboFontSize, TextAnchor.MiddleCenter);
+                    GameplayHud.FitGameplayText(style, "x999", layout.Combo);
+                    var size = style.CalcSize(new GUIContent("x999"));
+                    float peak = GameplayHud.GameplayTextMaxPulseScale * MagicPowerPresentation.TextGrowthScale(GamePalette.Colors.Count, 0);
+                    Check(style.fontSize == layout.ComboFontSize && size.x * peak < layout.ComboBox.width &&
+                        size.y * peak < layout.ComboBox.height, "x999 fits at full pulse without reducing the multiplier font");
+                    var label = session.Hud.GameplayTextStyle(layout.ComboLabelFontSize, TextAnchor.MiddleCenter);
+                    Check(label.CalcSize(new GUIContent("COMBO")).x < layout.ComboLabel.width,
+                        "The full COMBO caption fits over the upper border");
+                }
             });
         }
 
         private static void CheckGameplayTextLayout()
         {
             foreach (int height in new[] { 320, 540, 844, 1278 })
-            foreach (float width in new[] { 200f, 300f, 440f })
+            foreach (float width in new[] { 140f, 200f, 300f, 440f, 680f })
+            foreach (bool pauseVisible in new[] { false, true })
+            for (int count = 0; count <= PlayerSurvival.MaxExtraLives; count++)
             {
-                var lives = GameplayHud.GameplayLifeRowRect(10, 20, width, height);
-                var score = GameplayHud.GameplayScoreRect(10, 20, width, height);
-                var level = GameplayHud.GameplayLevelRect(10, 20, width);
-                var combo = GameplayHud.ComboMultiplierRestRect(10, width, 20, height);
-                var lastLife = PlayerLifeIcons.IconRect(lives, PlayerSurvival.MaxExtraLives - 1, PlayerLifeIcons.BeatScale(0));
-                Check(lastLife.center.x + lastLife.width * 1.35f / 2 < combo.xMin,
-                    "All four life icons fit to the left of the combo multiplier");
-                Check(Mathf.Abs(score.xMin - PlayerLifeIcons.IconRect(lives, 0).xMin) < .001f && score.yMax < lives.yMin,
-                    "Score and first extra life share a left edge in separate rows");
-                Check(Mathf.Abs(combo.xMax - level.xMax) < .001f && Mathf.Abs(level.xMax - (10 + width)) < .001f,
-                    "Combo and level share the right edge of the available playfield heading");
-                Check(Mathf.Abs(GameplayHud.GameplayHeadingFontSize(height) - (height < 600 ? 11 : 13) * 1.5f) <= .5f &&
-                    Mathf.Abs(GameplayHud.GameplayComboFontSize(height) - (height < 400 ? 11 : height < 600 ? 13 : 16) * 1.5f) <= .5f,
-                    "Score, level and combo fonts are fifty percent larger, rounded to whole font pixels");
-                Check(combo.yMin >= level.yMax && combo.yMax < 20 + PlayerLifeIcons.ProgressOffset(height),
-                    "Enlarged combo clears both the level heading and progress bar");
+                var header = new GameplayHud.HeaderLayout(10, 20, width, height, count, pauseVisible);
+                float right = 10 + width - (pauseVisible ? 54 : 0);
+                Check(header.Level.xMin >= 10 && header.Level.xMin < 20 && header.Level.xMin == header.Score.xMin &&
+                    header.Level.yMax < header.Score.yMin, "Level and score share a left edge with level on top");
+                Check(header.Score.xMax < header.Lives.xMin && header.Lives.xMax < header.ComboBox.xMin &&
+                    header.ComboBox.xMax <= right && header.ComboBox.xMax >= right - 8.01f,
+                    "The lives separate the headings from the combo box, leaving room for pause");
+                Check(Close(header.Combo.center, header.ComboBox.center) &&
+                    Close(header.ComboLabel.center, new Vector2(header.ComboBox.center.x, header.ComboBox.yMin)) &&
+                    header.ComboLabel.yMin >= 20 && header.ComboBox.yMax < 20 + PlayerLifeIcons.ProgressOffset(height) - 5,
+                    "The multiplier and caption stay centered with clearance above and below the box");
+                if (width >= 440 && count <= PlayerSurvival.StartingExtraLives)
+                    Check(header.FontSize > (height < 600 ? 16 : 20), "Both headings are larger at typical playfield widths");
+                if (count == 0) continue;
+                float peak = PlayerLifeIcons.BeatScale(0) * MagicPowerPresentation.TextGrowthScale(GamePalette.Colors.Count, 0);
+                var last = PlayerLifeIcons.IconRect(header.Lives, 0, peak);
+                Check(last.xMax < header.ComboBox.xMin && last.yMin >= 20 && last.yMax < 20 + PlayerLifeIcons.ProgressOffset(height) - 5,
+                    "Even the largest life pulse stays inside the heading and above the pulsing progress bar");
             }
         }
 
@@ -407,7 +425,7 @@ namespace CandyCruisers.Editor
             });
         }
 
-        private static void AdvanceCombo(GameSession session, int streak)
+        internal static void AdvanceCombo(GameSession session, int streak)
         {
             while (session.Progress.ComboStreak < streak)
             {
@@ -589,7 +607,7 @@ namespace CandyCruisers.Editor
                     framing.SetSession(session);
                     background.GetPropertyBlock(properties);
                     Check(Mathf.Approximately(properties.GetVector("_BeatFlash").x, 0) &&
-                        Close(background.color, EnemyPalette.MagicFlashColor(music, Time.time)),
+                        Close(background.color, GamePalette.MagicFlashColor(music, Time.time)),
                         "The second session shows its offbeat and magic tint");
 
                     framing.SetSession(original);

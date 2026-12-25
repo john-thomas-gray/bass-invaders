@@ -42,6 +42,12 @@ namespace CandyCruisers
                 (wholeSeconds % 60).ToString("00", System.Globalization.CultureInfo.InvariantCulture);
         }
         public bool PresentationPreview { get; set; }
+#if UNITY_EDITOR
+        internal bool PlayerOnlyPreview { get; set; }
+#endif
+        internal PaletteTestScene PaletteTest { get; set; }
+        internal bool IsPreview => PresentationPreview || PaletteTest != null;
+        private bool PreviewFrozen => PaletteTest != null && PaletteTest.Controls.Frozen;
         public bool BlocksGameplayInput => PresentationPreview || IsPaused || State == RunState.MainMenu || State == RunState.Dying ||
             State == RunState.GameOver || Warning.Active || Time.frameCount <= inputBlockedThrough;
         [SerializeField] private PlayerMovement player;
@@ -166,7 +172,7 @@ namespace CandyCruisers
             CombatResolved?.Invoke(before, count, fleetCleared, applyCombo);
             if (Progress.Level > before)
             {
-                if (!PresentationPreview && !IsAutomatedPlaytest)
+                if (!IsPreview && !IsAutomatedPlaytest)
                 {
                     RecordReachedLevel(Progress.Level);
                     if (before >= RunProgress.MinLevel && before <= RunProgress.TutorialCount &&
@@ -209,6 +215,13 @@ namespace CandyCruisers
                 if (magic == null) magic = Camera.main.gameObject.AddComponent<MagicPowerPresentation>();
                 magic.Configure(this, player);
             }
+            if (PaletteTest != null)
+            {
+                startLevel = RunProgress.MenuLevelFromNumber(9);
+                State = RunState.MainMenu;
+                StartRun();
+                return;
+            }
             if (Application.isPlaying && DeveloperOptions.Available) PlaytestHarness.Attach(this, player);
             if (grid.Fleet.RemainingCount == 0 && State == RunState.Playing)
             {
@@ -236,7 +249,7 @@ namespace CandyCruisers
             BlockGameplayInput();
             GetComponent<PlaytestHarness>()?.BeginRecording();
             State = RunState.Playing;
-            if (!PresentationPreview && !IsAutomatedPlaytest) RememberMenuStartLevel(Progress.StartingLevel);
+            if (!IsPreview && !IsAutomatedPlaytest) RememberMenuStartLevel(Progress.StartingLevel);
             musicPlayer?.UpdatePlayback();
             Transition.BeginBatch(openingFleet, musicPlayer != null ? musicPlayer.SecondsForBeats(1) : CurrentBeatDuration, prepared);
         }
@@ -271,7 +284,7 @@ namespace CandyCruisers
             ElapsedRoundSeconds = 0;
             LastLeaderboardRank = 0;
             Menu.ResetLevelDigits();
-            if (!PresentationPreview && !IsAutomatedPlaytest) SetSelectableStartLevel(StartLevel);
+            if (!IsPreview && !IsAutomatedPlaytest) SetSelectableStartLevel(StartLevel);
             GetComponent<PlaytestHarness>()?.PrepareRun();
             Progress.Reset(StartLevel);
             Transition.ResetForRun();
@@ -351,8 +364,8 @@ namespace CandyCruisers
             Suspend(State != RunState.Playing);
             musicPlayer?.UpdatePlayback();
         }
-        private void OnApplicationFocus(bool focused) { if (!PresentationPreview && started && !focused && !IsAutomatedPlaytest) Pause(); }
-        private void OnApplicationPause(bool paused) { if (!PresentationPreview && started && paused) Pause(); }
+        private void OnApplicationFocus(bool focused) { if (!IsPreview && started && !focused && !IsAutomatedPlaytest) Pause(); }
+        private void OnApplicationPause(bool paused) { if (!IsPreview && started && paused) Pause(); }
 
         private void LoadLevelMap()
         {
@@ -370,6 +383,7 @@ namespace CandyCruisers
             musicPlayer = GetComponent<GameplayMusicPlayer>();
             if (musicPlayer == null) musicPlayer = gameObject.AddComponent<GameplayMusicPlayer>();
             musicPlayer.Configure(this);
+            EffectBeatClock.Bind(musicPlayer);
             grid = GetComponent<EnemyGrid>();
             spawner = GetComponent<EnemyRowSpawner>();
             movement = GetComponent<EnemyGridMovement>();
@@ -383,6 +397,7 @@ namespace CandyCruisers
         }
         private void OnDisable()
         {
+            EffectBeatClock.Unbind(musicPlayer);
             Menu.RestorePlayerRendering();
             Transition.UnsubscribeAndReset();
             ApplyGameplayTempo(1);
@@ -457,8 +472,37 @@ namespace CandyCruisers
             BreakComboOnDeath();
         }
 
+#if UNITY_EDITOR
+        private int paletteRevision;
+
+        // Inspector edits should also reach suspended actors, without advancing their simulation.
+        private void RefreshPalette()
+        {
+            paletteRevision = GamePalette.Revision;
+            if (player == null || grid == null || State != RunState.Playing && State != RunState.Refilling) return;
+            foreach (var enemy in grid.Views.Values)
+                if (enemy != null) enemy.GetComponent<EnemyAbilities>()?.RefreshPalette();
+            grid.GroupShield?.RefreshPalette();
+            EnemyPresentation.RefreshArrowPalette();
+            foreach (var missile in FindObjectsByType<EnemyMissile>(FindObjectsSortMode.None)) missile.RefreshPalette();
+            foreach (var portal in grid.GetComponentsInChildren<SummonPortal>()) portal.RefreshPalette();
+            player.Combat.RefreshPalette();
+            Border?.Refresh();
+        }
+#endif
+
         private void Update()
         {
+#if UNITY_EDITOR
+            if (paletteRevision != GamePalette.Revision) RefreshPalette();
+            if (PlayerOnlyPreview) return;
+#endif
+            // Keep time-based tints visible while the simulation and its normal player updates are stopped.
+            if (player != null && (IsPaused || State == RunState.Refilling) &&
+                (GamePalette.FlickerActive(PaletteCategory.Player) ||
+                 player.Combat.ShotActive && GamePalette.FlickerActive(PaletteCategory.PlayerShot)))
+                player.Combat.RefreshPalette();
+            if (PreviewFrozen) return;
             if (PresentationPreview || PlaytestPanelOpen) { Tick(Time.deltaTime); return; }
             if (MenuInput.TryHandleFrame()) return;
             Tick(Warning.Active || State == RunState.GameOver || State == RunState.Dying ? Time.unscaledDeltaTime : Time.deltaTime);
@@ -506,7 +550,7 @@ namespace CandyCruisers
 
         public float ContactFraction(float enemyTravelRelativeToPlayer)
         {
-            if (grid == null || State != RunState.Playing || IsPaused || player == null || !player.Survival.Alive ||
+            if (PaletteTest != null || grid == null || State != RunState.Playing || IsPaused || player == null || !player.Survival.Alive ||
                 player.Survival.Invulnerable || DeveloperOptions.PlayerInvincible) return 1;
             var target = player.HitBounds;
             float fraction = 1;
@@ -530,6 +574,8 @@ namespace CandyCruisers
 
         public bool CheckPlayerContact()
         {
+            // In the palette scene a landed row restarts the fleet instead of hitting the player.
+            if (PaletteTest != null) return false;
             if (State == RunState.Playing && !IsPaused && player != null && !DeveloperOptions.PlayerInvincible &&
                 (!player.Survival.TutorialMode || !player.Survival.Invulnerable) && PlayerRowIsFull())
             {
@@ -599,7 +645,7 @@ namespace CandyCruisers
 
         private void RecordLeaderboard()
         {
-            if (leaderboardRecorded || PresentationPreview || IsAutomatedPlaytest || Progress.IsEndlessLevel) return;
+            if (leaderboardRecorded || IsPreview || IsAutomatedPlaytest || Progress.IsEndlessLevel) return;
             leaderboardRecorded = true;
             LastLeaderboardRank = LocalLeaderboard.Submit(Progress.Score, Progress.Level);
         }
@@ -624,6 +670,7 @@ namespace CandyCruisers
             if (restarting) return;
             restarting = true;
             if (IsPaused) { Time.timeScale = previousTimeScale; IsPaused = false; }
+            if (PaletteTest != null && start) { PaletteTest.Restart(); return; }
             startAfterReload = start;
             rememberedStartLevel = StartLevel;
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
@@ -631,6 +678,9 @@ namespace CandyCruisers
 
         private void OnGUI()
         {
+#if UNITY_EDITOR
+            if (PlayerOnlyPreview) return;
+#endif
             var playtesting = GetComponent<PlaytestHarness>();
             if (PlaytestPanelOpen) { playtesting?.DrawMenu(); return; }
             var previousMatrix = GUI.matrix;
@@ -640,6 +690,7 @@ namespace CandyCruisers
             var developmentMatrix = GUI.matrix;
             try
             {
+                if (PreviewFrozen) { Hud.Draw(GameOver.ScoreOpacity); return; }
                 DrawGui();
                 GUI.matrix = developmentMatrix;
                 Settings.DrawButtons(scale);

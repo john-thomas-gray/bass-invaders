@@ -125,7 +125,7 @@ namespace CandyCruisers.Editor
                         "An active-shot hit commits its existing preview without another random selection");
                 else
                     Check(!before.Equals(after), "An idle hit chooses its color immediately on impact");
-                Check(selected.HasValue && player.Combat.DisplayColor == EnemyPalette.Get(selected.Value),
+                Check(selected.HasValue && player.Combat.DisplayColor == GamePalette.Get(selected.Value),
                     "Hit listeners and replacement art immediately use the selected color");
                 Check(!player.Survival.Hit() && after.Equals(UnityEngine.Random.state),
                     "Repeated impact during death cannot select another color");
@@ -139,7 +139,7 @@ namespace CandyCruisers.Editor
                         player.Combat.RefreshColor();
                     }
                     player.Combat.RefreshPresentation(elapsed);
-                    Check(player.Combat.Colors.ReadyColor == selected && player.Combat.DisplayColor == EnemyPalette.Get(selected.Value) &&
+                    Check(player.Combat.Colors.ReadyColor == selected && player.Combat.DisplayColor == GamePalette.Get(selected.Value) &&
                         after.Equals(UnityEngine.Random.state),
                         "Takeoff, apex, landing and recovery retain the impact color without another roll");
                 }

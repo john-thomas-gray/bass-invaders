@@ -6,14 +6,15 @@ namespace CandyCruisers
     {
         private readonly GameSession session;
         private static bool epilepsyWarningShown;
+        public static bool FlickerDisabled { get; private set; }
         private int inputBlockedThrough = -1;
         private static float GuiScale => GameSession.GuiScale;
         private static float GuiWidth => GameSession.GuiWidth;
         private static float GuiHeight => GameSession.GuiHeight;
 
         internal OpeningWarning(GameSession session) => this.session = session;
-        internal static void ResetStartup() => epilepsyWarningShown = false;
-        public bool Active => Application.isPlaying && !session.PresentationPreview && !epilepsyWarningShown;
+        internal static void ResetStartup() => epilepsyWarningShown = FlickerDisabled = false;
+        public bool Active => Application.isPlaying && !session.IsPreview && !epilepsyWarningShown;
         internal bool InputBlocked => Time.frameCount <= inputBlockedThrough;
 
         public const string EpilepsyWarningTitle = "PHOTOSENSITIVITY WARNING";
@@ -31,14 +32,15 @@ namespace CandyCruisers
         {
             var safe = OpeningWarningSafeRect;
             var local = GameSession.MenuPointFromScreen(point, new Vector2(Screen.width, Screen.height), GameSession.MobileMenuActive) - safe.position;
-            if (EpilepsyWarningButtonRect(safe.width, safe.height, false).Contains(local) ||
-                EpilepsyWarningButtonRect(safe.width, safe.height, true).Contains(local))
-                Dismiss();
+            bool disable = EpilepsyWarningButtonRect(safe.width, safe.height, true).Contains(local);
+            if (disable || EpilepsyWarningButtonRect(safe.width, safe.height, false).Contains(local))
+                Dismiss(disable);
             return true;
         }
 
-        private void Dismiss()
+        private void Dismiss(bool disableFlicker = false)
         {
+            FlickerDisabled = disableFlicker;
             epilepsyWarningShown = true;
             inputBlockedThrough = Time.frameCount + 1;
             session.BlockGameplayInput();
@@ -78,9 +80,13 @@ namespace CandyCruisers
         internal void Draw()
         {
             var previous = GUI.color;
-            GUI.color = Color.black;
+            var background = GamePalette.StaticTint(Color.black, PaletteCategory.Menu);
+            GUI.color = background;
             GUI.DrawTexture(new Rect(0, 0, GuiWidth, GuiHeight), Texture2D.whiteTexture);
             GUI.color = Color.white;
+            using var tint = new MenuControlTint(Color.white, allowFlicker: false);
+            // Keep the warning readable even with a black or fully gray test palette.
+            if (GUI.contentColor.grayscale - background.grayscale < .5f) GUI.contentColor = Color.white;
             var safe = OpeningWarningSafeRect;
             GUI.BeginGroup(safe);
             var titleRect = EpilepsyWarningTitleRect(safe.width, safe.height);
@@ -111,9 +117,8 @@ namespace CandyCruisers
             var button = new GUIStyle(GUI.skin.button) { fontSize = safe.height < 400 ? 12 : 16 };
             if (GUI.Button(EpilepsyWarningButtonRect(safe.width, safe.height, false), "Continue", button))
                 Dismiss();
-            // Both choices currently continue without changing effects or saved preferences.
             if (GUI.Button(EpilepsyWarningButtonRect(safe.width, safe.height, true), "Disable Flashing Effects", button))
-                Dismiss();
+                Dismiss(true);
             GUI.EndGroup();
             GUI.color = previous;
         }

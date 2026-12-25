@@ -25,7 +25,9 @@ namespace CandyCruisers
         private PlayerDeathBurst playerBurst;
         private PlayerMeltDeath playerMelt;
         private LineRenderer ring;
-        private UnityEngine.Color tint;
+        private SpriteRenderer[] tintedSprites;
+        private Vector3 authoredScale, lastScale = Vector3.one;
+        private UnityEngine.Color Tint => GamePalette.Get(Color, PaletteCategory.Particles);
 
         public static PresentationCue Spawn(PresentationCue prefab, Kind kind, SpriteRenderer source, EnemyColor color, int depth, int? multiplier = null, bool colorClear = false)
         {
@@ -39,17 +41,17 @@ namespace CandyCruisers
             cue.sounds = source.GetComponentInParent<EnemyGrid>()?.GetComponent<SoundEffects>();
             cue.defeatSound = kind == Kind.Defeat;
             cue.delay = kind == Kind.Fire || kind == Kind.PlayerMelt ? 0 : (cue.Depth - 1) * EnemyDeathBurst.RingDelay;
-            cue.tint = EnemyPalette.Get(color);
             if (prefab == null)
             {
                 if (kind == Kind.PlayerDefeat)
                 {
-                    cue.playerBurst = PlayerDeathBurst.Create(source, cue.transform, cue.tint);
+                    cue.playerBurst = PlayerDeathBurst.Create(source, cue.transform, color);
                     cue.duration = PlayerDeathBurst.Duration;
                 }
                 else if (kind == Kind.PlayerMelt)
                 {
                     cue.playerMelt = PlayerMeltDeath.Create(source, cue.transform);
+                    Shake.Bind(cue.playerMelt.transform, PaletteCategory.Player);
                     cue.duration = PlayerMeltDeath.Duration;
                 }
                 else if (kind == Kind.Defeat)
@@ -72,15 +74,42 @@ namespace CandyCruisers
                 }
             }
             else if (cue.tintSprites)
-                foreach (var sprite in cue.GetComponentsInChildren<SpriteRenderer>(true)) sprite.color = cue.tint;
+            {
+                cue.authoredScale = cue.transform.localScale;
+                cue.tintedSprites = cue.GetComponentsInChildren<SpriteRenderer>(true);
+                cue.TintArtwork();
+            }
+            if (prefab != null || cue.ring != null) Shake.Bind(cue.transform, PaletteCategory.Particles);
             cue.gameObject.SetActive(true);
             cue.Tick(0);
             return cue;
         }
         private void Update() => Tick(Time.deltaTime);
+        private void TintArtwork()
+        {
+            var tint = Tint;
+            foreach (var sprite in tintedSprites) sprite.color = tint;
+#if UNITY_EDITOR
+            paletteRevision = GamePalette.Revision;
+#endif
+        }
+#if UNITY_EDITOR
+        private int paletteRevision;
+#endif
         public void Tick(float seconds)
         {
             if (Finished) return;
+            if (tintedSprites != null)
+            {
+                var scale = GamePalette.SquashScale3(PaletteCategory.Particles);
+                if (scale != lastScale) transform.localScale = Vector3.Scale(authoredScale, scale);
+                lastScale = scale;
+            }
+            if (tintedSprites != null && (GamePalette.FlickerActive(PaletteCategory.Particles)
+#if UNITY_EDITOR
+                || paletteRevision != GamePalette.Revision
+#endif
+                )) TintArtwork();
             age += Mathf.Max(0, seconds);
             bool visible = age >= delay;
             if (artwork != null) artwork.SetActive(visible);
@@ -95,7 +124,9 @@ namespace CandyCruisers
             if (ring != null)
             {
                 ring.enabled = visible;
+                ring.transform.localScale = GamePalette.SquashScale3(PaletteCategory.Particles);
                 float t = Mathf.Clamp01((age - delay) / duration);
+                var tint = Tint;
                 ring.startColor = ring.endColor = new UnityEngine.Color(tint.r, tint.g, tint.b, 1 - t);
                 for (int i = 0; i < ring.positionCount; i++)
                 {

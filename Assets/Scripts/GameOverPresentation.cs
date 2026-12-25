@@ -148,11 +148,11 @@ namespace CandyCruisers
         {
             float opacity = TitleOpacity;
             var previousColor = GUI.color;
-            GUI.color = new Color(1, 1, 1, opacity);
+            GUI.color = GamePalette.Tint(new Color(1, 1, 1, opacity), PaletteCategory.Text);
             var title = CreateTitleStyle();
             var rect = TitleRect(GuiWidth, GuiHeight);
             FitTitle(title, rect);
-            GUI.Label(rect, Title, title);
+            PaletteGui.Label(rect, Title, title);
             var summary = new GUIStyle(GUI.skin.label)
             {
                 fontSize = GuiHeight < 400 ? 12 : GuiHeight < 600 ? 15 : 18,
@@ -161,15 +161,15 @@ namespace CandyCruisers
                 padding = new RectOffset()
             };
             summary.normal.textColor = Color.white;
-            GUI.Label(SummaryRect(GuiWidth, GuiHeight),
+            PaletteGui.Label(SummaryRect(GuiWidth, GuiHeight),
                 SummaryText(Progress.Level, Progress.Score), summary);
-            GUI.Label(SurvivalRect(GuiWidth, GuiHeight), SurvivalText, summary);
+            PaletteGui.Label(SurvivalRect(GuiWidth, GuiHeight), SurvivalText, summary);
             var enemiesRect = ClearsRect(GuiWidth, GuiHeight, false);
             var fleetsRect = ClearsRect(GuiWidth, GuiHeight, true);
             foreach (string text in new[] { EnemiesText, FleetsText })
                 while (summary.fontSize > 8 && summary.CalcSize(new GUIContent(text)).x > enemiesRect.width) summary.fontSize--;
-            GUI.Label(enemiesRect, EnemiesText, summary);
-            GUI.Label(fleetsRect, FleetsText, summary);
+            PaletteGui.Label(enemiesRect, EnemiesText, summary);
+            PaletteGui.Label(fleetsRect, FleetsText, summary);
             GUI.color = previousColor;
         }
         private GUIStyle CreateTitleStyle()

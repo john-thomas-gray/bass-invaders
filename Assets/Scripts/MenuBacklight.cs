@@ -82,7 +82,7 @@ namespace CandyCruisers
                 new Vector2(uv.xMax, uv.yMin), new Vector2(uv.xMin, uv.yMin), 1, transform);
         }
 
-        public static void Word(string text, Rect rect, GUIStyle style, float opacity)
+        public static void Word(string text, Rect rect, GUIStyle style, float opacity, Matrix4x4? transform = null)
         {
             Font font = style.font;
             font.RequestCharactersInTexture(text, style.fontSize, style.fontStyle);
@@ -94,7 +94,7 @@ namespace CandyCruisers
                 if (!font.GetCharacterInfo(c, out var glyph, style.fontSize, style.fontStyle)) continue;
                 var bounds = new Rect(x + glyph.minX, baseline - glyph.maxY, glyph.glyphWidth, glyph.glyphHeight);
                 Quad(font.material.mainTexture, bounds, glyph.uvTopLeft, glyph.uvTopRight,
-                    glyph.uvBottomRight, glyph.uvBottomLeft, opacity);
+                    glyph.uvBottomRight, glyph.uvBottomLeft, opacity, transform);
                 x += glyph.advance;
             }
         }

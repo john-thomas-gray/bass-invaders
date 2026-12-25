@@ -32,7 +32,7 @@ namespace CandyCruisers
             var color = player.Combat.ShotActive ? player.Tongue.ShotColor : player.Combat.Colors.ReadyColor ?? EnemyColor.Red;
             shotColor = color;
             radius = magic ? TongueShot.MagicHitRadius : TongueShot.NormalHitRadius;
-            length = Mathf.Max(.1f, 5.3f - origin.y);
+            length = GamePalette.TongueMaxLength;
             groupBlocks = !magic && grid.GroupShield != null;
             var xs = new List<float> { player.transform.position.x };
             foreach (var enemy in grid.GetComponentsInChildren<GridEnemy>())

@@ -143,7 +143,7 @@ namespace CandyCruisers
                         float time = start + 2 + key * 1.25f;
                         string phase = "Prepared key " + (key + 1) + "/12: " + KeyNames[key];
                         At(time, () => { PerformancePhase = phase; PreviewKeyField.SetValue(music, BoxedKeys[tonic]);
-                            Player.Combat.SetCelebrationColor(EnemyPalette.Get((EnemyColor)(tonic % 6)));
+                            Player.Combat.SetCelebrationSource(new PaletteBlend(GamePalette.GetBaseColor((EnemyColor)(tonic % 6))));
                             var sounds = Grid.GetComponent<SoundEffects>();
                             sounds.PlayCue(playable[tonic * 2 % playable.Count]);
                             sounds.PlayCue(playable[(tonic * 2 + 1) % playable.Count]); });

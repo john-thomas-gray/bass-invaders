@@ -10,12 +10,14 @@ namespace CandyCruisers
         private Vector3[] path;
         private float lastProgress = -1;
         private float lastScale;
-        private Color lastTint;
+        private Vector3 lastSquash = Vector3.one;
+        private const float GlowWidth = .085f, CoreWidth = .028f;
+        private Color lastTint, lastCore, lastHighlight;
 
         public ShieldTrace(Transform parent, Material material, int sortingOrder, string name)
         {
-            glow = CreateLine(parent, material, sortingOrder, name + " glow", .085f);
-            core = CreateLine(parent, material, sortingOrder + 1, name + " core", .028f);
+            glow = CreateLine(parent, material, sortingOrder, name + " glow", GlowWidth);
+            core = CreateLine(parent, material, sortingOrder + 1, name + " core", CoreWidth);
         }
 
         public void SetOffset(Vector3 offset)
@@ -29,19 +31,39 @@ namespace CandyCruisers
             lastProgress = -1;
         }
 
-        public void Draw(float progress, Color tint, float scale = 1)
+        public void Draw(float progress, Color baseTint, float scale = 1, Vector3? circleShape = null)
         {
-            if (progress == lastProgress && scale == lastScale && tint == lastTint) return;
+            bool pathChanged = progress != lastProgress || scale != lastScale;
+            if (!pathChanged && progress <= 0) return;
+            var squash = circleShape ?? GamePalette.SquashScale3(PaletteCategory.Shields);
+            if (progress > 0 && squash != lastSquash)
+            {
+                lastSquash = squash;
+                if (circleShape.HasValue) glow.transform.localScale = core.transform.localScale = squash;
+                else
+                {
+                    glow.widthMultiplier = GlowWidth * squash.x;
+                    core.widthMultiplier = CoreWidth * squash.x;
+                }
+            }
+            var white = GamePalette.StaticTint(Color.white, PaletteCategory.Shields);
+            var tint = GamePalette.ApplyFlicker(baseTint, PaletteCategory.Shields);
+            var coreTint = GamePalette.ApplyFlicker(Color.Lerp(baseTint, white, .55f), PaletteCategory.Shields);
+            var highlight = GamePalette.ApplyFlicker(white, PaletteCategory.Shields);
+            if (!pathChanged && tint.Equals(lastTint) && coreTint.Equals(lastCore) && highlight.Equals(lastHighlight)) return;
             lastProgress = progress;
             lastScale = scale;
             lastTint = tint;
+            lastCore = coreTint;
+            lastHighlight = highlight;
             glow.enabled = core.enabled = progress > 0;
             if (!core.enabled) return;
 
             glow.startColor = new Color(tint.r, tint.g, tint.b, .58f);
             glow.endColor = new Color(tint.r, tint.g, tint.b, .95f);
-            core.startColor = Color.Lerp(tint, Color.white, .55f);
-            core.endColor = Color.white;
+            core.startColor = coreTint;
+            core.endColor = highlight;
+            if (!pathChanged) return;
 
             float tip = (path.Length - 1) * progress;
             int lastSegment = Mathf.CeilToInt(tip);
@@ -62,6 +84,7 @@ namespace CandyCruisers
             line.transform.SetParent(parent, false);
             line.sharedMaterial = material;
             line.useWorldSpace = false;
+            Shake.Bind(line.transform, PaletteCategory.Shields);
             line.sortingOrder = order;
             line.widthMultiplier = width;
             line.enabled = false;

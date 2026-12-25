@@ -47,9 +47,10 @@ namespace CandyCruisers
         {
             if (!session.IsPaused) return;
             var previous = GUI.color;
-            GUI.color = new Color(0.015f, 0.025f, 0.04f, .88f);
+            GUI.color = GamePalette.Tint(new Color(0.015f, 0.025f, 0.04f, .88f), PaletteCategory.Menu);
             GUI.DrawTexture(new Rect(0, 0, GuiWidth, GuiHeight), Texture2D.whiteTexture);
             GUI.color = Color.white;
+            using var tint = new MenuControlTint(Color.white);
 
             float width = MenuWidth;
             float x = (GuiWidth - width) / 2;
@@ -61,27 +62,27 @@ namespace CandyCruisers
                 alignment = TextAnchor.MiddleCenter
             };
             heading.normal.textColor = Color.white;
-            GUI.Label(new Rect(x, y - 120, width, 48), "Paused", heading);
+            PaletteGui.Label(new Rect(x, y - 120, width, 48), "Paused", heading);
 
             var scoreLabel = new GUIStyle(heading) { fontSize = 18 };
-            GUI.Label(new Rect(x, y - 70, width, 26),
+            PaletteGui.Label(new Rect(x, y - 70, width, 26),
                 "Score " + session.Progress.Score.ToString("N0"), scoreLabel);
 
             var button = new GUIStyle(GUI.skin.button) { fontSize = 20 };
 
-            if (GUI.Button(MenuPrimaryButtonRect(x, y, width), "Resume (P / Enter)", button))
+            if (PaletteGui.Button(MenuPrimaryButtonRect(x, y, width), "Resume (P / Enter)", button))
                 session.Resume();
 
-            if (GUI.Button(RestartButtonRect(x, y, width), "Restart (R)", button))
+            if (PaletteGui.Button(RestartButtonRect(x, y, width), "Restart (R)", button))
                 session.Restart();
 
-            if (GUI.Button(MainMenuButtonRect(x, y, width), "Main Menu (M)", button))
+            if (PaletteGui.Button(MainMenuButtonRect(x, y, width), "Main Menu (M)", button))
                 session.ReturnToMenu();
 
             if (DeveloperOptions.Available)
             {
                 string label = "Invincible: " + (DeveloperOptions.PlayerInvincible ? "ON" : "OFF") + " (I)";
-                if (GUI.Button(DevInvincibleButtonRect(x, y, width), label, button))
+                if (PaletteGui.Button(DevInvincibleButtonRect(x, y, width), label, button))
                     DeveloperOptions.TogglePlayerInvincible();
             }
 

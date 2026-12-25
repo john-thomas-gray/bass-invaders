@@ -21,6 +21,8 @@ namespace CandyCruisers.Editor
         private static double transportSince;
         private static float heldElapsed, unscaledStart;
         private static GameSession loopSession;
+        private static PaletteCheckSettings tonguePalette;
+        private static int tongueTurns;
         private static bool observing;
         private static int magicShots, deflections, clears, returns;
         private static Color? returnTint;
@@ -34,7 +36,8 @@ namespace CandyCruisers.Editor
             (AnimationPreviewStage.Animation[])Enum.GetValues(typeof(AnimationPreviewStage.Animation));
         private static readonly AnimationPreviewStage.Animation[] PerformanceAnimations = AllAnimations
             .Where(AnimationPreviewStage.IsPerformanceAnimation).ToArray();
-        private static AnimationPreviewStage.Animation[] Animations => SessionState.GetBool(Pending + ".GreenOnly", false) ?
+        private static AnimationPreviewStage.Animation[] Animations => SessionState.GetBool(Pending + ".TongueOnly", false) ?
+            new[] { AnimationPreviewStage.Animation.TongueLoop } : SessionState.GetBool(Pending + ".GreenOnly", false) ?
             new[] { AnimationPreviewStage.Animation.GreenTempo } : SessionState.GetBool(Pending + ".ShieldOnly", false) ?
             new[] { AnimationPreviewStage.Animation.ShieldSpawn } : SessionState.GetBool(Pending + ".PurpleOnly", false) ?
             new[] { AnimationPreviewStage.Animation.PurpleSummon } : SessionState.GetBool(Pending + ".PerformanceOnly", false) ?
@@ -62,8 +65,12 @@ namespace CandyCruisers.Editor
 
         public static void RunGreenTempo() => Begin(false, greenOnly: true);
 
-        private static void Begin(bool performanceOnly, bool purpleOnly = false, bool shieldOnly = false, bool greenOnly = false)
+        public static void RunTongueLoop() => Begin(false, tongueOnly: true);
+
+        private static void Begin(bool performanceOnly, bool purpleOnly = false, bool shieldOnly = false,
+            bool greenOnly = false, bool tongueOnly = false)
         {
+            SessionState.SetBool(Pending + ".TongueOnly", tongueOnly);
             SessionState.SetBool(Pending + ".GreenOnly", greenOnly);
             SessionState.SetBool(Pending + ".ShieldOnly", shieldOnly);
             SessionState.SetBool(Pending + ".PurpleOnly", purpleOnly);
@@ -89,6 +96,14 @@ namespace CandyCruisers.Editor
                 if (stage == null || !stage.Ready) return;
                 if (index >= Animations.Length)
                 {
+                    if (SessionState.GetBool(Pending + ".TongueOnly", false))
+                    {
+                        SessionState.SetBool(Pending, false);
+                        SessionState.SetBool(Pending + ".TongueOnly", false);
+                        EditorApplication.isPaused = false;
+                        EditorApplication.Exit(0);
+                        return;
+                    }
                     if (SessionState.GetBool(Pending + ".GreenOnly", false))
                     {
                         SessionState.SetBool(Pending, false);
@@ -119,7 +134,8 @@ namespace CandyCruisers.Editor
                     else CheckTransport(stage);
                     return;
                 }
-                if (EditorApplication.isPaused) EditorApplication.isPaused = false;
+                if (EditorApplication.isPaused && (!preparing || stage.Selected != AnimationPreviewStage.Animation.TongueLoop))
+                    EditorApplication.isPaused = false;
                 if (!preparing)
                 {
                     if (index == 0)
@@ -134,7 +150,8 @@ namespace CandyCruisers.Editor
                     stage.Speed = 2;
                     stage.Tempo = 120;
                     stage.CycleSeconds = 30;
-                    stage.Loop = false;
+                    stage.Loop = stage.Selected == AnimationPreviewStage.Animation.TongueLoop;
+                    if (stage.Loop) tonguePalette = new PaletteCheckSettings();
                     stage.Sound = false;
                     stage.MenuEntrance = MenuIntroAnimation.Entrance.AllVariants;
                     stage.Replay();
@@ -142,6 +159,13 @@ namespace CandyCruisers.Editor
                     triggerChecked = false;
                     observing = false;
                     return;
+                }
+                if (stage.Selected == AnimationPreviewStage.Animation.TongueLoop)
+                {
+                    if (!CheckTongueLoop(stage)) return;
+                    tonguePalette.Dispose();
+                    tonguePalette = null;
+                    EditorApplication.isPaused = false;
                 }
                 if (!observing)
                 {
@@ -191,7 +215,7 @@ namespace CandyCruisers.Editor
                     {
                         if (returnTint.HasValue && stage.Player.Combat.Colors.ReadyColor.HasValue)
                         {
-                            Check(Vector4.Distance(returnTint.Value, EnemyPalette.Get(stage.Player.Combat.Colors.ReadyColor.Value)) < .01f,
+                            Check(Vector4.Distance(returnTint.Value, GamePalette.Get(stage.Player.Combat.Colors.ReadyColor.Value)) < .01f,
                                 "Retracting tongue previews the actual next player color");
                             returns++;
                         }
@@ -243,7 +267,7 @@ namespace CandyCruisers.Editor
                 if (stage.Selected == AnimationPreviewStage.Animation.YellowImitation)
                     sawDisguiseHold |= stage.Grid.GetComponentsInChildren<EnemyAbilities>().Any(ability =>
                         ability.IsDisguised && !ability.IsTransforming && Vector4.Distance(
-                            ability.GetComponent<GridEnemy>().Visuals.Body.color, EnemyPalette.Get(EnemyColor.Yellow)) > .1f);
+                            ability.GetComponent<GridEnemy>().Visuals.Body.color, GamePalette.Get(EnemyColor.Yellow)) > .1f);
                 Check(stage.Session.PresentationPreview && stage.Session.BlocksGameplayInput, "Preview does not accept gameplay input");
                 var music = stage.Grid.GetComponent<GameplayMusicPlayer>();
                 Check(music.PreviewTime.HasValue && Mathf.Abs(music.BeatPosition - stage.Elapsed * 2) < .001f &&
@@ -323,9 +347,88 @@ namespace CandyCruisers.Editor
             }
             catch (Exception error)
             {
+                tonguePalette?.Dispose();
+                tonguePalette = null;
                 SessionState.SetBool(Pending, false);
                 Debug.LogException(error);
                 EditorApplication.Exit(1);
+            }
+        }
+
+        private static bool CheckTongueLoop(AnimationPreviewStage stage)
+        {
+            var tongue = stage.Player.Tongue;
+            if (!observing)
+            {
+                observing = true;
+                loopSession = stage.Session;
+                tongueTurns = 0;
+                tongue.RetractionStarted += () =>
+                {
+                    tongueTurns++;
+                    Check(Mathf.Abs(tongue.Length - GamePalette.TongueMaxLength) < .001f,
+                        "Solo tongue reaches its live length before returning");
+                };
+            }
+            Check(stage.Session == loopSession && stage.Grid.Model.Count == 0 && !stage.Grid.enabled &&
+                stage.Player.Survival.ControlsLocked && stage.Player.Combat.Colors.ReadyColor == stage.Color,
+                "Solo player stays still and repeats without a fleet or a scene reload");
+            Check(stage.ShotsFired <= 2 && stage.Elapsed < 10, "Tongue loop respects Loop being turned off");
+            if (!triggerChecked && tongue.Length > 3)
+            {
+                CheckTongueRender(stage, 1280, 720);
+                CheckTongueRender(stage, 390, 844);
+                triggerChecked = true;
+            }
+            if (stage.ShotsFired == 1 && tongueTurns == 1 && !tongue.Active &&
+                GamePalette.TongueMaxLength == GamePaletteSettings.DefaultTongueMaxLength)
+            {
+                using var data = new SerializedObject(GamePalette.EditorSettings);
+                data.FindProperty("tongueMaxLength").floatValue = 5;
+                data.ApplyModifiedPropertiesWithoutUndo();
+                stage.RefreshPlayerShot();
+            }
+            if (stage.ShotsFired == 2) stage.Loop = false;
+            if (!EditorApplication.isPaused) return false;
+            Check(triggerChecked && tongueTurns == 2 && !tongue.Active && !tongue.TipBulb.enabled &&
+                GamePalette.TongueMaxLength == 5 && stage.PlaybackElapsed >= stage.PlaybackSeconds,
+                "Two complete launch and return cycles follow Inspector edits and end at rest");
+            return true;
+        }
+
+        private static void CheckTongueRender(AnimationPreviewStage stage, int width, int height)
+        {
+            var camera = Camera.main;
+            var previous = RenderTexture.active;
+            var original = camera.targetTexture;
+            var target = RenderTexture.GetTemporary(width, height, 24);
+            var pixels = new Texture2D(width, height, TextureFormat.RGB24, false);
+            try
+            {
+                camera.targetTexture = target;
+                camera.aspect = (float)width / height;
+                stage.RefreshPlayerShot();
+                camera.Render();
+                RenderTexture.active = target;
+                pixels.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                foreach (var sprite in new[] { stage.Player.GetComponent<CharacterVisuals>().Body, stage.Player.Tongue.TipBulb })
+                {
+                    var min = camera.WorldToViewportPoint(sprite.bounds.min);
+                    var max = camera.WorldToViewportPoint(sprite.bounds.max);
+                    var center = (min + max) * .5f;
+                    Check(min.x > 0 && min.y > 0 && max.x < 1 && max.y < 1 &&
+                        pixels.GetPixelBilinear(center.x, center.y).maxColorComponent > .3f,
+                        $"Player and tongue are visible at {width} by {height}");
+                }
+            }
+            finally
+            {
+                camera.targetTexture = original;
+                camera.ResetAspect();
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(target);
+                UnityEngine.Object.DestroyImmediate(pixels);
+                stage.RefreshPlayerShot();
             }
         }
 

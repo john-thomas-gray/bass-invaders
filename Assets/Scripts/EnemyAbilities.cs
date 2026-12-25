@@ -32,7 +32,8 @@ namespace CandyCruisers
         public EnemyColor AbilityColor => enemy == null ? currentColor :
             grid != null && grid.Model.IsAttached(enemy.Id) ? grid.Model.CopiedColor(enemy.Id).Value : enemy.Color;
         public bool YellowBlueShield => IsDisguised && AbilityColor == EnemyColor.Blue;
-        public Color ShieldTint => YellowBlueShield ? MimicAbilityVisuals.ShieldYellow : new Color(.82f, 1, 1);
+        public Color ShieldTint => YellowBlueShield ? MimicAbilityVisuals.ShieldYellow :
+            GamePalette.Tint(new Color(.82f, 1, 1), PaletteCategory.Shields);
         public bool IsMimicking => enemy != null && grid != null && grid.Model.IsAttached(enemy.Id);
         public int MimicHostMask => IsMimicking ? grid.Model.HostCoverage(enemy.Id) : 0;
         public EnemyColor EffectColor => IsDisguised ? EnemyColor.Yellow : AbilityColor;
@@ -48,6 +49,7 @@ namespace CandyCruisers
         private bool shieldSpent;
         private bool awaitingSpawnShield;
         private Vector3 shieldFullScale;
+        private Vector3 lastShieldShape = Vector3.one;
         private bool groupShielded;
         private Material originalShieldMaterial;
         private MaterialPropertyBlock shieldTint;
@@ -152,9 +154,9 @@ namespace CandyCruisers
             {
                 var visual = new GameObject("Shield", typeof(SpriteRenderer));
                 visual.transform.SetParent(enemy.Visuals.Root, false);
+                Shake.Bind(visual.transform, PaletteCategory.Shields);
                 shield = visual.GetComponent<SpriteRenderer>();
                 shield.sprite = shieldSprite;
-                shield.color = new Color(0.3f, 0.85f, 1f, 0.9f);
                 shield.sortingOrder = body.sortingOrder + 1;
                 originalShieldMaterial = shield.sharedMaterial;
                 shieldTint = new MaterialPropertyBlock();
@@ -221,9 +223,19 @@ namespace CandyCruisers
         private void Update() => Tick(Time.deltaTime);
         public void Tick(float seconds)
         {
-            if (Suspended || enemy == null || !isActiveAndEnabled) return;
-            float previousBeat = beatClock.Position;
+            if (enemy == null || !isActiveAndEnabled) return;
             bool held = AbilityClockHeld;
+            if ((Suspended || held) && !enemy.IsSpecial && !groupShielded && (ShieldActive || IsTracingShield) &&
+                (GamePalette.FlickerActive(PaletteCategory.Shields) || lastShieldShape != ShieldShape())) RefreshShield();
+            if (Suspended)
+            {
+                if (GamePalette.FlickerActive(PaletteCategory.Enemy) ||
+                    presentation.HasAbilityEffects && (GamePalette.FlickerActive(PaletteCategory.Abilities) ||
+                        presentation.AbilityShapeChanged))
+                    presentation.RefreshColors(AbilityColor, !held && Warning ? 1 : 0);
+                return;
+            }
+            float previousBeat = beatClock.Position;
             AdvanceBeatClock(seconds);
             if (held)
             {
@@ -317,7 +329,7 @@ namespace CandyCruisers
                 var projectile = missile.GetComponent<EnemyMissile>();
                 if (enemy.IsSpecial) projectile.LaunchAimed(player, heading);
                 else projectile.SetTarget(player);
-                if (IsDisguised) projectile.SetTint(EnemyPalette.Get(EnemyColor.Yellow));
+                if (IsDisguised) projectile.SetTint(GamePalette.GetBaseColor(EnemyColor.Yellow));
                 var flightSound = projectile.GetComponent<MissileFlightSound>();
                 if (flightSound == null) flightSound = projectile.gameObject.AddComponent<MissileFlightSound>();
                 flightSound.Configure(projectile, grid.GetComponent<SoundEffects>());
@@ -512,15 +524,35 @@ namespace CandyCruisers
             return true;
         }
 
+#if UNITY_EDITOR
+        internal void RefreshPalette()
+        {
+            if (enemy == null || !isActiveAndEnabled) return;
+            RefreshShield();
+            presentation.RefreshColors(AbilityColor, !AbilityClockHeld && Warning ? 1 : 0);
+        }
+#endif
+
         private void RefreshVisuals()
         {
             RefreshShield();
-            body.color = Warning ? Color.Lerp(EnemyPalette.Get(AbilityColor), Color.white, 0.65f) : EnemyPalette.Get(AbilityColor);
+            var tint = GamePalette.Get(AbilityColor);
+            body.color = Warning ? Color.Lerp(tint, GamePalette.Tint(Color.white, PaletteCategory.Enemy), .65f) : tint;
         }
+        private Vector3 ShieldShape()
+        {
+            var shape = GamePalette.SquashScale3(PaletteCategory.Shields);
+            // The shield shares the enemy's beat pivot, but has its own category.
+            if (enemy.Visuals.Root == enemy.transform) return shape;
+            var inherited = GamePalette.SquashScale(PaletteCategory.Enemy);
+            return new Vector3(shape.x / inherited.x, shape.y / inherited.y, 1);
+        }
+
         private void RefreshShield()
         {
             shield.enabled = !groupShielded && !enemy.IsSpecial && AbilityColor == EnemyColor.Blue && ShieldActive;
-            shield.transform.localScale = shieldFullScale;
+            lastShieldShape = shield.enabled || IsTracingShield ? ShieldShape() : Vector3.one;
+            shield.transform.localScale = Vector3.Scale(shieldFullScale, lastShieldShape);
             shield.color = ShieldTint;
             if (!enemy.IsSpecial && !groupShielded && IsTracingShield && ShieldTraceProgress > 0)
             {
@@ -536,7 +568,8 @@ namespace CandyCruisers
                     }
                     circleTrace.SetPath(circle);
                 }
-                circleTrace.Draw(ShieldTraceProgress, MimicAbilityVisuals.ShieldBlue, shield.sprite.bounds.extents.x * shieldFullScale.x);
+                circleTrace.Draw(ShieldTraceProgress, GamePalette.StaticColor(EnemyColor.Blue, PaletteCategory.Shields),
+                    shield.sprite.bounds.extents.x * shieldFullScale.x, lastShieldShape);
             }
             else circleTrace?.Draw(0, ShieldTint);
             shield.sharedMaterial = IsMimicking ? MimicAbilityVisuals.Material : originalShieldMaterial;
@@ -557,7 +590,7 @@ namespace CandyCruisers
             shieldTraceStart = null;
             if (shield != null) shield.enabled = false;
             circleTrace?.Draw(0, ShieldTint);
-            if (body != null && enemy != null) body.color = EnemyPalette.Get(AbilityColor);
+            if (body != null && enemy != null) body.color = GamePalette.Get(AbilityColor);
             castRemaining = 0;
             imitationRemaining = 0;
             reversingImitation = false;

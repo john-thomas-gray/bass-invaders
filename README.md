@@ -64,6 +64,102 @@ Each `Vector2` holds the minimum and maximum in seconds; Red uses the `default`
 case. The function then multiplies both by 0.75 and adjusts the maximum by level,
 with a floor of minimum + 3 seconds. Source values are authoritative when tuning.
 
+To tune gameplay colors, open **Candy Cruisers > Palette Test** and press **Play**. The scene loads the regular game at displayed level 9 and selects [GamePaletteSettings.asset](Assets/Resources/GamePaletteSettings.asset) in the Inspector. To bring back the sliders, choose **Candy Cruisers > Palette Settings** or select **Palette Test** in the Hierarchy. The files in **Assets/Scripts** show source code. Inspector edits persist after Play mode and affect normal gameplay.
+
+Expand **Global Palette** to adjust all colors. Each category has a separate foldout with the same three sliders and a **Reset** button. Reset affects only its own section. The neutral settings are **Hue Shift** 0°, **Saturation Multiplier** 1 and **Value Multiplier** 1.
+
+- **Link Hue to Global** starts enabled. Uncheck it to set an independent rotation from that category’s original hues. Relinking keeps the local value for later. Keep Enemy, Player and Player Shot linked for visual color matching.
+- Saturation and value multiply the global settings. Category Reset restores the neutral settings, relinks hue and turns off **Flicker**, **Squash & Stretch** and **Shake**.
+- **Enemy**, **Player**, **Shields**, **Missiles**, **Player Shot**, **Particles** and **Abilities** adjust the combat visuals. Player Shot includes the tongue and tip. Abilities includes portals, movement arrows and imitation effects.
+- **Border**, **Background**, **Color Bars**, **Life Indicators** and **Text** follow the same gameplay events with independent colors. Color Bars includes the level progress fill. Text includes scores, labels and menu lettering.
+- **Menu** adjusts the menu artwork and controls using the original five menu colors. Open normal gameplay to preview the main menu.
+
+#### Effect channels
+
+Open **Candy Cruisers > Palette Settings > Effect Channels** to edit **Channel 1** or press **Add Channel**. Change **Channel Name** and press Enter to rename it everywhere. Names must be unique. **Color**, **Flicker**, **Squash & Stretch** and **Shake** each have their own channel selector. **Player Shot** also has a **Wiggle Channel**.
+
+To pulse the fleet, background and player together, configure **Flicker** on **Channel 1**. In **Enemy**, **Background** and **Player**, select **Channel 1** under **Flicker Channel**. All three follow the same timing, phase and peak settings. Leave their **Color Channel** set to **Independent** to keep their individual colors, or choose another channel to share the color adjustments separately.
+
+Use **Edit** beside a linked dropdown to open its channel. Choosing **Independent** brings back the local settings. A category’s **Reset** unlinks its effects and resets its own controls. A channel’s **Reset** restores its effects for every subscriber and keeps its name. New channels have all animated effects enabled and no subscribers.
+
+**Texture Flicker** components also have a **Flicker Channel** dropdown. Events still start and stop on each object independently. A triggered subscriber joins the current pulse. If the player or enemy body already receives that channel through its category, the pulse applies just once.
+
+#### Flicker
+
+For continuous flicker, expand a category in **Palette Settings** and enable **Flicker**. Each color pulses from its current palette settings to a peak and back. The colors share the timing and keep their own hue and opacity.
+
+- **Flicker Timing** lets you choose **Milliseconds** or **BPM**. Switching modes keeps both settings.
+- **Milliseconds per Cycle** sets the time for a full pulse from the current color to the peak and back. A setting of 500 gives two pulses per second. Zero stops the pulse. Existing rates convert to the equivalent cycle length.
+- **Beats per Cycle** aligns the peak to the song. Choose 1/32, 1/16, 1/4, 1/2, 1, 2, 4 or 8 beats. At 120 beats per minute, one beat lasts 500 milliseconds. The pulse follows tempo changes automatically. Very short cycles can fall between displayed frames and appear uneven.
+- **Peak Saturation** controls how vivid each color becomes. A value of 0 gives gray, 1 keeps the current saturation and 2 doubles it up to full saturation.
+- **Peak Value** controls brightness. A value of 0 gives black, 1 keeps the current brightness and 2 doubles it up to full brightness.
+
+For example, set **Enemy** to **BPM**, **1 beat**, peak saturation of 1 and peak value of 0.5. All six colors dim to half brightness on each beat. For a pale flash instead, try peak saturation of 0.25 and peak value of 1.5. Turning off Flicker keeps the settings for later.
+
+For an event on one object, add **Candy Cruisers > Texture Flicker** to that object. Leave **Target** empty to use the character’s body or the renderer on the object, or assign a renderer explicitly. Enable **Flicker** and set its own timing and peak multipliers. The effect waits for a trigger. Fixed cycles begin when triggered. Beat-driven cycles join the song at its current position.
+
+1. In **Character Visuals > Fired**, press **+**, drag the object with the component into the listener field and choose `TextureFlicker.BeginFlicker`.
+2. Set **Duration** in seconds. The default is one second. Each trigger restarts the timer. To specify a duration in the event itself, choose `TextureFlicker.FlickerFor` and enter the number of seconds.
+3. To let another event decide when to stop, set **Duration** to zero and connect that event to `TextureFlicker.EndFlicker`. For example, **Animation Finished** can stop the pulse when the animation sends its completion event.
+
+The object effect layers over the current category color. Both timing modes keep animating while gameplay is frozen. Beat-driven flicker previews the paused tempo and resynchronizes when playback resumes. Event duration stays in seconds in either mode. Choosing **Disable Flashing Effects** on the opening warning suppresses both flicker modes for that session.
+
+#### Squash & Stretch
+
+For a continuous bounce, open **Palette Settings > Enemy**, enable **Squash & Stretch** and choose **BPM** and **1 beat**. Enemies compress on each beat and stretch halfway to the next. **Squash Amount** and **Stretch Amount** control the two halves independently. At the default of 0.2 each, height ranges from 80% to 120%. The artwork widens as it compresses and narrows as it stretches. Set either amount to zero to skip that half.
+
+- **Milliseconds** sets the duration of one full cycle. A local event starts at normal size. Zero milliseconds disables the effect.
+- **BPM** follows the same beat lengths as flicker, including **1/16 beat** and **1/32 beat**. Both timing modes keep animating while gameplay is frozen. **Disable Flashing Effects** also suppresses this animation.
+- To synchronize the player and fleet, choose the same **Squash & Stretch Channel** for **Player** and **Enemy**. They can keep separate colors and flicker settings. Adjust the shared amounts and timing in **Effect Channels**.
+
+For an event, add **Candy Cruisers > Squash and Stretch** to an object. Leave **Target** empty to use its character artwork or its own transform, or assign another transform. In **Character Visuals > Fired**, add the object as a listener and select `SquashAndStretch.BeginSquashAndStretch`. Each trigger restarts **Duration** in seconds, which defaults to one. Use `SquashAndStretch.SquashAndStretchFor` to supply a duration with the event. For an indefinite effect, set **Duration** to zero and connect **Animation Finished** to `SquashAndStretch.EndSquashAndStretch`.
+
+Linked events join the channel’s current phase. A player or enemy body already on that channel receives the effect once. The animation combines with jumps and landings and keeps hit areas fixed. Standalone object transforms change only during camera rendering. Menu buttons keep their original touch targets, and closely spaced labels and icons limit expansion to fit their slots.
+
+#### Shake
+
+To shake a whole category, open **Candy Cruisers > Palette Settings**, expand the category and enable **Shake**. For one object, add **Candy Cruisers > Shake** and turn on **Continuous**. Leave **Target** empty for the object's own artwork or assign a different transform. The effect moves the artwork during rendering and preserves hit areas. The existing life-loss camera shake has its own controls.
+
+- **X Range** and **Y Range** are maximum offsets in either direction in world units. The defaults are ±0.06 horizontally and ±0.04 vertically. Set either range to zero to lock that axis.
+- **Shake Timing** sets the time between random destinations. The default is 80 milliseconds per step. Smaller values move faster, and zero stops the effect. **BPM** follows the song and supports all beat subdivisions.
+- **Motion Curve** sets the progress between offsets during each step. The default eases in and out. A straight diagonal gives constant speed within a step. A curve that stays at zero until the end gives abrupt jumps. The offset stays inside both ranges.
+- Select the same **Shake Channel** to move elements together. When a component takes over a category's artwork, its motion replaces that category's shake for the duration of the event. The other effects keep their own settings.
+
+For a triggered shake, leave **Continuous** off. Connect a Unity event such as **Character Visuals > Fired** to `Shake.BeginShake` to use **Duration** (0.3 seconds by default). Call `GetComponent<Shake>()?.ShakeFor(0.2f);` to specify seconds in code. Use `ShakeFor(0)` to continue until `EndShake()`. Retriggering restarts the timer. A linked event joins the current channel step. Shake continues during Palette Test freeze and respects **Disable Flashing Effects**.
+
+#### Tongue dimensions and solo preview
+
+Choose **Candy Cruisers > Animation Preview**, select **Tongue Loop**, turn on **Loop** and press **Play**. The player fires straight ahead, retracts the tongue and rests for 0.3 seconds before repeating. The preview leaves the rest of the playfield empty. Use the color buttons, playback speed, pause and single-frame step to inspect the shot.
+
+Click **Edit Player Shot in Inspector** in the preview, or open **Candy Cruisers > Palette Settings > Player Shot > Tongue**. In the Gameplay scene, select **Player > Tongue** in the Hierarchy to access the same three sliders directly on the **Tongue Shot** component under **Player Shot**. Both locations edit the shared **GamePaletteSettings** asset. Changes persist after Play mode.
+
+| Slider | Default in world units | Effect |
+| --- | ---: | --- |
+| Base Width | 0.075 | Shaft width at the mouth |
+| End Width | 0.11 | Shaft width at the far end, also used to size the tip bulb |
+| Max Length | 8.4 | Distance from the mouth to the end of the shaft. From the usual mouth position of −4.4 the tip reaches a height of 4. |
+
+Magic shots start at twice the selected widths. Width edits leave the collision radius unchanged. Max Length updates an extending shot, and a shot already returning keeps its turning point. **Reset** in **Player Shot** restores all three defaults along with the category's other settings.
+
+#### Tongue wiggle
+
+Open **Candy Cruisers > Palette Settings > Player Shot > Wiggle**. Ordinary and magic shots start with two outward waves. The wave fades with distance and disappears at 90% extension. Over the last 10%, the shaft narrows and the tip stretches vertically by up to 25%. Enemy or shield contact pulls the tongue straight immediately and holds the stretch for the entire return. A piercing shot stays taut after the first contact.
+
+- **Amplitude** sets the maximum sideways displacement in world units. **Frequency** sets the number of waves along the tongue. **Direction** selects Outward, Inward or Standing.
+- **Wiggle Timing** sets the speed. The default of 250 milliseconds gives four cycles per second. **BPM** follows the song. A linked **Wiggle Channel** shares settings and phase independently of the other effects.
+- **Straighten At** sets the fraction of travel at which the wave ends. **Vertical Stretch** sets the extra height. **Pin Tip** keeps the visible tip on the aiming line. Changing these settings leaves the collision path, shot speed and reach intact.
+- **Wiggle on Retract** adds a brief wave after a miss. **Damping** sets how long the stretch and optional wave take to fade after a miss.
+
+For an event override, add **Candy Cruisers > Tongue Wiggle** to the player or tongue and connect **Character Visuals > Fired** to `TongueWiggle.BeginWiggle`. Set **Duration** in seconds or call `WiggleFor(seconds)`. A duration of zero holds the override until `EndWiggle()`. When it ends, the tongue resumes the **Player Shot** settings. **Reset** on Player Shot restores the enabled default wave.
+
+#### Palette Test controls
+
+Palette Test gives you unlimited lives. You start with two spares. Once the last spare jumps down and lands as the player, a new spare appears in its slot. Turn on **Invincible** to prevent hits altogether.
+
+Manual edits in Palette Test apply to the shared palette. Automated Inspector checks use a temporary palette and restore the previous selection of palette settings without changing your saved or unsaved color values.
+
+**Freeze** stops gameplay while keeping the palette editable. **Reset Fleet** restores the current formation, even while frozen, and keeps the palette and both toggle settings. The fleet also resets automatically when an enemy lands in the bottom row. Both resets preserve score, lives and level without awarding a clear. Test runs leave saved progress and the leaderboard unchanged. The [test scene](Assets/Scenes/PaletteTest.unity) stays out of normal builds.
+
 For spawn testing, open **Candy Cruisers > Spawn Overrides**. Enable **Override level eligibility**, then check the enemy types you want. These selections replace level unlocks for the next opening fleet, future rows, refill batches, and Purple summons; they do not change existing enemies or Yellow imitation. At least one type must remain selected. Turn the override off to restore normal unlocks. Settings survive Play mode and scene restarts within the current editor session, and the control is excluded from player builds.
 
 Open **Settings** from the pause menu for independent **Voice metronome**, **Visual metronome**, **Round clock**, and **Tongue sound** switches. Tongue sound defaults to OFF, saves across restarts, and controls normal and magic tongue whistles without changing music or other effects. Both metronomes default to OFF and save across restarts on desktop and iPhone. Voice ON replaces music with the looping spoken count; OFF restores the regular soundtrack. The counting track is excluded from regular song selection. Visual ON shows the top-right **BEAT** counter during gameplay, highlighting 1, 2, 3, 4 from the current track's beat map and downbeat offset; one is green. F9 toggles voice mode in the Editor and development builds; F10 toggles the visual counter.
@@ -78,7 +174,7 @@ The extending tongue passes through mismatched enemies. Its first matching hit c
 
 When retraction starts, the tongue previews the player's next color. The player adopts that reserved color on return. An earned magic charge immediately gives the returning tongue a fully rendered rainbow preview; spending magic without earning another charge restores a single-color return. The preview also follows reserved next-wave colors and rechecks colors that become unreachable during the return.
 
-The combo multiplier sits beneath Level at the top right. Shot feedback displays the score calculation, such as `20 x3 = +60`, and carries already-awarded points forward when later hits use a higher multiplier, such as `30 + 10 x4 = +70`. Fleet bonuses are added separately. A missed shot or player hit sends the lost multiplier to screen center, where it cracks into two halves and fades. Scoring resets immediately; the break animation pauses with gameplay.
+Level appears above Score on the left. The extra lives match the height of both lines together, and the leftmost spare jumps down when the player takes a hit. The COMBO box to the right of the lives shows the current multiplier, starting at `x1`. Shot feedback displays the score calculation, such as `20 x3 = +60`, and carries already-awarded points forward when later hits use a higher multiplier, such as `30 + 10 x4 = +70`. Fleet bonuses are added separately. A missed shot or player hit sends the lost multiplier to screen center, where it cracks into two halves and fades. The box immediately returns to `x1`. Pausing the game freezes the break animation.
 
 At each occupied-column edge contact, survivors descend one cell and random level-eligible enemies spawn in the top row: five enemies through level 6, then six enemies from level 7 onward. With one Green, all five early-row columns occupied, and level-one speed, the first contact occurs after 50 seconds and subsequent contacts every 75 seconds. More ordinary Greens increase speed proportionally; zero ordinary Greens stop horizontal movement entirely. Level-one fleets therefore stay still until Green unlocks and actually spawns. Clearing outer columns delays contact. Columns and the grid origin are relabeled together when necessary so survivors do not jump sideways and a full new row stays inside the border. An occupied bottom row prevents additional descent and spawning, but the fleet keeps sweeping. The eleventh row reaches player height; only actual enemy-body contact in that row ends the run. Both player and fleet movement check the whole traveled segment, including fast moves, while wrapping does not count as crossing the middle of the field. Movement, retreat, player input, enemy abilities, and missiles stop, and a Game Over overlay offers Restart. Press R to restart at any time, or use the button after game over. Restart resets player state and timers, repeats the empty opening pause, then phases in the 10-enemy formation.
 
@@ -96,7 +192,7 @@ Descent checks cover sparse formations, identity and color preservation, exactly
 
 Matching checks cover cyclic groups, isolated and diagonal enemies, full-fleet clears, nearest matching hits behind mismatched enemies, moving formations, and frame-rate independence. Play mode also verifies a matching chain clear and subsequent firing.
 
-Red enemies fire straight downward missiles on independent beat-aligned cooldowns, with a bright flash in the beat immediately before firing. Missiles survive their shooter and fleet clears, keep moving and can hit the player during refill. They fly offscreen without wrapping, and their proximity-based flight audio follows their actual position. The descending slide and air sound becomes steeply louder nearby, drops significantly after passing the player, and is silent beyond the configured hearing range; side, bottom and lifetime cleanup allow missiles to become inaudible before disappearing. Impacts still retire them immediately. Pause and game over suspend them; restarting or returning to the main menu clears them with the scene. The player starts each run with three spare lives in addition to the active player, so four deaths end the run without a refill. Three miniature players replace the Lives readout and follow the player's color and beat. After each recoverable death, one miniature starts its loss animation on the next beat after the hit, then explodes before respawn. A normal hit hides and disables the player for 1.5 seconds, cancels the tongue, then respawns with another 1.5 seconds of flashing protection. The final hit plays the player death cue and opens game over, showing survival time and run totals for enemies and fleets cleared. Filling every bottom color-clear bar grants one extra life, capped at three spares.
+Red enemies fire straight downward missiles on independent beat-aligned cooldowns, with a bright flash in the beat immediately before firing. Missiles survive their shooter and fleet clears, keep moving and can hit the player during refill. They fly offscreen without wrapping, and their proximity-based flight audio follows their actual position. The descending slide and air sound becomes steeply louder nearby, drops significantly after passing the player, and is silent beyond the configured hearing range; side, bottom and lifetime cleanup allow missiles to become inaudible before disappearing. Straight and aimed missiles pass through the player during invincibility frames. A damaging hit removes the missile immediately. Pause and game over suspend them; restarting or returning to the main menu clears them with the scene. The player starts each run with three spare lives in addition to the active player, so four deaths end the run without a refill. Three miniature players replace the Lives readout and follow the player's color and beat. After each recoverable death, one miniature starts its loss animation on the next beat after the hit, then explodes before respawn. A normal hit hides and disables the player for 1.5 seconds, cancels the tongue, then respawns with another 1.5 seconds of flashing protection. The final hit plays the player death cue and opens game over, showing survival time and run totals for enemies and fleets cleared. Filling every bottom color-clear bar grants one extra life, capped at three spares.
 
 Ordinary Blue enemies start without shields. Their initial cooldown begins at spawn, using a 2.25-7.5-second reference range at level 9, adjusted for level and converted to whole beats. The four-beat shield trace begins after that cooldown. Yellows that become ordinary Blues also start on cooldown. A mismatched tongue is absorbed by the nearest active ordinary shield and retracts, breaking the shield permanently. A Blue tongue bypasses the shield and can clear the Blue enemy normally. While the shield is down, mismatched tongues pass through. Upgraded Blue group shields start tracing after arrival or promotion, whichever comes later. New rows receive the same abilities, and defeated enemies stop using them.
 

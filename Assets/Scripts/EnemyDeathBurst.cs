@@ -17,7 +17,7 @@ namespace CandyCruisers
         private float[] dustSizes;
         private bool[] dustReturning;
         private bool[] dustAbsorbed;
-        private Color tint;
+        private EnemyColor colorKey;
         private float age;
         private bool appliedAbsorption;
         private EnemyDeathBurstPool pool;
@@ -52,7 +52,7 @@ namespace CandyCruisers
             effect.colorClearTarget = null;
             effect.Depth = Mathf.Max(1, depth);
             effect.Multiplier = Mathf.Max(1, multiplier ?? effect.Depth);
-            effect.tint = EnemyPalette.Get(color);
+            effect.colorKey = color;
             effect.snapshot.transform.localScale = source.transform.lossyScale;
             effect.snapshot.transform.rotation = source.transform.rotation;
             effect.snapshot.sprite = source.sprite;
@@ -60,9 +60,7 @@ namespace CandyCruisers
             effect.snapshot.sharedMaterial = material;
             effect.snapshot.sortingLayerID = source.sortingLayerID;
             effect.snapshot.sortingOrder = source.sortingOrder;
-            effect.snapshot.color = effect.tint;
             effect.digit.text = effect.Multiplier == 1 ? "" : effect.Multiplier.ToString();
-            effect.digit.color = effect.tint;
             effect.digit.transform.localScale = Vector3.one;
             effect.digit.transform.localPosition = Vector3.zero;
             var renderer = effect.digit.GetComponent<MeshRenderer>();
@@ -93,12 +91,15 @@ namespace CandyCruisers
         internal static EnemyDeathBurst Allocate(bool colorClear)
         {
             var root = new GameObject("Enemy death burst");
+            Shake.Bind(root.transform, PaletteCategory.Particles);
             var effect = root.AddComponent<EnemyDeathBurst>();
             effect.ColorClear = colorClear;
             effect.snapshot = new GameObject("Dying body", typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
             effect.snapshot.transform.SetParent(root.transform, false);
+            Shake.Bind(effect.snapshot.transform, PaletteCategory.Enemy);
             effect.digit = new GameObject("Connection depth", typeof(TextMesh)).GetComponent<TextMesh>();
             effect.digit.transform.SetParent(root.transform, false);
+            Shake.Bind(effect.digit.transform, PaletteCategory.Text);
             effect.digit.font = Resources.Load<Font>("Fonts/Bungee-Regular");
             effect.digit.fontSize = 64;
             effect.digit.characterSize = .08f;
@@ -143,11 +144,17 @@ namespace CandyCruisers
             age += Mathf.Max(0, seconds);
             float burstAge = age - (Depth - 1) * RingDelay;
             snapshot.enabled = burstAge < 0;
+            if (snapshot.enabled) snapshot.color = GamePalette.Get(colorKey, PaletteCategory.Enemy);
             digit.gameObject.SetActive(burstAge >= 0);
             float progress = Mathf.Clamp01(burstAge / BurstSeconds);
             float dustProgress = Mathf.Clamp01(burstAge / Duration);
-            digit.color = new Color(tint.r, tint.g, tint.b, 1 - progress * progress);
-            digit.transform.localScale = Vector3.one * Mathf.Lerp(.5f, 1.15f, Mathf.Min(1, progress * 5));
+            var label = GamePalette.Get(colorKey, PaletteCategory.Text);
+            label.a = 1 - progress * progress;
+            digit.color = label;
+            var tint = GamePalette.Get(colorKey, PaletteCategory.Particles);
+            var dustScale = GamePalette.SquashScale3(PaletteCategory.Particles);
+            digit.transform.localScale = GamePalette.SquashScale3(PaletteCategory.Text) *
+                Mathf.Lerp(.5f, 1.15f, Mathf.Min(1, progress * 5));
             digit.transform.localPosition = Vector3.up * progress * .12f;
             bool allAbsorbed = ColorClear;
             for (int i = 0; i < shards.Length; i++)
@@ -161,8 +168,8 @@ namespace CandyCruisers
                     allAbsorbed &= dustAbsorbed[i];
                     float shimmer = .5f + .5f * Mathf.Sin(burstAge * (8 + i % 5) + i * 2.399963f);
                     float size = dustSizes[i] * Mathf.Lerp(.9f, 1.1f, shimmer);
-                    shard.transform.localScale = new Vector3(size, size, 1);
-                    var color = EnemyPalette.Get(EnemyPalette.CycleColor(i));
+                    shard.transform.localScale = new Vector3(size * dustScale.x, size * dustScale.y, 1);
+                    var color = GamePalette.Get(GamePalette.CycleColor(i), PaletteCategory.Particles);
                     // Shimmer without fading or shrinking away before reaching the player.
                     float alpha = Mathf.Lerp(.7f, 1, shimmer);
                     shard.color = new Color(color.r, color.g, color.b, alpha);
@@ -170,7 +177,7 @@ namespace CandyCruisers
                 }
                 float angle = i * Mathf.PI * 2 / shards.Length;
                 shard.transform.localPosition = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0) * (.06f + progress * .3f);
-                shard.transform.localScale = Vector3.one * (.07f * (1 - progress));
+                shard.transform.localScale = dustScale * (.07f * (1 - progress));
                 shard.transform.localRotation = Quaternion.Euler(0, 0, i * 51 + progress * 120);
                 shard.color = new Color(tint.r, tint.g, tint.b, 1 - progress);
             }

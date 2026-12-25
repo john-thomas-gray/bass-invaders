@@ -64,7 +64,7 @@ namespace CandyCruisers.Editor
                 camera.Render();
                 try
                 {
-                    var colors = EnemyPalette.Colors.Where(color => color != EnemyColor.Orange).ToArray();
+                    var colors = GamePalette.Colors.Where(color => color != EnemyColor.Orange).ToArray();
                     for (int i = 0; i < colors.Length; i++)
                     {
                         var cleared = ProgressionChecks.Add(grid, colors[i], 0, 4);

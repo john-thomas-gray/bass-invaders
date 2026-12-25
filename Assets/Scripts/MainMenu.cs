@@ -36,7 +36,7 @@ namespace CandyCruisers
         private readonly MenuGazeAnimation menuGaze = new MenuGazeAnimation();
         private Rect menuDeparture;
         private FleetPlan menuOpeningFleet;
-        private Color menuDepartureColor;
+        private float menuDepartureBeat;
         public float GameplayOpacity => session.State != GameSession.RunState.MainMenu ? 1 : Arriving ?
             Mathf.SmoothStep(0, 1, ArrivalFadeProgress) : 0;
         public bool EyeTrackingReady => !Arriving && menuTitleElapsed >= MenuWordIntroDuration &&
@@ -61,7 +61,7 @@ namespace CandyCruisers
             if (session.State != GameSession.RunState.MainMenu || Arriving) return;
             if (FirstLaunchIntro && menuTitleElapsed < MenuWordIntroDuration) return;
             if (!session.PrepareMenuOpeningFleet(out menuOpeningFleet)) return;
-            menuDepartureColor = MainMenuCharacterColor(Music != null ? Music.BeatPosition : 0);
+            menuDepartureBeat = Music != null ? Music.BeatPosition : 0;
             SetMenuPlayerRendering(false);
             menuTitleElapsed = MenuWordIntroDuration;
             Arriving = true;
@@ -259,7 +259,10 @@ namespace CandyCruisers
             return wordIndex < MainMenuTitleWords.Length ? 1 : MenuIntroAnimation.SubtitleProgress(elapsed);
         }
 
-        public static Color MainMenuSubtitleBeatColor(float beatPosition, float opacity = 1)
+        public static Color MainMenuSubtitleBeatColor(float beatPosition, float opacity = 1) =>
+            GamePalette.Tint(RawSubtitleBeatColor(beatPosition, opacity), PaletteCategory.Text);
+
+        private static Color RawSubtitleBeatColor(float beatPosition, float opacity)
         {
             var color = MainMenuPaletteColor(beatPosition, opacity);
             color = Color.Lerp(color, Color.white, .35f * GameplayMusicPlayer.BeatPulse(beatPosition));
@@ -268,7 +271,7 @@ namespace CandyCruisers
         }
 
         public static Color MainMenuCharacterColor(float beatPosition, float opacity = 1) =>
-            MainMenuPaletteColor(beatPosition, opacity);
+            GamePalette.Tint(MainMenuPaletteColor(beatPosition, opacity), PaletteCategory.Menu);
 
         private static Color MainMenuPaletteColor(float beatPosition, float opacity)
         {
@@ -386,13 +389,19 @@ namespace CandyCruisers
             return style;
         }
 
-        private Rect MenuPlayerRect()
+        private Rect MenuPlayerRect(Matrix4x4? titleTransform = null)
         {
             var title = PulsingTitleRect;
             var style = MenuTitleStyle(title);
             // Bungee's capital ink sits above the line center; the feet follow that same pulsing edge.
             float top = MainMenuTitleTextRowRect(title, 0, style).center.y - style.fontSize * .36f;
-            return PerchedPlayerRect(title.center.x, top, GameplayPlayerRect().size);
+            var size = GameplayPlayerRect().size;
+            if (titleTransform.HasValue)
+            {
+                top = titleTransform.Value.MultiplyPoint3x4(new Vector3(title.center.x, top)).y;
+                size = Vector2.Scale(size, GamePalette.SquashScale(PaletteCategory.Menu));
+            }
+            return PerchedPlayerRect(title.center.x, top, size);
         }
 
         public static Rect PerchedPlayerRect(float centerX, float top, Vector2 gameplaySize) =>
@@ -413,7 +422,7 @@ namespace CandyCruisers
         {
             var previous = GUI.color;
             float fade = Arriving ? ArrivalFadeProgress : 0;
-            GUI.color = new Color(0, 0, 0, 1 - GameplayOpacity);
+            GUI.color = GamePalette.Tint(new Color(0, 0, 0, 1 - GameplayOpacity), PaletteCategory.Menu);
             GUI.DrawTexture(new Rect(0, 0, GuiWidth, GuiHeight), Texture2D.whiteTexture);
             if (Arriving)
             {
@@ -427,22 +436,52 @@ namespace CandyCruisers
             FitMainMenuSubtitle(subtitle, subtitleRect);
             float reveal = MenuIntroAnimation.SubtitleProgress(menuTitleElapsed);
             var subtitleTransform = MenuIntroAnimation.SubtitleTransform(subtitleRect, menuTitleElapsed);
+            var titleTransform = Matrix4x4.identity;
+            var textScale = GamePalette.SquashScale(PaletteCategory.Text);
+            if (textScale != Vector2.one)
+            {
+                // Grow away from the gap between title and subtitle. Leave room for the perched character.
+                float top = MainMenuTitleTextRowRect(title, 0, titleStyle).center.y - titleStyle.fontSize * .36f;
+                float bottom = MainMenuTitleTextRowRect(title, 1, titleStyle).center.y + titleStyle.fontSize * .36f;
+                float perch = GameplayPlayerRect().height * GamePalette.SquashScale(PaletteCategory.Menu).y;
+                textScale.x = Mathf.Min(textScale.x, Mathf.Max(1, (GuiWidth - 16) / Mathf.Max(1, title.width)));
+                textScale.y = Mathf.Min(textScale.y, Mathf.Max(1, (bottom - perch) / Mathf.Max(1, bottom - top)));
+                titleTransform = PaletteGui.Transform(new Vector2(title.center.x, bottom), textScale);
+                var subtitleTop = new Vector2(subtitleRect.center.x, MainMenuTextRowRect(subtitleRect, 0).center.y - subtitle.fontSize * .36f);
+                subtitleTransform *= PaletteGui.Transform(subtitleTop, textScale);
+            }
             var art = Player != null ? CharacterVisuals.Ensure(Player.gameObject) : null;
             float beat = Music != null ? Music.BeatPosition : 0;
-            var character = art != null ? MenuCharacterPose(art) : default;
-            Color lightColor = MainMenuSubtitleBeatColor(beat);
+            var landing = art != null ? MenuPlayerRect(titleTransform) : default;
+            var character = art != null ? MenuCharacterPose(art, landing) : default;
+            // Compute the perch before adding either translation. Even when the text and
+            // character share a shake channel, the character should travel only once.
+            var textShift = GamePalette.ShakePixels(PaletteCategory.Text);
+            if (textShift != Vector2.zero)
+            {
+                var translation = Matrix4x4.Translate(textShift);
+                titleTransform = translation * titleTransform;
+                subtitleTransform = translation * subtitleTransform;
+            }
+            var menuShift = GamePalette.ShakePixels(PaletteCategory.Menu) * (1 - fade);
+            var characterTransform = Matrix4x4.Translate(menuShift) * character.Transform;
+            // The light, controls and lettering share a beat but have independent adjustments.
+            var pulse = RawSubtitleBeatColor(beat, 1);
+            var lightColor = GamePalette.Tint(pulse, PaletteCategory.Menu);
+            var subtitleColor = GamePalette.Tint(pulse, PaletteCategory.Text);
+            var titleColor = GamePalette.Tint(Color.white, PaletteCategory.Text);
             float lightOpacity = opacity * MainMenuWordRevealProgress(MainMenuTitleWords.Length, menuTitleElapsed);
             if (Event.current.type == EventType.Repaint && lightOpacity > 0)
             {
                 MenuBacklight.Begin(new Vector2(GuiWidth, GuiHeight));
                 int shadowWord = 0;
                 DrawAnimatedMenuWords(MainMenuTitleWords, title, titleStyle, menuTitleElapsed, 1, Color.white,
-                    ref shadowWord, true);
+                    ref shadowWord, titleTransform);
                 if (art != null && character.Visible)
                 {
                     foreach (var piece in art.Root.GetComponentsInChildren<SpriteRenderer>())
                         if (piece.enabled && piece.sprite != null)
-                            MenuBacklight.Sprite(piece.sprite, MenuPieceRect(piece.bounds, art.Body.bounds, character.Body), character.Transform);
+                            MenuBacklight.Sprite(piece.sprite, MenuPieceRect(piece.bounds, art.Body.bounds, character.Body), characterTransform);
                 }
                 var upperInk = MenuBacklight.TextInkBounds("THE RHYTHM IS", MainMenuTextRowRect(subtitleRect, 0), subtitle);
                 var lowerInk = MenuBacklight.TextInkBounds("OUT THERE", MainMenuTextRowRect(subtitleRect, 1), subtitle);
@@ -453,9 +492,10 @@ namespace CandyCruisers
             }
             int wordIndex = 0;
             GUI.color = Color.white;
-            DrawAnimatedMenuWords(MainMenuTitleWords, title, titleStyle, menuTitleElapsed, opacity, Color.white,
-                ref wordIndex);
             var previousMatrix = GUI.matrix;
+            GUI.matrix = previousMatrix * titleTransform;
+            DrawAnimatedMenuWords(MainMenuTitleWords, title, titleStyle, menuTitleElapsed, opacity, titleColor,
+                ref wordIndex);
             // A fully edge-on subtitle has a singular transform; it is invisible at that point.
             GUI.matrix = reveal > .001f ? previousMatrix * subtitleTransform : previousMatrix;
             // The colored glow remains bright around the darkened letter faces.
@@ -466,7 +506,7 @@ namespace CandyCruisers
                 glowRect.position += new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * 3.5f;
                 int glowWord = MainMenuTitleWords.Length;
                 DrawAnimatedMenuWords(MainMenuSubtitleWords, glowRect, subtitle, menuTitleElapsed,
-                    opacity * .08f * MenuBacklight.Intensity(beat), lightColor, ref glowWord);
+                    opacity * .08f * MenuBacklight.Intensity(beat), subtitleColor, ref glowWord);
             }
             // A fine white keyline separates the solid letter faces from their own light.
             for (int i = 0; i < 8; i++)
@@ -476,31 +516,34 @@ namespace CandyCruisers
                 outlineRect.position += new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
                 int outlineWord = MainMenuTitleWords.Length;
                 DrawAnimatedMenuWords(MainMenuSubtitleWords, outlineRect, subtitle, menuTitleElapsed,
-                    opacity * .8f, Color.white, ref outlineWord);
+                    opacity * .8f, titleColor, ref outlineWord);
             }
             DrawAnimatedMenuWords(MainMenuSubtitleWords, subtitleRect, subtitle, menuTitleElapsed, opacity,
-                new Color(lightColor.r * .2f, lightColor.g * .2f, lightColor.b * .2f, lightColor.a), ref wordIndex);
+                GamePalette.Tint(new Color(pulse.r * .2f, pulse.g * .2f, pulse.b * .2f), PaletteCategory.Text), ref wordIndex);
             GUI.matrix = previousMatrix;
-            DrawMainMenuLevelSelect(beat, opacity);
+            DrawMainMenuLevelSelect(lightColor, subtitleColor, titleColor, opacity);
             if (art != null && character.Visible)
             {
-                GUI.matrix = previousMatrix * character.Transform;
+                GUI.matrix = previousMatrix * characterTransform;
                 DrawMenuCharacter(art, character.Body, menuGaze,
                     MenuEntranceForwardGazeFor(menuTitleElapsed, Arriving), Arriving ?
-                        Color.Lerp(menuDepartureColor, Player.Combat.DisplayColor, Mathf.SmoothStep(0, 1, ArrivalJumpProgress)) :
+                        Color.Lerp(MainMenuCharacterColor(menuDepartureBeat), Player.Combat.DisplayColor, Mathf.SmoothStep(0, 1, ArrivalJumpProgress)) :
                         MainMenuCharacterColor(beat));
                 GUI.matrix = previousMatrix;
                 if (!Arriving && Entrance == MenuIntroAnimation.Entrance.TractorBeam)
-                    MenuIntroAnimation.DrawBeam(MenuPlayerRect(), menuTitleElapsed);
+                {
+                    landing.position += menuShift;
+                    MenuIntroAnimation.DrawBeam(landing, menuTitleElapsed);
+                }
             }
             GUI.color = previous;
         }
 
-        private void DrawMainMenuLevelSelect(float beat, float opacity)
+        private void DrawMainMenuLevelSelect(Color color, Color levelColor, Color startColor, float opacity)
         {
             if (!LevelSelectVisible && !Arriving) return;
             var row = MainMenuLevelSelectRect(GuiWidth, GuiHeight, MobileMenuActive);
-            var color = MainMenuSubtitleBeatColor(beat, opacity);
+            color.a = levelColor.a = startColor.a = opacity;
             float thickness = Mathf.Max(1, Mathf.Round(row.height * .05f));
             DrawLevelSelectArrow(MainMenuLevelSelectLeftButtonRect(row), true, color, thickness);
             DrawLevelSelectArrow(MainMenuLevelSelectRightButtonRect(row), false, color, thickness);
@@ -514,20 +557,21 @@ namespace CandyCruisers
                 clipping = TextClipping.Clip,
                 padding = new RectOffset()
             };
-            style.normal.textColor = color;
+            style.normal.textColor = levelColor;
             string text = RunProgress.LevelLabel(session.StartLevel);
             var content = new GUIContent(text);
             while (style.fontSize > 12 && style.CalcSize(content).x > value.width) style.fontSize--;
-            GUI.Label(value, text, style);
+            PaletteGui.Label(value, text, style);
             var start = MainMenuStartButtonRect(GuiWidth, GuiHeight, MobileMenuActive);
-            DrawThinRect(start, thickness, color);
+            DrawThinRect(GamePalette.SquashRect(start, PaletteCategory.Menu), thickness, color);
             style.fontSize = Mathf.RoundToInt(start.height * .65f);
-            style.normal.textColor = new Color(1, 1, 1, opacity);
-            GUI.Label(start, "START", style);
+            style.normal.textColor = startColor;
+            PaletteGui.Label(start, "START", style);
         }
 
         private static void DrawLevelSelectArrow(Rect rect, bool left, Color color, float thickness)
         {
+            rect = GamePalette.SquashRect(rect, PaletteCategory.Menu);
             DrawThinRect(rect, thickness, color);
             float back = left ? rect.xMax - rect.width * .34f : rect.x + rect.width * .34f;
             float tip = left ? rect.x + rect.width * .36f : rect.xMax - rect.width * .36f;
@@ -538,7 +582,7 @@ namespace CandyCruisers
             GameSession.DrawThinLine(middle, lower, thickness, color);
         }
 
-        private static void DrawThinRect(Rect rect, float thickness, Color color)
+        internal static void DrawThinRect(Rect rect, float thickness, Color color)
         {
             var previous = GUI.color;
             GUI.color = color;
@@ -549,9 +593,8 @@ namespace CandyCruisers
             GUI.color = previous;
         }
 
-        private MenuIntroAnimation.Pose MenuCharacterPose(CharacterVisuals art)
+        private MenuIntroAnimation.Pose MenuCharacterPose(CharacterVisuals art, Rect target)
         {
-            var target = MenuPlayerRect();
             if (Arriving && menuDeparture.width <= 0) menuDeparture = target;
             if (!Arriving) return MenuIntroAnimation.CharacterPose(target, GuiWidth, menuTitleElapsed, Entrance);
             if (Camera.main == null || art.Body == null) return new MenuIntroAnimation.Pose(target);
@@ -633,7 +676,7 @@ namespace CandyCruisers
         }
 
         private static void DrawAnimatedMenuWords(string[] words, Rect block, GUIStyle style, float elapsed,
-            float opacity, Color color, ref int wordIndex, bool shadow = false)
+            float opacity, Color color, ref int wordIndex, Matrix4x4? shadow = null)
         {
             if (words == null || words.Length == 0 || opacity <= 0) return;
             int split = words == MainMenuTitleWords ? 1 : 3;
@@ -647,7 +690,7 @@ namespace CandyCruisers
         }
 
         private static void DrawAnimatedMenuWordLine(string[] words, int start, int count, Rect lineRect,
-            GUIStyle style, float elapsed, float opacity, Color color, ref int wordIndex, bool shadow)
+            GUIStyle style, float elapsed, float opacity, Color color, ref int wordIndex, Matrix4x4? shadow)
         {
             bool title = words == MainMenuTitleWords;
             float space = style.CalcSize(new GUIContent(" ")).x;
@@ -680,12 +723,12 @@ namespace CandyCruisers
                             string letter = text[character].ToString();
                             var characterRect = new Rect(characterX, wordRect.y,
                                 style.CalcSize(new GUIContent(letter)).x, wordRect.height);
-                            if (shadow) MenuBacklight.Word(letter, characterRect, characterStyle, progress);
+                            if (shadow.HasValue) MenuBacklight.Word(letter, characterRect, characterStyle, progress, shadow);
                             else GUI.Label(characterRect, letter, characterStyle);
                             characterX += MainMenuTitleCharacterAdvance(text, character, style);
                         }
                     }
-                    else if (shadow) MenuBacklight.Word(words[start + i], wordRect, wordStyle, progress);
+                    else if (shadow.HasValue) MenuBacklight.Word(words[start + i], wordRect, wordStyle, progress, shadow);
                     else GUI.Label(wordRect, words[start + i], wordStyle);
                 }
                 x += widths[i] + space;
@@ -747,7 +790,7 @@ namespace CandyCruisers
                 }
                 var source = piece.sprite.rect;
                 var texture = piece.sprite.texture;
-                GUI.color = piece == art.Body ? bodyColor : piece.color;
+                GUI.color = piece == art.Body ? bodyColor : GamePalette.Tint(piece.color, PaletteCategory.Menu);
                 GUI.DrawTextureWithTexCoords(rect, texture, new Rect(source.x / texture.width,
                     source.y / texture.height, source.width / texture.width, source.height / texture.height));
             }

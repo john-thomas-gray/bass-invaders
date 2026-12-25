@@ -9,6 +9,8 @@ namespace CandyCruisers
         private SpriteRenderer body;
         private SpriteRenderer imitation;
         private LineRenderer tendril, portal;
+        private const float TendrilWidth = .035f;
+        private Vector2 abilityScale = Vector2.one;
         private float phaseRemaining, clock;
         public const float SpawnSeconds = .8f;
         private float phaseDuration = SpawnSeconds;
@@ -67,12 +69,16 @@ namespace CandyCruisers
         public const float MovementPulseSeconds = .38f;
         private const float TempoTurnFraction = .3f;
         private Transform movementArrow;
+        private float movementArrowWidth;
         private TextMesh tempoLabel;
         private MeshRenderer[] movementArrowLayers;
         private MaterialPropertyBlock movementArrowTint;
         private EnemyGridMovement arrowFleet;
         private int movementArrowDirection = 1, arrowFleetDirection = 1;
         private static Mesh movementArrowMesh, movementArrowGradientMesh;
+        private static Color[] arrowBaseColors, arrowColors, animatedArrowColors;
+        private static int arrowColorFrame = -1;
+        private static bool arrowFlickering;
         private static Material movementArrowMaterial;
         public const float SummonFlashSeconds = .42f;
         private float summonFlashRemaining;
@@ -95,9 +101,8 @@ namespace CandyCruisers
             if (body == null) return;
             if (summonGlow == null)
             {
-                summonGlow = Line("Purple summon flash glow", 33, .075f);
-                summonCore = Line("Purple summon flash core", 33, .026f);
-                summonGlow.useWorldSpace = summonCore.useWorldSpace = false;
+                summonGlow = Line("Purple summon flash glow", 33, .075f, worldSpace: false);
+                summonCore = Line("Purple summon flash core", 33, .026f, worldSpace: false);
                 summonCore.sortingOrder++;
             }
             summonFlashRemaining = SummonFlashSeconds;
@@ -170,7 +175,7 @@ namespace CandyCruisers
             // The departing arrow lives independently of the destroyed enemy.
             var copy = Instantiate(movementArrow.gameObject, movementArrow.position, Quaternion.Euler(0, 0, -90));
             copy.name = "Green tempo down arrow";
-            copy.transform.localScale = movementArrow.lossyScale;
+            copy.transform.localScale = new Vector3(movementArrowWidth, movementArrowWidth, movementArrow.lossyScale.z);
             var copies = copy.GetComponentsInChildren<MeshRenderer>();
             for (int i = 0; i < movementArrowLayers.Length; i++)
             {
@@ -198,9 +203,9 @@ namespace CandyCruisers
         private GridEnemy attachmentHost;
         private Material attachmentMaterial;
         private Material originalMaterial;
-        public Material EffectMaterial => attachmentMaterial != null ? originalMaterial : body.sharedMaterial;
+        public Material EffectMaterial => attachmentMaterial != null ? originalMaterial : TextureFlicker.SourceMaterial(body);
         public static Material StableEffectMaterial(SpriteRenderer source) =>
-            source.GetComponentInParent<EnemyPresentation>()?.EffectMaterial ?? source.sharedMaterial;
+            source.GetComponentInParent<EnemyPresentation>()?.EffectMaterial ?? TextureFlicker.SourceMaterial(source);
         public bool HalfHostColor => attachmentHost != null;
         public Vector2 HostSide { get; private set; }
         public int HostMask { get; private set; }
@@ -208,7 +213,7 @@ namespace CandyCruisers
         {
             if (!half || host == null) return;
             attachmentHost = host;
-            originalMaterial = body.sharedMaterial;
+            originalMaterial = TextureFlicker.SourceMaterial(body);
             attachmentMaterial = new Material(Resources.Load<Shader>("YellowAttachment"));
             body.sharedMaterial = attachmentMaterial;
             PresentHostAttachment();
@@ -224,7 +229,7 @@ namespace CandyCruisers
                 (HostMask & 2) != 0 ? 1 : 0, (HostMask & 4) != 0 ? 1 : 0, (HostMask & 8) != 0 ? 1 : 0));
             attachmentMaterial.SetVector("_SpriteCenter", body.sprite.bounds.center);
             attachmentMaterial.SetColor("_HostColor", body.color);
-            attachmentMaterial.SetColor("_YellowColor", EnemyPalette.Get(EnemyColor.Yellow));
+            attachmentMaterial.SetColor("_YellowColor", GamePalette.Get(EnemyColor.Yellow));
         }
         private void ClearHostAttachment()
         {
@@ -262,7 +267,7 @@ namespace CandyCruisers
             body = renderer;
             if (tendril != null) return;
             restingBodyScale = body.transform.localScale;
-            tendril = Line("Assimilation tendril", 17, .035f);
+            tendril = Line("Assimilation tendril", 17, TendrilWidth);
             portal = Line("Summoning rift", 33, .045f);
             var overlay = new GameObject("Imitation overlay", typeof(SpriteRenderer));
             overlay.transform.SetParent(GetComponent<GridEnemy>().Visuals.Root, false);
@@ -270,18 +275,19 @@ namespace CandyCruisers
             imitation.sortingOrder = body.sortingOrder + 2;
             imitation.enabled = false;
         }
-        private LineRenderer Line(string name, int count, float width)
+        private LineRenderer Line(string name, int count, float width, bool worldSpace = true)
         {
             var child = new GameObject(name, typeof(LineRenderer));
             child.transform.SetParent(GetComponent<GridEnemy>().Visuals.Root, false);
             var line = child.GetComponent<LineRenderer>();
             line.sharedMaterial = EffectMaterial;
-            line.useWorldSpace = true;
+            line.useWorldSpace = worldSpace;
             line.positionCount = count;
             line.startWidth = line.endWidth = width;
             line.sortingOrder = body.sortingOrder + 3;
             line.numCapVertices = 3;
             line.enabled = false;
+            Shake.Bind(child.transform, PaletteCategory.Abilities);
             return line;
         }
         public bool IsPhasing => phaseRemaining > 0;
@@ -319,20 +325,43 @@ namespace CandyCruisers
             revealRemaining = Mathf.Max(0, revealRemaining - seconds);
             TickMovementPulse(seconds);
             summonFlashRemaining = Mathf.Max(0, summonFlashRemaining - seconds);
+            Present(color, warning, false);
+        }
+
+        internal bool HasAbilityEffects => IsWarping || imitationRemaining > 0 || summonChannel || summonFlashRemaining > 0;
+        internal bool AbilityShapeChanged => abilityScale != GamePalette.SquashScale(PaletteCategory.Abilities);
+
+        // Repaint suspended actors without advancing their timers.
+        internal void RefreshColors(EnemyColor color, float warning)
+        {
+            if (body == null) return;
+            RestoreCloakAlpha();
+            Present(color, warning, true);
+        }
+
+        private void Present(EnemyColor color, float warning, bool colorsOnly)
+        {
             float assimilation = 1 - imitationRemaining / EnemyAbilities.DefaultImitationSeconds;
-            Color tint = EnemyPalette.Get(color);
-            Color brilliant = color == EnemyColor.Purple ? new Color(1, .3f, 1) :
-                color == EnemyColor.Green ? new Color(.65f, 1, .75f) : Color.white;
-            var music = GetComponentInParent<GameplayMusicPlayer>();
-            float pulsePhase = music != null && music.InGameplayRun ? music.BeatPosition * Mathf.PI * 4 : clock * 28;
-            body.color = Color.Lerp(tint, brilliant, warning * (.6f + .4f * Mathf.Cos(pulsePhase)));
+            var baseTint = GamePalette.StaticColor(color, PaletteCategory.Enemy);
+            var tint = baseTint;
+            if (warning > 0)
+            {
+                var brilliant = color == EnemyColor.Purple ? new Color(1, .3f, 1) :
+                    color == EnemyColor.Green ? new Color(.65f, 1, .75f) : Color.white;
+                var music = GetComponentInParent<GameplayMusicPlayer>();
+                float pulsePhase = music != null && music.InGameplayRun ? music.BeatPosition * Mathf.PI * 4 : clock * 28;
+                tint = Color.Lerp(tint, GamePalette.StaticTint(brilliant, PaletteCategory.Enemy),
+                    warning * (.6f + .4f * Mathf.Cos(pulsePhase)));
+            }
             if (color == EnemyColor.Green && movementPulseRemaining > 0)
-                body.color = Color.Lerp(body.color, new Color(.85f, 1, .9f),
+                tint = Color.Lerp(tint, GamePalette.StaticTint(new Color(.85f, 1, .9f), PaletteCategory.Enemy),
                     Mathf.Min(1, movementPulseRemaining * 8));
-            PresentMovementArrow(color);
-            PresentSummonFlash(color);
-            if (phaseRemaining > 0) body.color = new Color(body.color.r, body.color.g, body.color.b, SpawnOpacity);
-            if (growing)
+            if (!colorsOnly) PresentMovementArrow(color);
+            bool keepShape = colorsOnly && !AbilityShapeChanged;
+            abilityScale = GamePalette.SquashScale(PaletteCategory.Abilities);
+            PresentSummonFlash(color, keepShape, ref tint);
+            if (phaseRemaining > 0) tint.a = SpawnOpacity;
+            if (growing && !colorsOnly)
             {
                 float t = SpawnOpacity - 1;
                 float scale = beatLanding ? Mathf.Pow(SpawnOpacity, 3) : 1 + 2.2f * t * t * t + 1.2f * t * t;
@@ -342,46 +371,94 @@ namespace CandyCruisers
             portal.enabled = phaseRemaining > 0 && warpArrival;
             if (portal.enabled)
             {
-                Color riftColor = Color.Lerp(EnemyPalette.Get(phaseColor), Color.white, .25f);
+                Color riftColor = GamePalette.Tint(Color.Lerp(GamePalette.GetBaseColor(phaseColor), Color.white, .25f),
+                    PaletteCategory.Abilities);
                 riftColor.a = Mathf.Min(1, phaseRemaining * 3);
                 portal.startColor = portal.endColor = riftColor;
-                for (int i = 0; i < portal.positionCount; i++)
-                {
-                    float angle = i * Mathf.PI * 2 / (portal.positionCount - 1);
-                    float radius = .36f + .045f * Mathf.Sin(i * 7 + clock * 36);
-                    portal.SetPosition(i, transform.position + new Vector3(Mathf.Cos(angle) * radius * .7f, Mathf.Sin(angle) * radius, 0));
-                }
+                if (!keepShape) UpdatePortalShape();
             }
             tendril.enabled = imitationRemaining > 0;
             imitation.enabled = imitationRemaining > 0;
             if (imitationRemaining > 0)
             {
-                Color destination = EnemyPalette.Get(imitationColor);
-                Color yellow = EnemyPalette.Get(EnemyColor.Yellow);
-                body.color = Color.Lerp(yellow, destination, assimilation);
-                imitation.sprite = oldSprite;
-                imitation.color = new Color(yellow.r, yellow.g, yellow.b, 1 - assimilation);
-                float size = body.sprite.bounds.size.x / imitation.sprite.bounds.size.x;
-                imitation.transform.localScale = Vector3.one * size;
-                tendril.startColor = yellow;
-                tendril.endColor = destination;
-                if (target != null && target.isActiveAndEnabled) targetPosition = target.transform.position;
-                Vector3 delta = targetPosition - transform.position;
-                Vector3 side = Vector3.Cross(delta.normalized, Vector3.forward);
-                for (int i = 0; i < tendril.positionCount; i++)
-                {
-                    float t = (float)i / (tendril.positionCount - 1);
-                    float reach = Mathf.Min(1, assimilation * 4);
-                    float ripple = Mathf.Sin(t * 24 - assimilation * EnemyAbilities.DefaultImitationSeconds * 9) *
-                        Mathf.Sin(t * Mathf.PI) * .06f * reach;
-                    tendril.SetPosition(i, transform.position + delta * t * reach + side * ripple);
-                }
+                Color destination = GamePalette.StaticColor(imitationColor, PaletteCategory.Enemy);
+                Color yellow = GamePalette.StaticColor(EnemyColor.Yellow, PaletteCategory.Enemy);
+                tint = Color.Lerp(yellow, destination, assimilation);
+                yellow.a = 1 - assimilation;
+                imitation.color = GamePalette.ApplyFlicker(yellow, PaletteCategory.Enemy);
+                tendril.startColor = GamePalette.Get(EnemyColor.Yellow, PaletteCategory.Abilities);
+                tendril.endColor = GamePalette.Get(imitationColor, PaletteCategory.Abilities);
+                if (!keepShape) UpdateImitationShape(assimilation);
             }
             if (revealRemaining > 0)
-                body.color = Color.Lerp(EnemyPalette.Get(EnemyColor.Yellow), Color.white,
+                tint = Color.Lerp(GamePalette.StaticColor(EnemyColor.Yellow, PaletteCategory.Enemy),
+                    GamePalette.StaticTint(Color.white, PaletteCategory.Enemy),
                     .5f + .5f * Mathf.Cos((.5f - revealRemaining) * Mathf.PI * 12));
+            // Apply the pulse to the finished blend. Ordinary enemies share the cached animated swatch.
+            body.color = tint.Equals(baseTint) ? GamePalette.Get(color) : GamePalette.ApplyFlicker(tint, PaletteCategory.Enemy);
             ApplyGreenCloak(color);
             PresentHostAttachment();
+        }
+
+        private void UpdatePortalShape()
+        {
+            for (int i = 0; i < portal.positionCount; i++)
+            {
+                float angle = i * Mathf.PI * 2 / (portal.positionCount - 1);
+                float radius = .36f + .045f * Mathf.Sin(i * 7 + clock * 36);
+                portal.SetPosition(i, transform.position + new Vector3(Mathf.Cos(angle) * radius * .7f * abilityScale.x,
+                    Mathf.Sin(angle) * radius * abilityScale.y, 0));
+            }
+        }
+
+        private void UpdateImitationShape(float assimilation)
+        {
+            imitation.sprite = oldSprite;
+            float size = body.sprite.bounds.size.x / imitation.sprite.bounds.size.x;
+            imitation.transform.localScale = Vector3.one * size;
+            if (target != null && target.isActiveAndEnabled) targetPosition = target.transform.position;
+            Vector3 delta = targetPosition - transform.position;
+            Vector3 side = Vector3.Cross(delta.normalized, Vector3.forward);
+            tendril.startWidth = tendril.endWidth = TendrilWidth * abilityScale.x;
+            float reach = Mathf.Min(1, assimilation * 4);
+            for (int i = 0; i < tendril.positionCount; i++)
+            {
+                float t = (float)i / (tendril.positionCount - 1);
+                float ripple = Mathf.Sin(t * 24 - assimilation * EnemyAbilities.DefaultImitationSeconds * 9) *
+                    Mathf.Sin(t * Mathf.PI) * .06f * reach;
+                tendril.SetPosition(i, transform.position + delta * t * reach + side * (ripple * abilityScale.y));
+            }
+        }
+
+        internal static void RefreshArrowPalette()
+        {
+            if (movementArrowGradientMesh == null) return;
+            for (int v = 0; v < arrowColors.Length; v++)
+                arrowColors[v] = GamePalette.StaticTint(arrowBaseColors[v], PaletteCategory.Abilities);
+            AnimateArrowPalette(true);
+        }
+
+        // Every rising and falling arrow shares this mesh. Update its gradient at most once per frame.
+        internal static void AnimateArrowPalette(bool force = false)
+        {
+            if (movementArrowGradientMesh == null || (!force && arrowColorFrame == Time.frameCount)) return;
+            arrowColorFrame = Time.frameCount;
+            bool active = GamePalette.FlickerActive(PaletteCategory.Abilities);
+            if (!force && !active && !arrowFlickering) return;
+            arrowFlickering = active;
+            if (!active) { movementArrowGradientMesh.colors = arrowColors; return; }
+            for (int v = 0; v < arrowColors.Length; v++)
+                animatedArrowColors[v] = GamePalette.ApplyFlicker(arrowColors[v], PaletteCategory.Abilities);
+            movementArrowGradientMesh.colors = animatedArrowColors;
+        }
+
+        internal static Color ArrowLayerTint(int layer, float opacity)
+        {
+            // The rim and core are already colored by their vertices or the copied ability shader.
+            var tint = layer == 0 ? GamePalette.Tint(new Color(.13f, .12f, .12f), PaletteCategory.Abilities) :
+                layer == 2 ? GamePalette.Tint(Color.white, PaletteCategory.Abilities) : Color.white;
+            tint.a = opacity;
+            return tint;
         }
 
         private void EnsureMovementArrow()
@@ -418,6 +495,7 @@ namespace CandyCruisers
                 movementArrowMaterial = new Material(Shader.Find("Sprites/Default")) { name = "Green rhythm arrow" };
             movementArrow = new GameObject("Green movement arrow").transform;
             movementArrow.SetParent(GetComponent<GridEnemy>().Visuals.Root, false);
+            Shake.Bind(movementArrow, PaletteCategory.Abilities);
             arrowFleet = GetComponentInParent<EnemyGridMovement>();
             movementArrowTint = new MaterialPropertyBlock();
             movementArrowLayers = new MeshRenderer[4];
@@ -434,11 +512,14 @@ namespace CandyCruisers
                     if (movementArrowGradientMesh == null)
                     {
                         movementArrowGradientMesh = Instantiate(movementArrowMesh);
-                        var colors = new Color[movementArrowGradientMesh.vertexCount];
-                        for (int v = 0; v < colors.Length; v++)
-                            colors[v] = Color.Lerp(new Color(.1f, 1, .45f), new Color(.08f, .48f, .15f),
-                                movementArrowGradientMesh.vertices[v].x + .5f);
-                        movementArrowGradientMesh.colors = colors;
+                        movementArrowGradientMesh.MarkDynamic();
+                        var vertices = movementArrowGradientMesh.vertices;
+                        arrowBaseColors = new Color[vertices.Length];
+                        arrowColors = new Color[vertices.Length];
+                        animatedArrowColors = new Color[vertices.Length];
+                        for (int v = 0; v < vertices.Length; v++)
+                            arrowBaseColors[v] = Color.Lerp(new Color(.1f, 1, .45f), new Color(.08f, .48f, .15f), vertices[v].x + .5f);
+                        RefreshArrowPalette();
                     }
                     child.GetComponent<MeshFilter>().sharedMesh = movementArrowGradientMesh;
                 }
@@ -607,6 +688,14 @@ namespace CandyCruisers
             if (body != null) ApplyGreenCloak(GetComponent<EnemyAbilities>()?.AbilityColor ?? GetComponent<GridEnemy>().Color);
         }
 
+        private float BodySizeBeforeSquash()
+        {
+            // The category controls the effect independently of the actor's beat and spawn animation.
+            var inherited = GamePalette.SquashScale(PaletteCategory.Enemy);
+            var size = body.bounds.size;
+            return Mathf.Max(size.x / inherited.x, size.y / inherited.y);
+        }
+
         private void PresentMovementArrow(EnemyColor color)
         {
             if (movementArrow == null) return;
@@ -624,7 +713,7 @@ namespace CandyCruisers
                 : progress;
             float sizeRatio = Mathf.Lerp(.3f, 1.75f, growthProgress);
             float fade = 1 - Mathf.SmoothStep(0, 1, (sizeRatio - 1.1f) / .65f);
-            float enemySize = Mathf.Max(body.bounds.size.x, body.bounds.size.y);
+            float enemySize = BodySizeBeforeSquash();
             // Include the outer outline when measuring the regular arrow's percentage.
             float width = enemySize * sizeRatio / 1.12f;
             if (tempoArrow)
@@ -638,16 +727,24 @@ namespace CandyCruisers
                 fade = Mathf.Lerp(1, fade, tempoTurn);
             }
             var parentScale = movementArrow.parent.lossyScale;
-            movementArrow.localScale = new Vector3(width / Mathf.Max(.001f, Mathf.Abs(parentScale.x)),
-                width / Mathf.Max(.001f, Mathf.Abs(parentScale.y)), 1);
+            if (!Mathf.Approximately(parentScale.x, parentScale.y))
+            {
+                // Vertical arrows exchange axes under a nonuniformly scaled parent.
+                var rotation = movementArrow.localRotation;
+                parentScale.x = movementArrow.parent.TransformVector(rotation * Vector3.right).magnitude;
+                parentScale.y = movementArrow.parent.TransformVector(rotation * Vector3.up).magnitude;
+            }
+            movementArrowWidth = width;
+            var shape = GamePalette.SquashScale(PaletteCategory.Abilities);
+            movementArrow.localScale = new Vector3(width * shape.x / Mathf.Max(.001f, Mathf.Abs(parentScale.x)),
+                width * shape.y / Mathf.Max(.001f, Mathf.Abs(parentScale.y)), 1);
             movementArrow.position = body.bounds.center;
             if (tempoArrow) PresentTempoLabel(width, 1 - tempoTurn);
+            if (active) AnimateArrowPalette();
             var ability = GetComponent<EnemyAbilities>();
             for (int i = 0; i < movementArrowLayers.Length; i++)
             {
-                var tint = i == 0 ? new Color(.13f, .12f, .12f) : Color.white;
-                tint.a = fade;
-                movementArrowTint.SetColor("_Color", tint);
+                movementArrowTint.SetColor("_Color", ArrowLayerTint(i, fade));
                 bool copiedColorLayer = (i == 1 || i == 3) && ability != null && ability.IsMimicking;
                 movementArrowLayers[i].sharedMaterial = copiedColorLayer ? MimicAbilityVisuals.Material : movementArrowMaterial;
                 if (copiedColorLayer) MimicAbilityVisuals.Configure(movementArrowTint, ability, body.bounds.center, true);
@@ -661,6 +758,7 @@ namespace CandyCruisers
             {
                 tempoLabel = new GameObject("Green arrow TEMPO", typeof(TextMesh)).GetComponent<TextMesh>();
                 tempoLabel.transform.SetParent(GetComponent<GridEnemy>().Visuals.Root, false);
+                Shake.Bind(tempoLabel.transform, PaletteCategory.Text);
                 tempoLabel.text = "TEMPO";
                 tempoLabel.font = Resources.Load<Font>("Fonts/Bungee-Regular");
                 tempoLabel.fontSize = 64;
@@ -673,17 +771,20 @@ namespace CandyCruisers
                 renderer.sortingOrder = body.sortingOrder + 8;
             }
             tempoLabel.gameObject.SetActive(true);
-            tempoLabel.color = new Color(1, 1, 1, opacity);
+            tempoLabel.color = GamePalette.Tint(new Color(1, 1, 1, opacity), PaletteCategory.Text);
             // Keep the caption upright and centered across the arrow's bottom third.
             tempoLabel.transform.rotation = Quaternion.identity;
             tempoLabel.transform.localScale = Vector3.one;
             var bounds = tempoLabel.GetComponent<MeshRenderer>().bounds;
             float scale = arrowWidth * .92f / Mathf.Max(.001f, bounds.size.x);
-            tempoLabel.transform.localScale = Vector3.one * scale;
+            var shape = GamePalette.SquashScale3(PaletteCategory.Text);
+            var inherited = GamePalette.SquashScale(PaletteCategory.Enemy);
+            shape.y *= inherited.x / inherited.y;
+            tempoLabel.transform.localScale = shape * scale;
             tempoLabel.transform.position = movementArrow.position + Vector3.down * (arrowWidth * .34f);
         }
 
-        private void PresentSummonFlash(EnemyColor color)
+        private void PresentSummonFlash(EnemyColor color, bool colorsOnly, ref Color bodyTint)
         {
             if (summonGlow == null) return;
             bool active = color == EnemyColor.Purple && (summonChannel || summonFlashRemaining > 0);
@@ -693,20 +794,24 @@ namespace CandyCruisers
             // A brief white hold makes the source readable before the violet afterglow fades.
             float flash = 1 - Mathf.Clamp01((age - .08f) / (SummonFlashSeconds - .08f));
             bool yellow = GetComponent<EnemyAbilities>()?.IsDisguised == true;
-            var glow = yellow ? EnemyPalette.Get(EnemyColor.Yellow) : new Color(1, .15f, 1);
-            var core = yellow ? Color.Lerp(glow, Color.white, .65f) : new Color(1, .9f, 1);
-            body.color = Color.Lerp(body.color, yellow ? Color.Lerp(glow, Color.white, .12f) : Color.white, flash);
+            var original = yellow ? GamePalette.GetBaseColor(EnemyColor.Yellow) : new Color(1, .15f, 1);
+            var glow = GamePalette.Tint(original, PaletteCategory.Abilities);
+            var core = GamePalette.Tint(yellow ? Color.Lerp(original, Color.white, .65f) : new Color(1, .9f, 1),
+                PaletteCategory.Abilities);
+            var highlight = yellow ? Color.Lerp(original, Color.white, .12f) : Color.white;
+            bodyTint = Color.Lerp(bodyTint, GamePalette.StaticTint(highlight, PaletteCategory.Enemy), flash);
             glow.a = flash * .9f; core.a = flash;
             summonGlow.startColor = summonGlow.endColor = glow;
             summonCore.startColor = summonCore.endColor = core;
-            float radius = Mathf.Max(body.bounds.extents.x, body.bounds.extents.y) *
+            if (colorsOnly) return;
+            float radius = BodySizeBeforeSquash() * .5f *
                 Mathf.Lerp(1.15f, 1.8f, age / SummonFlashSeconds);
             for (int i = 0; i < summonGlow.positionCount; i++)
             {
                 float angle = i * Mathf.PI * 2 / (summonGlow.positionCount - 1);
                 float flicker = 1 + .07f * Mathf.Sin(i * 7 + age * 50);
                 Vector3 point = summonGlow.transform.InverseTransformPoint(body.bounds.center +
-                    new Vector3(Mathf.Cos(angle), Mathf.Sin(angle)) * (radius * flicker));
+                    new Vector3(Mathf.Cos(angle) * abilityScale.x, Mathf.Sin(angle) * abilityScale.y) * (radius * flicker));
                 summonGlow.SetPosition(i, point);
                 summonCore.SetPosition(i, point);
             }

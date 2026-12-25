@@ -14,7 +14,50 @@ namespace CandyCruisers.Editor
             EditorSceneManager.OpenScene(GameplaySetup.ScenePath);
             CheckIphoneNotchOffset();
             CheckMissingBackground();
-            Debug.Log("Gameplay framing checks passed: single camera refresh, missing background, iPhone safe-area clearance, desktop framing and unchanged gameplay geometry.");
+            CheckScreenShake();
+            Debug.Log("Gameplay framing checks passed: single camera refresh, missing background, iPhone safe-area clearance, desktop framing, screenshake and unchanged gameplay geometry.");
+        }
+
+        internal static void CheckScreenShake()
+        {
+            var icons = new PlayerLifeIcons();
+            try
+            {
+                Check(ScreenShake.ForLifeLoss(icons, .06f, .2f) == Vector3.zero, "An idle player produces no shake");
+                Check(ScreenShake.Sample(.05f, 0, .2f) == Vector3.zero, "Zero strength disables shake");
+                Check(ScreenShake.Sample(0, .06f, 0) == Vector3.zero, "Zero duration disables shake");
+                Check(ScreenShake.Sample(.2f, .06f, .2f) == Vector3.zero, "Shake ends at its configured duration");
+
+                foreach (var (strength, duration) in new[] { (.06f, .2f), (1.06f, .19f) })
+                foreach (int rate in new[] { 30, 60, 120 })
+                {
+                    icons.BeginLoss(0, false);
+                    string context = $"at {rate} frames per second with strength {strength} and duration {duration}";
+                    bool movedLeft = false, movedRight = false, movedVertically = false;
+                    float peak = 0;
+                    for (int frame = 0; frame < rate / 2; frame++)
+                    {
+                        icons.Tick(1f / rate);
+                        var offset = ScreenShake.ForLifeLoss(icons, strength, duration);
+                        float elapsed = icons.Age - PlayerDeathBurst.ShatterSeconds;
+                        if (elapsed < 0 || elapsed >= duration)
+                            Check(offset == Vector3.zero, $"Shake stays within the shatter window {context}, age {icons.Age}");
+
+                        movedLeft |= offset.x < -.001f;
+                        movedRight |= offset.x > .001f;
+                        movedVertically |= Mathf.Abs(offset.y) > .001f;
+                        peak = Mathf.Max(peak, Mathf.Abs(offset.x));
+                        Check(Mathf.Abs(offset.x) <= strength + .0001f &&
+                            Mathf.Abs(offset.y) <= strength * .5f + .0001f && offset.z == 0,
+                            $"Shake stays within its movement limits {context}, offset {offset}");
+                    }
+                    Check(movedLeft && movedRight && movedVertically, $"Shake oscillates horizontally and moves vertically {context}");
+                    Check(Mathf.Approximately(peak, strength), $"Shake reaches full impact {context}, peak {peak}");
+                    Check(icons.Active && ScreenShake.ForLifeLoss(icons, strength, duration) == Vector3.zero,
+                        $"Shake settles before the life-loss animation finishes {context}");
+                }
+            }
+            finally { icons.Dispose(); }
         }
 
         private static void CheckLateUpdate(GameplayFraming framing)

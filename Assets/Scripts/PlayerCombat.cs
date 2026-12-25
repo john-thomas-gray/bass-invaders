@@ -24,11 +24,32 @@ namespace CandyCruisers
         public int ActiveMagicBars => MagicPowerActive && player.Fleet != null ? player.Fleet.ClearedColorCount : 0;
         public Color? CelebrationColor { get; private set; }
         public Transform MagicAbsorptionTarget => Body != null ? Body.transform : player.transform;
+        // Share the underlying color animation. Each renderer applies its own palette
+        // once, even when the shot, frame, text and player all follow the same beat.
+        private PaletteBlend? celebrationSource;
+        private Color? displaySource;
+        private Color presentedColor;
         public void SetCelebrationColor(Color? color)
         {
+            celebrationSource = null;
             CelebrationColor = color;
             if (Tongue != null) Tongue.SetCelebrationColor(color);
             RefreshPresentation(Time.time);
+        }
+        internal void SetCelebrationSource(PaletteBlend? source)
+        {
+            if (!source.HasValue) { SetCelebrationColor(null); return; }
+            celebrationSource = source;
+            CelebrationColor = source.Value.For(PaletteCategory.Player);
+            if (Tongue != null) Tongue.SetCelebrationColor(source.Value.For(PaletteCategory.PlayerShot));
+            RefreshPresentation(Time.time);
+        }
+        internal void RefreshPalette()
+        {
+            if (celebrationSource.HasValue)
+                CelebrationColor = celebrationSource.Value.For(PaletteCategory.Player);
+            RefreshPresentation(Time.time);
+            if (ShotActive) Tongue.RefreshPalette(celebrationSource?.For(PaletteCategory.PlayerShot));
         }
         private EnemyColor? returnColor;
         private bool returnColorPrepared;
@@ -39,26 +60,53 @@ namespace CandyCruisers
         public Color DisplayColor => Body != null ? Body.color : Color.gray;
         public EnemyColor? ReturnColorPreview => returnColorPrepared || Tongue != null && Tongue.ReturnPreviewFading ?
             returnColor ?? Colors.ReadyColor ?? (Tongue != null && Tongue.Active ? Tongue.ShotColor : (EnemyColor?)null) : null;
-        public Color AccentColor => CelebrationColor ?? (
-            ReturnColorPreview.HasValue ? Color.Lerp(returnAccentFrom, EnemyPalette.Get(ReturnColorPreview.Value),
-                Tongue.ReturnPreviewProgress) : DisplayColor);
+        public Color AccentColor => AccentFor(PaletteCategory.Player);
+        internal Color DisplayFor(PaletteCategory category) =>
+            GamePalette.ApplyFlicker(StaticDisplayFor(category), category);
+        private Color StaticDisplayFor(PaletteCategory category)
+        {
+            if (celebrationSource.HasValue) return celebrationSource.Value.StaticFor(category);
+            // An explicit sprite override (e.g. a preview) takes precedence over the last shot.
+            if (!displaySource.HasValue || DisplayColor != presentedColor) return DisplayColor;
+            return GamePalette.StaticTint(displaySource.Value, category);
+        }
+        internal Color AccentFor(PaletteCategory category) =>
+            GamePalette.ApplyFlicker(StaticAccentFor(category), category);
+        internal Color StaticAccentFor(PaletteCategory category)
+        {
+            var target = ReturnColorPreview;
+            if (CelebrationColor.HasValue || !target.HasValue) return StaticDisplayFor(category);
+            return Color.Lerp(GamePalette.StaticTint(returnAccentFrom, category), GamePalette.StaticColor(target.Value, category),
+                Tongue.ReturnPreviewProgress);
+        }
+
         public void RefreshPresentation(float time)
         {
             if (Body == null) return;
-            if (CelebrationColor.HasValue) { Body.color = CelebrationColor.Value; return; }
-            var shock = player.GetComponent<PlayerShockVisual>();
-            if (shock != null && shock.BodyTint.HasValue) { Body.color = shock.BodyTint.Value; return; }
-            if (player.Survival.Stunned) { if (Tongue == null || !Tongue.ShockActive) Body.color = Color.gray; return; }
-            bool magic = MagicPowerActive;
-            var magicColor = EnemyPalette.MagicFlashColor(player.Music, time);
-            if (Tongue != null && Tongue.Retracting && returnColorPrepared)
+            if (CelebrationColor.HasValue)
             {
-                Body.color = Tongue.PlayerReturnColor(magicColor);
+                displaySource = null;
+                Body.color = CelebrationColor.Value;
                 return;
             }
-            Body.color = magic ? magicColor :
-                Tongue != null && Tongue.Active ? EnemyPalette.Get(Tongue.ShotColor) :
-                Colors.ReadyColor.HasValue ? EnemyPalette.Get(Colors.ReadyColor.Value) : Color.gray;
+            var shock = player.GetComponent<PlayerShockVisual>();
+            if (shock != null && shock.BodyTint.HasValue) { displaySource = null; Body.color = shock.BodyTint.Value; return; }
+            if (player.Survival.Stunned)
+            {
+                if (Tongue == null || !Tongue.ShockActive) { displaySource = null; Body.color = Color.gray; }
+                return;
+            }
+            if (Tongue != null && Tongue.Retracting && returnColorPrepared)
+                displaySource = Tongue.PlayerReturnColor(GamePalette.MagicFlashColor(player.Music, time, PaletteCategory.Original));
+            else if (MagicPowerActive)
+                displaySource = GamePalette.MagicFlashColor(player.Music, time, PaletteCategory.Original);
+            else
+            {
+                var key = Tongue != null && Tongue.Active ? Tongue.ShotColor : Colors.ReadyColor;
+                displaySource = key.HasValue ? GamePalette.GetBaseColor(key.Value) : (Color?)null;
+            }
+            Body.color = presentedColor = displaySource.HasValue ?
+                GamePalette.Tint(displaySource.Value, PaletteCategory.Player) : Color.gray;
         }
         private EnemyGrid subscribedGrid;
         private TongueShot subscribedTongue;
@@ -142,7 +190,7 @@ namespace CandyCruisers
 
         private void PrepareReturnColor(bool reroll)
         {
-            var previousAccent = AccentColor;
+            var previousAccent = AccentFor(PaletteCategory.Original);
             var selected = Colors.SelectColor(returnColorPrepared ? returnColor : Colors.ReadyColor, reroll, Tongue.ShotColor);
             returnColor = selected;
             returnColorPrepared = true;
@@ -168,7 +216,8 @@ namespace CandyCruisers
         public void CancelShot() => Tongue.Cancel();
         internal void ResetForRun()
         {
-            CelebrationColor = null;
+            celebrationSource = null;
+            displaySource = CelebrationColor = null;
             Colors.ResetForRun();
             ResetMagic();
             if (Tongue != null) Tongue.Cancel();
@@ -201,8 +250,7 @@ namespace CandyCruisers
             shotClearedColor = false;
             shotHitEnemy = false;
             bool magic = MagicCharges > 0;
-            if (!Colors.ReadyColor.HasValue || !Tongue.TryFire(Colors.ReadyColor.Value,
-                Mathf.Max(0.1f, 5.3f - Tongue.transform.position.y), magic)) return false;
+            if (!Colors.ReadyColor.HasValue || !Tongue.TryFire(Colors.ReadyColor.Value, magic)) return false;
             ShotAccepted?.Invoke();
             // Only a new color clear during this shot can renew magic.
             if (magic) ResetMagic();

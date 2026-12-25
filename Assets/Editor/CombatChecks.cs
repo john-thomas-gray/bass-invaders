@@ -106,7 +106,7 @@ namespace CandyCruisers.Editor
                 for (int flash = 0; flash < 5; flash++)
                 {
                     player.Combat.RefreshPresentation(flash * .1f + .01f);
-                    Check(player.Combat.DisplayColor == EnemyPalette.Get((EnemyColor)flash), "Magic player flashes through all five colors");
+                    Check(player.Combat.DisplayColor == GamePalette.Get((EnemyColor)flash), "Magic player flashes through all five colors");
                 }
                 grid.Combat.ClearMatchingChain(redId, EnemyColor.Red);
                 Check(player.Combat.MagicCharges == 1, "Duplicate hit cannot award twice");
@@ -150,7 +150,7 @@ namespace CandyCruisers.Editor
                 Check(keys.Length == 2 && keys[0].color == keys[1].color, "Normal shot does not retain rainbow gradient");
                 tongue.Tick(.01f);
                 keys = mouth.GetComponent<LineRenderer>().colorGradient.colorKeys;
-                Check(!tongue.Retracting && keys.Length == 2 && keys.All(key => key.color == EnemyPalette.Get(tongue.ShotColor)),
+                Check(!tongue.Retracting && keys.Length == 2 && keys.All(key => key.color == GamePalette.Get(tongue.ShotColor)),
                     "An ordinary shot keeps its own solid gradient throughout extension after magic");
             }
             finally

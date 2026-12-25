@@ -15,6 +15,7 @@ namespace CandyCruisers.Editor
         private const string Key = AnimationPreviewStage.SettingsKey;
         private static readonly AnimationPreviewStage.Animation[] Choices = Enum.GetValues(typeof(AnimationPreviewStage.Animation))
             .Cast<AnimationPreviewStage.Animation>().OrderBy(choice => choice == AnimationPreviewStage.Animation.StartGame ? 1.5 :
+                choice == AnimationPreviewStage.Animation.TongueLoop ? 1.75 :
                 choice == AnimationPreviewStage.Animation.ShieldSpawn ? 4.5 : (int)choice).ToArray();
         private static string[] choiceNames;
         private Vector2 scroll;
@@ -79,7 +80,7 @@ namespace CandyCruisers.Editor
                     {
                         if (running)
                         {
-                            if (stage.Elapsed >= stage.PlaybackSeconds) stage.Replay();
+                            if (stage.PlaybackElapsed >= stage.PlaybackSeconds) stage.Replay();
                             else EditorApplication.isPaused = false;
                         }
                         else
@@ -116,7 +117,8 @@ namespace CandyCruisers.Editor
             if (selected == AnimationPreviewStage.Animation.MenuArrival)
                 entrance = Entrances[EditorGUILayout.Popup("Character entrance", Mathf.Max(0, Array.IndexOf(Entrances, entrance)), EntranceNames)];
             bool performance = AnimationPreviewStage.IsPerformanceAnimation(selected);
-            int color = SessionState.GetInt(Key + "Color", 0);
+            bool tongueLoop = selected == AnimationPreviewStage.Animation.TongueLoop;
+            int color = SessionState.GetInt(Key + "Color", (int)EnemyColor.Blue);
             int level = SessionState.GetInt(Key + "Level", 19);
             if (performance || selected == AnimationPreviewStage.Animation.ShieldSpawn)
                 EditorGUILayout.LabelField("Fixtures", "Fixed layouts, level 19");
@@ -128,13 +130,13 @@ namespace CandyCruisers.Editor
                     foreach (EnemyColor choice in Enum.GetValues(typeof(EnemyColor)))
                     {
                         var previous = GUI.backgroundColor;
-                        GUI.backgroundColor = EnemyPalette.Get(choice);
+                        GUI.backgroundColor = GamePalette.Get(choice);
                         if (GUILayout.Toggle(color == (int)choice, new GUIContent("", choice.ToString()), "Button",
                             GUILayout.Width(24), GUILayout.Height(22))) color = (int)choice;
                         GUI.backgroundColor = previous;
                     }
                 }
-                level = EditorGUILayout.IntSlider("Level", level, 1, 99);
+                if (!tongueLoop) level = EditorGUILayout.IntSlider("Level", level, 1, 99);
             }
             float tempo = EditorGUILayout.Slider("Beats per minute", SessionState.GetFloat(Key + "Tempo", 120), 40, 240);
             if (EditorGUI.EndChangeCheck())
@@ -146,12 +148,14 @@ namespace CandyCruisers.Editor
                 SessionState.SetFloat(Key + "Tempo", tempo);
                 if (running) { stage.ReadSettings(); stage.Replay(); }
             }
+            if (tongueLoop && GUILayout.Button("Edit Player Shot in Inspector"))
+                GamePaletteSettingsEditor.SelectPlayerShot();
             EditorGUILayout.Space(12);
             EditorGUI.BeginChangeCheck();
             int speedIndex = Array.IndexOf(Speeds, SessionState.GetFloat(Key + "Speed", 1));
             float speed = Speeds[EditorGUILayout.Popup("Speed", Mathf.Max(0, speedIndex), SpeedNames)];
             float duration = SessionState.GetFloat(Key + "Duration", 10);
-            if (selected != AnimationPreviewStage.Animation.GreenTempo)
+            if (!tongueLoop && selected != AnimationPreviewStage.Animation.GreenTempo)
                 duration = EditorGUILayout.Slider("Minimum seconds", duration, 2, 30);
             bool loop = EditorGUILayout.Toggle("Loop", SessionState.GetBool(Key + "Loop", true));
             bool sound = EditorGUILayout.Toggle("Sound effects", SessionState.GetBool(Key + "Sound", false));
@@ -165,8 +169,8 @@ namespace CandyCruisers.Editor
             }
             EditorGUILayout.Space(12);
             var progress = GUILayoutUtility.GetRect(1, 22, GUILayout.ExpandWidth(true));
-            EditorGUI.ProgressBar(progress, running ? Mathf.Clamp01(stage.Elapsed / stage.PlaybackSeconds) : 0,
-                running ? stage.Elapsed.ToString("F2") + " / " + stage.PlaybackSeconds.ToString("F2") + " s" : "Ready");
+            EditorGUI.ProgressBar(progress, running ? Mathf.Clamp01(stage.PlaybackElapsed / stage.PlaybackSeconds) : 0,
+                running ? stage.PlaybackElapsed.ToString("F2") + " / " + stage.PlaybackSeconds.ToString("F2") + " s" : "Ready");
             if (running && stage.Ready)
             {
                 EditorGUILayout.Space(8);

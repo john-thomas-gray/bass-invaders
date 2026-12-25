@@ -11,6 +11,11 @@ namespace CandyCruisers.Editor
         [MenuItem("Candy Cruisers/Run Checks")]
         public static void Run()
         {
+            PaletteCheckSettings.CheckCategories();
+            TextureFlickerChecks.Run();
+            SquashAndStretchChecks.Run();
+            ShakeChecks.Run();
+            using var palette = new PaletteCheckSettings();
             using var songs = new SongSelectionCheckSettings();
             using var metronomes = new MetronomeCheckSettings();
             bool previousOverride = SpawnOverride.Enabled;
@@ -63,6 +68,7 @@ namespace CandyCruisers.Editor
             CombatTuningChecks.Run();
             FleetTickChecks.Run();
             PlayfieldFrameChecks.Run();
+            GameplayFramingChecks.CheckScreenShake();
             YellowTransformationChecks.Run();
             SpecialEnemyChecks.Run();
             SpecialGreenTempoChecks.Run();
@@ -86,6 +92,7 @@ namespace CandyCruisers.Editor
             SafeRespawnChecks.Run();
             FullPlayerRowChecks.Run();
             DeflectedTongueChecks.Run();
+            TongueWiggleChecks.Run();
             TongueTipChecks.CheckCollisions();
             MissilePersistenceChecks.Run();
             MagicMultiplierChecks.Run();

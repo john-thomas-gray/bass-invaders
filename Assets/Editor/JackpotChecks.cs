@@ -21,7 +21,7 @@ namespace CandyCruisers.Editor
                 Check(celebration.NextBarColor == next, "Every earned-bar beat targets the upcoming bar while its displayed tint eases");
                 celebration.Tick(FullSetCelebration.StepDuration * .75f);
                 visited.Add(animating);
-                Check(celebration.Color == EnemyPalette.Get(next) && celebration.Visible(animating),
+                Check(celebration.Color == GamePalette.Get(next) && celebration.Visible(animating),
                     "The moving bar remains visible while the next-bar accent holds");
                 if (i == colors.Count - 1) Check(celebration.LastColor == animating, "The final bar keeps its own accent");
                 else Check(celebration.Visible(celebration.LastColor.Value), "Final bar remains until the last flash");
@@ -29,7 +29,7 @@ namespace CandyCruisers.Editor
                 Check(!celebration.Visible(animating), "Each beat removes exactly its animating bar");
             }
             Check(visited.Count == colors.Count && colors.All(c => !celebration.Visible(c)), "All earned colors cycle and all bars are removed");
-            Check(celebration.Finished && celebration.Color == EnemyPalette.Get(celebration.LastColor.Value), "Transition finishes on the reserved color, never white");
+            Check(celebration.Finished && celebration.Color == GamePalette.Get(celebration.LastColor.Value), "Transition finishes on the reserved color, never white");
             int simultaneousRemovals = 0;
             celebration.ColorRemoved += _ => simultaneousRemovals++;
             celebration.Begin(colors.Take(3).ToList(), duration: 2, simultaneousPowerDown: true);

@@ -22,9 +22,16 @@ namespace CandyCruisers
         private Mesh band;
         private MeshRenderer bandRenderer;
         private readonly List<Vector3> vertices = new List<Vector3>();
+        private readonly List<Vector2> bandInsets = new List<Vector2>();
+        private Vector2 bandSquash = Vector2.one;
         private readonly List<int> vertexOwners = new List<int>();
         private readonly List<Vector3> posedVertices = new List<Vector3>();
         private readonly List<Color> colors = new List<Color>();
+        // Each strip has only three colors: blue, a shared corner, and yellow.
+        private readonly List<byte> colorIndices = new List<byte>();
+        private readonly Color[] bandColors = new Color[9 * 3];
+        private readonly Color[] displayedColors = new Color[9 * 3];
+        private bool bandFlickering;
         private readonly List<int> triangles = new List<int>();
         private readonly HashSet<int> protectedIds = new HashSet<int>();
         private readonly HashSet<int> yellowIds = new HashSet<int>();
@@ -35,7 +42,7 @@ namespace CandyCruisers
         private readonly int[] outgoingEdges = new int[(GridModel.Columns + 1) * (GridModel.Rows + 1) * 4];
         private readonly List<GridEnemy> enemyBuffer = new List<GridEnemy>(GridModel.Columns * GridModel.Rows);
         private readonly HashSet<int> visited = new HashSet<int>();
-        private bool hasSnapshot, cachedDescending, bandVerticesPosed;
+        private bool hasSnapshot, cachedDescending, splitBand;
         private float cachedSpacing;
         public int RebuildCount { get; private set; }
         public int EdgeCount => activeEdgeCount;
@@ -43,12 +50,28 @@ namespace CandyCruisers
         public bool Protects(int id) => protectedIds.Contains(id);
         public bool Blocks(int id, EnemyColor shotColor) => Protects(id) &&
             shotColor != (yellowIds.Contains(id) ? EnemyColor.Yellow : EnemyColor.Blue);
-        private Color Tint(int owner) => yellowIds.Contains(owner) ? MimicAbilityVisuals.ShieldYellow : MimicAbilityVisuals.ShieldBlue;
 
         private void LateUpdate()
         {
-            if (traceSources.Count > 0) Refresh(grid);
+            if (traceSources.Count > 0)
+            {
+                if (grid.isActiveAndEnabled) Refresh(grid);
+                else DrawTraces();
+            }
+            if (activeEdgeCount > 0)
+            {
+                ApplyBandFilter();
+                if (bandSquash != GamePalette.SquashScale(PaletteCategory.Shields)) UpdateDescentPose();
+            }
         }
+
+#if UNITY_EDITOR
+        internal void RefreshPalette()
+        {
+            if (band != null) BuildBandColors();
+            DrawTraces();
+        }
+#endif
 
         public void Refresh(EnemyGrid grid)
         {
@@ -159,6 +182,7 @@ namespace CandyCruisers
             {
                 var child = new GameObject("Rigid Blue perimeter", typeof(MeshFilter), typeof(MeshRenderer));
                 child.transform.SetParent(transform, false);
+                Shake.Bind(child.transform, PaletteCategory.Shields);
                 band = new Mesh { name = "Inward-fading Blue perimeter" };
                 band.MarkDynamic();
                 child.GetComponent<MeshFilter>().sharedMesh = band;
@@ -167,7 +191,7 @@ namespace CandyCruisers
                 bandRenderer.sortingOrder = 14;
             }
             if (band == null) { UpdateDescentPose(); return; }
-            vertices.Clear(); vertexOwners.Clear(); colors.Clear(); triangles.Clear();
+            vertices.Clear(); bandInsets.Clear(); vertexOwners.Clear(); colorIndices.Clear(); triangles.Clear();
             for (int contourIndex = 0; contourIndex < activeContourCount; contourIndex++)
             {
                 var contour = contours[contourIndex];
@@ -184,11 +208,12 @@ namespace CandyCruisers
                         var next = edges[contour[corner]];
                         Vector3 previousDirection = (previous.B - previous.A).normalized;
                         Vector3 nextDirection = (next.B - next.A).normalized;
-                        vertices.Add(OffsetCorner(next.A, previousDirection, nextDirection, inset));
+                        var point = OffsetCorner(next.A, previousDirection, nextDirection, inset);
+                        vertices.Add(point);
+                        bandInsets.Add(point - next.A);
                         vertexOwners.Add(next.Owner);
-                        var tint = Color.Lerp(MimicAbilityVisuals.ShieldBand(Tint(previous.Owner), t),
-                            MimicAbilityVisuals.ShieldBand(Tint(next.Owner), t), .5f);
-                        colors.Add(tint);
+                        int yellowSides = (yellowIds.Contains(previous.Owner) ? 1 : 0) + (yellowIds.Contains(next.Owner) ? 1 : 0);
+                        colorIndices.Add((byte)(strip * 3 + yellowSides));
                     }
                 }
                 for (int strip = 0; strip < 8; strip++)
@@ -208,11 +233,47 @@ namespace CandyCruisers
                 }
             }
             band.Clear();
-            band.SetVertices(vertices); band.SetColors(colors); band.SetTriangles(triangles, 0);
-            bandVerticesPosed = false;
+            band.SetVertices(vertices); band.SetTriangles(triangles, 0);
+            BuildBandColors();
+            splitBand = false;
+            bandSquash = Vector2.one;
             band.RecalculateBounds();
             bandRenderer.enabled = activeEdgeCount > 0;
             UpdateDescentPose();
+        }
+
+        // Keep the unmodulated band colors separate from the animated mesh. Neither slider
+        // edits nor the continuous filter invalidate the contour and collision snapshot.
+        private void BuildBandColors()
+        {
+            var blue = GamePalette.StaticColor(EnemyColor.Blue, PaletteCategory.Shields);
+            var yellow = GamePalette.StaticColor(EnemyColor.Yellow, PaletteCategory.Shields);
+            for (int strip = 0; strip <= 8; strip++)
+            {
+                int index = strip * 3;
+                bandColors[index] = MimicAbilityVisuals.ShieldBand(blue, strip / 8f);
+                bandColors[index + 2] = MimicAbilityVisuals.ShieldBand(yellow, strip / 8f);
+                bandColors[index + 1] = Color.Lerp(bandColors[index], bandColors[index + 2], .5f);
+            }
+            ApplyBandFilter(true);
+        }
+
+        private void ApplyBandFilter(bool force = false)
+        {
+            bool active = GamePalette.FlickerActive(PaletteCategory.Shields);
+            if (!force && !active && !bandFlickering) return;
+            bandFlickering = active;
+            bool changed = force || !active;
+            for (int i = 0; i < bandColors.Length; i++)
+            {
+                var color = active ? GamePalette.ApplyFlicker(bandColors[i], PaletteCategory.Shields) : bandColors[i];
+                changed |= !color.Equals(displayedColors[i]);
+                displayedColors[i] = color;
+            }
+            if (!changed) return;
+            colors.Clear();
+            foreach (var index in colorIndices) colors.Add(displayedColors[index]);
+            band.SetColors(colors);
         }
 
         internal void UpdateDescentPose()
@@ -227,20 +288,26 @@ namespace CandyCruisers
                     foreach (int owner in owners.Values)
                         if (grid.Formation.DescentOffset(owner) != offset) { uniform = false; break; }
                 bandRenderer.transform.localPosition = uniform ? offset : Vector3.zero;
-                if (!uniform)
+                // Animate only the thickness of the strips. The grid corners and
+                // the set of protected cells stay fixed, even for concave groups.
+                var squash = GamePalette.SquashScale(PaletteCategory.Shields);
+                if (!uniform || splitBand || squash != bandSquash)
                 {
-                    posedVertices.Clear();
-                    for (int i = 0; i < vertices.Count; i++)
-                        posedVertices.Add(vertices[i] + grid.Formation.DescentOffset(vertexOwners[i]));
-                    band.SetVertices(posedVertices);
+                    splitBand = !uniform;
+                    bandSquash = squash;
+                    if (uniform && squash == Vector2.one) band.SetVertices(vertices);
+                    else
+                    {
+                        posedVertices.Clear();
+                        var stretch = squash - Vector2.one;
+                        for (int i = 0; i < vertices.Count; i++)
+                        {
+                            Vector3 point = vertices[i] + (Vector3)Vector2.Scale(bandInsets[i], stretch);
+                            posedVertices.Add(uniform ? point : point + grid.Formation.DescentOffset(vertexOwners[i]));
+                        }
+                        band.SetVertices(posedVertices);
+                    }
                     band.RecalculateBounds();
-                    bandVerticesPosed = true;
-                }
-                else if (bandVerticesPosed)
-                {
-                    band.SetVertices(vertices);
-                    band.RecalculateBounds();
-                    bandVerticesPosed = false;
                 }
             }
             for (int i = 0; i < traceSources.Count; i++)
@@ -298,7 +365,7 @@ namespace CandyCruisers
             for (int i = 0; i < traceSources.Count; i++)
             {
                 var source = traceSources[i];
-                Color tint = source.YellowBlueShield ? MimicAbilityVisuals.ShieldYellow : MimicAbilityVisuals.ShieldBlue;
+                var tint = GamePalette.StaticColor(source.YellowBlueShield ? EnemyColor.Yellow : EnemyColor.Blue, PaletteCategory.Shields);
                 traces[i].Draw(source.ShieldTraceProgress, tint);
             }
         }

@@ -23,7 +23,7 @@ namespace CandyCruisers
             GameOver, RedShot, GreenTempo, PurpleSummon, YellowImitation, OrangeBurst, MissileGaze,
             StartGame, LevelTransitions,
             PerformanceSuite, PerformanceShieldMesh, PerformancePreparedSounds,
-            PerformanceDeathPool, PerformanceMimicConnectivity, PerformancePlayerReachability, ShieldSpawn
+            PerformanceDeathPool, PerformanceMimicConnectivity, PerformancePlayerReachability, ShieldSpawn, TongueLoop
         }
 
         public static AnimationPreviewStage Instance { get; private set; }
@@ -38,7 +38,9 @@ namespace CandyCruisers
         public MenuIntroAnimation.Entrance MenuEntrance { get; set; } = MenuIntroAnimation.Entrance.AllVariants;
         public float Elapsed { get; private set; }
         public float ScenarioSeconds { get; private set; }
-        public float PlaybackSeconds => Selected == Animation.GreenTempo ? ScenarioSeconds : Mathf.Max(CycleSeconds, ScenarioSeconds);
+        public float PlaybackElapsed => Elapsed - tongueCycleStart;
+        public float PlaybackSeconds => Selected == Animation.GreenTempo || Selected == Animation.TongueLoop ?
+            ScenarioSeconds : Mathf.Max(CycleSeconds, ScenarioSeconds);
         public int ShotsFired { get; private set; }
         public int SummonsShown { get; private set; }
         public int ImitationsShown { get; private set; }
@@ -62,6 +64,8 @@ namespace CandyCruisers
         private float motionStart = -100;
         private int motionContext;
         private bool shotMotion;
+        private float tongueCycleStart, tongueReach;
+        private Camera tongueCamera;
         private EnemyMissile gazeMissile;
         private readonly System.Random layouts = new System.Random();
         private float previousTimeScale;
@@ -120,6 +124,7 @@ namespace CandyCruisers
             ResetPerformancePreview();
             ShotsFired = SummonsShown = ImitationsShown = MissileHits = 0;
             shotMotion = false; motionStart = -100;
+            tongueCycleStart = 0; tongueCamera = null;
             SceneManager.SetActiveScene(gameObject.scene);
             if (previewWorld.IsValid() && previewWorld.isLoaded)
                 yield return SceneManager.UnloadSceneAsync(previewWorld);
@@ -142,6 +147,7 @@ namespace CandyCruisers
             Grid = Session.GetComponent<EnemyGrid>();
             spawner = Grid.GetComponent<EnemyRowSpawner>();
             Session.PresentationPreview = true;
+            Session.PlayerOnlyPreview = Selected == Animation.TongueLoop;
             music = Grid.GetComponent<GameplayMusicPlayer>();
             music.PreviewTime = 0;
             music.PreviewTempo = Tempo;
@@ -164,6 +170,11 @@ namespace CandyCruisers
             float seconds = Time.deltaTime;
             Elapsed += seconds;
             music.PreviewTime = Elapsed;
+            if (Selected == Animation.TongueLoop)
+            {
+                TickTongueLoop(seconds);
+                return;
+            }
             Player.Survival.ControlsLocked = Session.State != GameSession.RunState.Playing ||
                 !(shotMotion || Selected == Animation.MissileGaze);
             Grid.enabled = false;
@@ -195,6 +206,11 @@ namespace CandyCruisers
 
         private void Prepare()
         {
+            if (Selected == Animation.TongueLoop)
+            {
+                PrepareTongueLoop();
+                return;
+            }
             Session.StartLevel = Selected == Animation.LevelTransitions ? 1 :
                 Selected == Animation.ShieldSpawn ? 19 : Level;
             if (Selected == Animation.MenuArrival)
@@ -320,7 +336,7 @@ namespace CandyCruisers
                     At(.5f, () => { Player.Survival.ControlsLocked = false; Player.Survival.Hit(); });
                     break;
                 case Animation.ComboBreak:
-                    At(.5f, () => Session.Hud.ComboBreak.Begin(8, EnemyPalette.Get(Color)));
+                    At(.5f, () => Session.Hud.ComboBreak.Begin(8, GamePalette.Get(Color, PaletteCategory.Text)));
                     break;
                 case Animation.GameOver:
                     Session.Progress.RegisterClear(12, false);
@@ -415,6 +431,89 @@ namespace CandyCruisers
                 At(start + windup, () => { Player.Survival.ControlsLocked = false; if (Player.Combat.Fire()) ShotsFired++; });
             }
             ScenarioSeconds = .5f + 5 * spacing;
+        }
+
+        private void PrepareTongueLoop()
+        {
+            // Leave the fleet dormant. The preview owns the shot clock and never starts a level.
+            Session.Menu.FinishArrival();
+            Session.EnterPlayingAfterFleetSpawn();
+            Player.ResetForRun();
+            Player.Survival.ControlsLocked = true;
+            Player.Combat.Colors.PrepareNextWave(new[] { Color }, Color);
+            Player.Combat.Colors.CommitNextWaveColor();
+            if (Session.Border != null) Session.Border.gameObject.SetActive(false);
+            tongueCamera = Camera.main;
+            var framing = tongueCamera.GetComponent<GameplayFraming>();
+            framing.enabled = false;
+            if (framing.StarBackground != null) framing.StarBackground.enabled = false;
+            tongueCamera.clearFlags = CameraClearFlags.SolidColor;
+            tongueCamera.backgroundColor = new UnityEngine.Color(.045f, .055f, .105f);
+            FrameTongue();
+            BeginTongueCycle();
+        }
+
+        // Frame the whole stroke, independent of the current point in the animation.
+        private void FrameTongue()
+        {
+            var tongue = Player.Tongue;
+            var mouth = tongue.transform.position;
+            float reach = Mathf.Max(GamePalette.TongueMaxLength, tongue.Length);
+            tongueReach = tongue.Retracting ? Mathf.Max(tongueReach, reach) : reach;
+            float bottom = mouth.y - 1;
+            float top = mouth.y + tongueReach + .5f + GamePalette.TongueWidths.y *
+                TongueShot.TipBulbWidthMultiplier;
+            var safe = Screen.safeArea;
+            float safeHeight = Mathf.Clamp(safe.height / Mathf.Max(1, Screen.height), .5f, 1);
+            float safeWidth = Mathf.Clamp(safe.width / Mathf.Max(1, Screen.width), .5f, 1);
+            float aspect = Mathf.Max(.01f, tongueCamera.aspect);
+            float size = Mathf.Max((top - bottom) * .5f / safeHeight, 1.5f / (aspect * safeWidth));
+            tongueCamera.orthographicSize = size;
+            var center = new Vector3(mouth.x, (top + bottom) / 2, tongueCamera.transform.position.z);
+            if (safe.width > 0 && safe.height > 0)
+            {
+                center.x += (1 - 2 * safe.center.x / Screen.width) * size * aspect;
+                center.y += (1 - 2 * safe.center.y / Screen.height) * size;
+            }
+            tongueCamera.transform.position = center;
+        }
+
+        public void RefreshPlayerShot()
+        {
+            if (!Ready || Selected != Animation.TongueLoop || tongueCamera == null) return;
+            Player.Tongue.RefreshPalette();
+            FrameTongue();
+        }
+
+        private const float TongueRestSeconds = .3f;
+
+        private void BeginTongueCycle()
+        {
+            tongueCycleStart = Elapsed;
+            ScenarioSeconds = Player.Tongue.NormalShotSeconds + TongueRestSeconds;
+            if (Player.Tongue.TryFire(Color))
+            {
+                ShotsFired++;
+                CharacterVisuals.Ensure(Player.gameObject).Fire(Color);
+            }
+        }
+
+        private void TickTongueLoop(float seconds)
+        {
+            var tongue = Player.Tongue;
+            if (tongue.Active)
+            {
+                // Passing an empty grid to Tick would force an immediate return.
+                tongue.Tick(seconds);
+                ScenarioSeconds = (tongue.Active ? tongue.NormalShotSeconds : PlaybackElapsed) + TongueRestSeconds;
+            }
+            else if (PlaybackElapsed >= ScenarioSeconds)
+            {
+                if (Loop) BeginTongueCycle();
+                else EditorApplication.isPaused = true;
+            }
+            FrameTongue();
+            Player.Combat.RefreshPresentation(Elapsed);
         }
 
         private void BeginShotContext(int context, float motionDelay)
@@ -649,7 +748,7 @@ namespace CandyCruisers
 
         private void LateUpdate()
         {
-            if (!Ready) return;
+            if (!Ready || Selected == Animation.TongueLoop) return;
             if (Session.State == GameSession.RunState.Dying || Session.State == GameSession.RunState.GameOver) return;
             if (IsPerformancePreview) { PresentPerformanceAbilities(); return; }
             // Ability logic is dormant; its actual presentation still advances at preview speed.

@@ -16,7 +16,7 @@ namespace CandyCruisers.Editor
         [MenuItem("Candy Cruisers/Use Beat Enemy Sprites")]
         public static void Apply()
         {
-            var widths = EnemyPalette.Colors.ToDictionary(color => color, color =>
+            var widths = GamePalette.Colors.ToDictionary(color => color, color =>
             {
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/" + color + " Enemy.prefab");
                 var body = prefab.GetComponent<CharacterVisuals>().Body;
@@ -57,7 +57,7 @@ namespace CandyCruisers.Editor
             var regular = sprites.Single(sprite => sprite.name == "Regular A");
             var orange = sprites.Single(sprite => sprite.name == "Retained A");
             var special = sprites.Single(sprite => sprite.name == "Special A");
-            foreach (var color in EnemyPalette.Colors)
+            foreach (var color in GamePalette.Colors)
             {
                 string path = "Assets/Prefabs/" + color + " Enemy.prefab";
                 var prefab = PrefabUtility.LoadPrefabContents(path);

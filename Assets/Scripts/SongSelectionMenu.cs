@@ -83,10 +83,16 @@ namespace CandyCruisers
         public void Draw(GameplayMusicPlayer music, Layout layout, Vector2 canvas, Font font)
         {
             var previous = GUI.color;
-            GUI.color = new Color(0, 0, 0, .97f);
+            var label = GamePalette.Tint(Color.white, PaletteCategory.Text);
+            var panel = GamePalette.Tint(Color.white, PaletteCategory.Menu);
+            var focus = GamePalette.Tint(new Color(.5f, .9f, 1), PaletteCategory.Menu);
+            var disabled = GamePalette.Tint(new Color(.65f, .7f, .75f), PaletteCategory.Menu);
+            var check = GamePalette.Tint(new Color(.05f, .15f, .2f), PaletteCategory.Menu);
+            GUI.color = GamePalette.Tint(new Color(0, 0, 0, .97f), PaletteCategory.Menu);
             GUI.DrawTexture(new Rect(Vector2.zero, canvas), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            GUI.Box(layout.Panel, "");
+            GUI.color = panel;
+            GUI.Box(GamePalette.SquashRect(layout.Panel, PaletteCategory.Menu), "");
+            GUI.color = label;
             var title = new Rect(layout.Panel.x + 12, layout.Panel.y + 8, layout.Panel.width - 24, 32);
             DrawLabel(title, "SONG SELECTION", font, 22, TextAnchor.MiddleCenter);
             var names = music.SoundtrackNames;
@@ -100,33 +106,31 @@ namespace CandyCruisers
                 int index = start + row;
                 bool selected = SongSelectionSettings.IsSelected(names[index]);
                 var rect = layout.Row(row);
-                GUI.color = index == FocusedSong ? new Color(.5f, .9f, 1) : Color.white;
-                if (selected && count == 1) GUI.color = new Color(.65f, .7f, .75f);
-                GUI.Box(rect, "", GUI.skin.button);
+                GUI.color = selected && count == 1 ? disabled : index == FocusedSong ? focus : panel;
+                GUI.Box(GamePalette.SquashRect(rect, PaletteCategory.Menu), "", GUI.skin.button);
                 var box = new Rect(rect.x + 10, rect.center.y - 11, 22, 22);
-                GUI.Box(box, "");
+                GUI.Box(GamePalette.SquashRect(box, PaletteCategory.Menu), "");
                 if (selected)
                 {
-                    GUI.DrawTexture(new Rect(box.x + 4, box.y + 4, 14, 14), Texture2D.whiteTexture);
-                    GUI.color = new Color(.05f, .15f, .2f);
-                    DrawLabel(box, "✓", null, 18, TextAnchor.MiddleCenter);
+                    var fill = new Rect(box.x + 4, box.y + 4, 14, 14);
+                    GUI.DrawTexture(GamePalette.SquashRect(fill, PaletteCategory.Menu), Texture2D.whiteTexture);
+                    GUI.color = check;
+                    DrawLabel(box, "✓", null, 18, TextAnchor.MiddleCenter, PaletteCategory.Menu);
                 }
-                GUI.color = Color.white;
+                GUI.color = label;
                 var icon = layout.PlaybackIcon(row);
                 DrawLabel(new Rect(rect.x + 42, rect.y, icon.x - rect.x - 46, rect.height),
                     SongSelectionSettings.DisplayName(names[index]), null, 18, TextAnchor.MiddleLeft);
                 if (names[index] == activeTrack)
                 {
-                    GUI.color = new Color(.5f, .9f, 1);
-                    GUI.DrawTexture(icon, PlaybackIconTexture());
+                    GUI.color = focus;
+                    GUI.DrawTexture(GamePalette.SquashRect(icon, PaletteCategory.Menu), PlaybackIconTexture());
                 }
             }
             int page = start / layout.Rows, pages = Mathf.Max(1, Mathf.CeilToInt(names.Length / (float)layout.Rows));
-            GUI.color = page > 0 ? Color.white : Color.gray;
-            DrawControl(layout.Previous, "< Previous", null, 16);
-            GUI.color = page + 1 < pages ? Color.white : Color.gray;
-            DrawControl(layout.Next, "Next >  " + (page + 1) + "/" + pages, null, 16);
             GUI.color = Color.white;
+            DrawControl(layout.Previous, "< Previous", null, 16, page > 0);
+            DrawControl(layout.Next, "Next >  " + (page + 1) + "/" + pages, null, 16, page + 1 < pages);
             DrawControl(layout.Back, "Back (Esc)", null, 18);
             GUI.color = previous;
         }
@@ -154,17 +158,19 @@ namespace CandyCruisers
             return playbackIcon;
         }
 
-        private static void DrawControl(Rect rect, string text, Font font, int size)
+        private static void DrawControl(Rect rect, string text, Font font, int size, bool enabled = true)
         {
-            GUI.Box(rect, "", GUI.skin.button);
+            using var tint = new MenuControlTint(enabled ? Color.white : Color.gray);
+            GUI.Box(GamePalette.SquashRect(rect, PaletteCategory.Menu), "", GUI.skin.button);
             DrawLabel(rect, text, font, size, TextAnchor.MiddleCenter);
         }
 
-        private static void DrawLabel(Rect rect, string text, Font font, int size, TextAnchor alignment)
+        private static void DrawLabel(Rect rect, string text, Font font, int size, TextAnchor alignment,
+            PaletteCategory category = PaletteCategory.Text)
         {
             var style = new GUIStyle(GUI.skin.label) { font = font, fontSize = size, alignment = alignment };
             while (style.fontSize > 9 && style.CalcSize(new GUIContent(text)).x > rect.width - 8) style.fontSize--;
-            GUI.Label(rect, text, style);
+            PaletteGui.Label(rect, text, style, category);
         }
     }
 }

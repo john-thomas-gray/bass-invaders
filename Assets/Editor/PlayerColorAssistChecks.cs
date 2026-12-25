@@ -22,7 +22,7 @@ namespace CandyCruisers.Editor
                 Check(grid.SelectablePlayerColors().SequenceEqual(new[] { EnemyColor.Blue, EnemyColor.Green }),
                     "Every Red immediately above special Blues is excluded; exposed Green remains eligible");
                 player.Combat.RefreshColor();
-                Check(player.Combat.Colors.ReadyColor == EnemyColor.Red && player.Combat.DisplayColor == EnemyPalette.Get(EnemyColor.Red),
+                Check(player.Combat.Colors.ReadyColor == EnemyColor.Red && player.Combat.DisplayColor == GamePalette.Get(EnemyColor.Red),
                     "A newly blocked color stays loaded and visible");
                 var inFlight = player.Combat.Colors.ReadyColor.Value;
                 Check(player.Combat.Fire(), "Existing color can still fire");
@@ -54,14 +54,14 @@ namespace CandyCruisers.Editor
                 AddSpecialBlues(grid, Enumerable.Range(0, GridModel.Columns)
                     .Select(column => new Vector2Int(column, 3)).ToArray());
                 for (int frame = 0; frame < 60; frame++) player.Combat.RefreshColor();
-                Check(player.Combat.Colors.ReadyColor == EnemyColor.Red && CloseColor(player.Combat.DisplayColor, EnemyPalette.Get(EnemyColor.Red)),
+                Check(player.Combat.Colors.ReadyColor == EnemyColor.Red && CloseColor(player.Combat.DisplayColor, GamePalette.Get(EnemyColor.Red)),
                     "A complete Blue wall cannot change the idle player");
                 Check(player.Combat.Fire() && tongue.ShotColor == EnemyColor.Red && player.Combat.ReturnColorPreview == EnemyColor.Blue,
                     "The shot uses the held Red and reserves Blue for the return");
                 for (int frame = 0; tongue.Active && frame < 180; frame++)
                     tongue.Tick(1f / 60, grid);
                 Check(!tongue.Active && player.Combat.Colors.ReadyColor == EnemyColor.Blue &&
-                    CloseColor(player.Combat.DisplayColor, EnemyPalette.Get(EnemyColor.Blue)),
+                    CloseColor(player.Combat.DisplayColor, GamePalette.Get(EnemyColor.Blue)),
                     "Retraction commits the only eligible next color");
             });
 
@@ -144,10 +144,10 @@ namespace CandyCruisers.Editor
                     tongue.Tick(step, grid);
                     elapsed += step;
                 }
-                var halfway = Color.Lerp(EnemyPalette.Get(EnemyColor.Red), EnemyPalette.Get(EnemyColor.Blue), .5f);
+                var halfway = Color.Lerp(GamePalette.Get(EnemyColor.Red), GamePalette.Get(EnemyColor.Blue), .5f);
                 Check(CloseColor(player.Combat.AccentColor, halfway), "Accent fade retains its original one-beat timing across frame rates and tempos");
                 tongue.Tick(beat * .5f, grid);
-                Check(CloseColor(player.Combat.AccentColor, EnemyPalette.Get(EnemyColor.Blue)), "Short returns retain the one-beat accent fade");
+                Check(CloseColor(player.Combat.AccentColor, GamePalette.Get(EnemyColor.Blue)), "Short returns retain the one-beat accent fade");
             });
             foreach (int frameRate in new[] { 30, 60, 120 })
             foreach (bool magic in new[] { false, true })
@@ -159,7 +159,7 @@ namespace CandyCruisers.Editor
                 tongue.Tick(length / (magic ? 56 : 14), grid);
                 var line = tongue.GetComponent<LineRenderer>();
                 player.Combat.RefreshPresentation(0);
-                Check(tongue.Retracting && CloseColor(line.startColor, EnemyPalette.Get(EnemyColor.Red)) &&
+                Check(tongue.Retracting && CloseColor(line.startColor, GamePalette.Get(EnemyColor.Red)) &&
                     CloseColor(player.Combat.DisplayColor, line.startColor),
                     "Player and tongue keep the shot color until retraction starts");
                 float returnSeconds = tongue.RemainingReturnSeconds;
@@ -170,22 +170,22 @@ namespace CandyCruisers.Editor
                     tongue.Tick(step, grid);
                     elapsed += step;
                 }
-                Check(CloseColor(line.startColor, Color.Lerp(EnemyPalette.Get(EnemyColor.Red), EnemyPalette.Get(EnemyColor.Blue), .5f)),
+                Check(CloseColor(line.startColor, Color.Lerp(GamePalette.Get(EnemyColor.Red), GamePalette.Get(EnemyColor.Blue), .5f)),
                     "Tongue is halfway through its fade at 37.5% retraction across lengths, speeds and frame rates");
                 player.Combat.RefreshPresentation(0);
                 Check(CloseColor(player.Combat.DisplayColor, line.startColor), "Player and tongue share the halfway color");
                 if (magic)
                 {
                     player.Combat.RefreshPresentation(.2f);
-                    var flash = EnemyPalette.Get(EnemyPalette.CycleColor(2));
-                    Check(CloseColor(player.Combat.DisplayColor, Color.Lerp(flash, EnemyPalette.Get(EnemyColor.Blue), .5f)),
+                    var flash = GamePalette.Get(GamePalette.CycleColor(2));
+                    Check(CloseColor(player.Combat.DisplayColor, Color.Lerp(flash, GamePalette.Get(EnemyColor.Blue), .5f)),
                         "Magic retains its existing color-cycle timing during the shared fade");
                 }
                 tongue.Tick(returnSeconds * .375f, grid);
                 player.Combat.RefreshPresentation(0);
                 Check(tongue.Active && CloseColor(player.Combat.DisplayColor, line.startColor) &&
-                    CloseColor(line.startColor, EnemyPalette.Get(EnemyColor.Blue)) &&
-                    CloseColor(tongue.TipBulb.color, EnemyPalette.Get(EnemyColor.Blue)),
+                    CloseColor(line.startColor, GamePalette.Get(EnemyColor.Blue)) &&
+                    CloseColor(tongue.TipBulb.color, GamePalette.Get(EnemyColor.Blue)),
                     "Player, tongue and tip finish changing color at 75% retraction");
             });
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
@@ -204,12 +204,12 @@ namespace CandyCruisers.Editor
                     CloseColor(tongue.GetComponent<LineRenderer>().startColor, lineBefore),
                     "Changing an unavailable preview preserves the current tint");
                 tongue.Tick(beat * .75f, grid);
-                Check(!tongue.Retracting && CloseColor(player.Combat.AccentColor, EnemyPalette.Get(EnemyColor.Green)) &&
+                Check(!tongue.Retracting && CloseColor(player.Combat.AccentColor, GamePalette.Get(EnemyColor.Green)) &&
                     CloseColor(tongue.GetComponent<LineRenderer>().startColor, lineBefore),
                     "Accent keeps its original one-beat deadline while the tongue waits for retraction");
                 tongue.Tick((10 - tongue.Length) / 14, grid);
                 tongue.Tick(tongue.RemainingReturnSeconds * .75f, grid);
-                Check(CloseColor(player.Combat.AccentColor, EnemyPalette.Get(EnemyColor.Green)),
+                Check(CloseColor(player.Combat.AccentColor, GamePalette.Get(EnemyColor.Green)),
                     "An updated preview finishes at 75% retraction");
             });
             CheckMagicMissReturn();
@@ -243,7 +243,7 @@ namespace CandyCruisers.Editor
                 }
                 AdvanceTo(.375f);
                 Check(Mathf.Abs(line.startWidth - .1125f) < .00001f && Mathf.Abs(line.endWidth - .165f) < .00001f &&
-                    CloseColor(line.colorGradient.Evaluate(.5f), Color.Lerp(rainbow.Evaluate(.5f), EnemyPalette.Get(EnemyColor.Blue), .5f)),
+                    CloseColor(line.colorGradient.Evaluate(.5f), Color.Lerp(rainbow.Evaluate(.5f), GamePalette.Get(EnemyColor.Blue), .5f)),
                     "Missed magic size and rainbow tint reach halfway together after 37.5% retraction");
                 Check(Mathf.Abs(tongue.TipBulb.transform.localScale.x - line.endWidth * TongueShot.TipBulbWidthMultiplier) < .00001f,
                     "The tip shrinks with the returning tongue");
@@ -253,7 +253,7 @@ namespace CandyCruisers.Editor
                 AdvanceTo(.75f);
                 Check(tongue.Active && Mathf.Abs(tongue.Length - length * .25f) < .0001f &&
                     Mathf.Abs(line.startWidth - .075f) < .00001f && Mathf.Abs(line.endWidth - .11f) < .00001f &&
-                    CloseColor(line.colorGradient.Evaluate(.5f), EnemyPalette.Get(EnemyColor.Blue)),
+                    CloseColor(line.colorGradient.Evaluate(.5f), GamePalette.Get(EnemyColor.Blue)),
                     "The tongue reaches normal size and color at the normal shot's 75%-returned deadline");
                 tongue.Tick(returnSeconds, grid);
                 Check(!tongue.Active && !tongue.TipBulb.enabled, "Normal-speed return finishes and hides its tip");
@@ -266,7 +266,7 @@ namespace CandyCruisers.Editor
                 tongue.SetReturnColor(EnemyColor.Red, false);
                 Check(line.startWidth == width, "A changed return color cannot snap the shrinking tongue back to magic width");
                 AdvanceTo(.75f);
-                Check(Mathf.Abs(line.startWidth - .075f) < .00001f && CloseColor(line.startColor, EnemyPalette.Get(EnemyColor.Red)),
+                Check(Mathf.Abs(line.startWidth - .075f) < .00001f && CloseColor(line.startColor, GamePalette.Get(EnemyColor.Red)),
                     "Retargeted width and color still finish at 75% retraction");
                 tongue.Cancel(); tongue.TryFire(EnemyColor.Blue, length, true);
                 Check(tongue.ReturnSpeed == 80 && Mathf.Abs(line.startWidth - .15f) < .00001f,
@@ -337,13 +337,13 @@ namespace CandyCruisers.Editor
                     player.Combat.RefreshPresentation(0);
                 }
                 RetractTo(.625f);
-                var halfway = Color.Lerp(EnemyPalette.Get(EnemyColor.Red), EnemyPalette.Get(EnemyColor.Blue), .5f);
+                var halfway = Color.Lerp(GamePalette.Get(EnemyColor.Red), GamePalette.Get(EnemyColor.Blue), .5f);
                 Check(CloseColor(tongue.GetComponent<LineRenderer>().startColor, halfway) &&
                     CloseColor(player.Combat.DisplayColor, halfway),
                     "Player and tongue reach half their fade after retracting 37.5% of the actual starting length: " + stop);
                 RetractTo(.25f);
-                Check(CloseColor(tongue.GetComponent<LineRenderer>().startColor, EnemyPalette.Get(EnemyColor.Blue)) &&
-                    CloseColor(player.Combat.DisplayColor, EnemyPalette.Get(EnemyColor.Blue)),
+                Check(CloseColor(tongue.GetComponent<LineRenderer>().startColor, GamePalette.Get(EnemyColor.Blue)) &&
+                    CloseColor(player.Combat.DisplayColor, GamePalette.Get(EnemyColor.Blue)),
                     "Both finish changing when only 25% of the actual retraction-start length remains: " + stop);
             });
         }
@@ -389,13 +389,13 @@ namespace CandyCruisers.Editor
                 Check(player.Combat.ReturnColorPreview == EnemyColor.Blue && tongue.ReturnPreviewFading,
                     "The next color is reserved at firing");
                 tongue.Tick(AbilityBeatClock.DefaultBeatSeconds / 2, grid);
-                var halfway = Color.Lerp(EnemyPalette.Get(EnemyColor.Red), EnemyPalette.Get(EnemyColor.Blue), .5f);
-                Check(!tongue.Retracting && CloseColor(line.startColor, EnemyPalette.Get(EnemyColor.Red)) &&
+                var halfway = Color.Lerp(GamePalette.Get(EnemyColor.Red), GamePalette.Get(EnemyColor.Blue), .5f);
+                Check(!tongue.Retracting && CloseColor(line.startColor, GamePalette.Get(EnemyColor.Red)) &&
                     CloseColor(player.Combat.AccentColor, halfway),
                     "Tongue keeps the shot color while the accent continues its one-beat fade");
                 tongue.Tick(AbilityBeatClock.DefaultBeatSeconds / 2, grid);
-                Check(!tongue.Retracting && CloseColor(line.startColor, EnemyPalette.Get(EnemyColor.Red)) &&
-                    CloseColor(player.Combat.AccentColor, EnemyPalette.Get(EnemyColor.Blue)),
+                Check(!tongue.Retracting && CloseColor(line.startColor, GamePalette.Get(EnemyColor.Red)) &&
+                    CloseColor(player.Combat.AccentColor, GamePalette.Get(EnemyColor.Blue)),
                     "Accent finishes after one beat while the extending tongue keeps its shot color");
                 tongue.Tick((10 - tongue.Length) / 14, grid);
                 float returnSeconds = tongue.RemainingReturnSeconds;
@@ -403,7 +403,7 @@ namespace CandyCruisers.Editor
                 Check(tongue.Retracting && CloseColor(line.startColor, halfway) && tongue.ShotColor == EnemyColor.Red,
                     "The preview fades during retraction without changing the combat color");
                 tongue.Tick(returnSeconds * .375f, grid);
-                Check(tongue.Active && CloseColor(line.startColor, EnemyPalette.Get(EnemyColor.Blue)),
+                Check(tongue.Active && CloseColor(line.startColor, GamePalette.Get(EnemyColor.Blue)),
                     "The fade completes at 75% retraction");
                 tongue.Tick(10, grid);
                 Check(player.Combat.Colors.ReadyColor == EnemyColor.Blue && CloseColor(player.Combat.DisplayColor, line.startColor),
@@ -421,7 +421,7 @@ namespace CandyCruisers.Editor
                 Check(tongue.Active && player.Combat.MagicCharges > 0 && !tongue.IsMagic &&
                     tongue.GetComponent<LineRenderer>().colorGradient.colorKeys.Length == 5 &&
                     tongue.GetComponent<LineRenderer>().positionCount == 33 &&
-                    !CloseColor(tongue.TipBulb.color, EnemyPalette.Get(EnemyColor.Purple)),
+                    !CloseColor(tongue.TipBulb.color, GamePalette.Get(EnemyColor.Purple)),
                     "The first returning frame starts fading the tongue and tip toward the rainbow");
                 tongue.Tick(10, grid);
                 player.transform.position = new Vector3(-2.9f, -4.6f, 0);
@@ -429,7 +429,7 @@ namespace CandyCruisers.Editor
                 while (tongue.Active && !tongue.Retracting) tongue.Tick(.005f, grid);
                 tongue.Tick(tongue.RemainingReturnSeconds * .1f, grid);
                 Check(tongue.Active && tongue.IsMagic && tongue.ReturnSpeed == 20 && player.Combat.ReturnColorPreview == EnemyColor.Blue &&
-                    !CloseColor(tongue.GetComponent<LineRenderer>().endColor, EnemyPalette.Get(EnemyColor.Purple)),
+                    !CloseColor(tongue.GetComponent<LineRenderer>().endColor, GamePalette.Get(EnemyColor.Purple)),
                     "Missed magic fades toward the next ordinary color at normal return speed while retaining its shot identity");
                 tongue.Tick(10, grid);
                 Check(player.Combat.Colors.ReadyColor == EnemyColor.Blue, "Spent magic preview matches the next player color");
@@ -461,7 +461,7 @@ namespace CandyCruisers.Editor
                 for (int i = 0; i < 20; i++) player.Combat.RefreshColor(true);
                 Check(tongue.GetComponent<LineRenderer>().startColor == preview, "Repeated refreshes do not reroll a valid returning preview");
                 tongue.Tick(10, grid);
-                Check(CloseColor(player.Combat.DisplayColor, EnemyPalette.Get(reserved.Value)), "Completing a return never rerolls the reserved valid color");
+                Check(CloseColor(player.Combat.DisplayColor, GamePalette.Get(reserved.Value)), "Completing a return never rerolls the reserved valid color");
             });
         }
 

@@ -44,13 +44,15 @@ namespace CandyCruisers
             portal.source = source;
             portal.scheduled = scheduled;
             portal.Cell = cell;
-            portal.tint = scheduled ? EnemyPalette.Get(spawnColor) :
-                Color.Lerp(EnemyPalette.Get(source != null && source.GetComponent<EnemyAbilities>()?.IsDisguised == true
+            // Retarget from the authored colors so editing a live portal never tints an already adjusted blend.
+            portal.tint = scheduled ? GamePalette.GetBaseColor(spawnColor) :
+                Color.Lerp(GamePalette.GetBaseColor(source != null && source.GetComponent<EnemyAbilities>()?.IsDisguised == true
                     ? EnemyColor.Yellow : EnemyColor.Purple), Color.white, .25f);
             portal.SpawnColor = spawnColor;
             portal.rift = go.GetComponent<LineRenderer>();
             portal.rift.sharedMaterial = EnemyPresentation.StableEffectMaterial(appearance);
             portal.rift.useWorldSpace = false;
+            Shake.Bind(go.transform, PaletteCategory.Abilities);
             portal.rift.positionCount = RiftPointCount;
             portal.rift.sortingLayerID = appearance.sortingLayerID;
             portal.rift.sortingOrder = appearance.sortingOrder + 2;
@@ -84,7 +86,7 @@ namespace CandyCruisers
         private Color CurrentTint => ArrivalTint(tint, SpawnColor, progress, tintStartProgress);
 
         private static Color ArrivalTint(Color initialTint, EnemyColor spawnColor, float progress, float tintStartProgress = 0) =>
-            Color.Lerp(initialTint, EnemyPalette.Get(spawnColor), Mathf.SmoothStep(0, 1,
+            Color.Lerp(initialTint, GamePalette.GetBaseColor(spawnColor), Mathf.SmoothStep(0, 1,
                 Mathf.InverseLerp(Mathf.Max(ColorFadeStartProgress, tintStartProgress), ColorCompletionProgress, progress)));
         internal void Retarget(EnemyColor color)
         {
@@ -114,28 +116,33 @@ namespace CandyCruisers
         {
             if (!Dispersing && !scheduled) Validate();
             var session = grid != null ? grid.GetComponent<GameSession>() : null;
-            if (session != null && session.IsPaused) return;
-            if (Dispersing)
+            if (!Dispersing || session != null && session.IsPaused)
             {
-                disperseAge += Mathf.Max(0, seconds);
-                Draw();
-                if (disperseAge >= .35f)
-                {
-                    gameObject.SetActive(false);
-                    if (Application.isPlaying) Destroy(gameObject);
-                }
+                transform.localScale = GamePalette.SquashScale3(PaletteCategory.Abilities);
+                if (GamePalette.FlickerActive(PaletteCategory.Abilities)) RefreshPalette();
+                return;
+            }
+            disperseAge += Mathf.Max(0, seconds);
+            Draw();
+            if (disperseAge >= .35f)
+            {
+                gameObject.SetActive(false);
+                if (Application.isPlaying) Destroy(gameObject);
             }
         }
-        private void Draw()
+        internal void RefreshPalette()
         {
-            DrawRift(rift, progress, CurrentTint, Mathf.Clamp01(disperseAge / .35f));
+            var color = GamePalette.Tint(CurrentTint, PaletteCategory.Abilities);
+            color.a = Mathf.Lerp(.2f, 1, progress) * (1 - Mathf.Clamp01(disperseAge / .35f));
+            rift.startColor = rift.endColor = color;
         }
 
-        private static void DrawRift(LineRenderer rift, float progress, Color color, float fade = 0)
+        private void Draw()
         {
+            transform.localScale = GamePalette.SquashScale3(PaletteCategory.Abilities);
+            RefreshPalette();
+            float fade = Mathf.Clamp01(disperseAge / .35f);
             float radius = Mathf.Lerp(.08f, .38f, progress) + fade * .4f;
-            color.a = Mathf.Lerp(.2f, 1, progress) * (1 - fade);
-            rift.startColor = rift.endColor = color;
             rift.startWidth = rift.endWidth = Mathf.Lerp(.018f, .055f, progress) * (1 - fade);
             for (int i = 0; i < rift.positionCount; i++)
             {

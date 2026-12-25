@@ -42,6 +42,7 @@ namespace CandyCruisers
             effects.SetParent(transform, false);
             sootRoot = new GameObject("Soot layer").transform;
             sootRoot.SetParent(art.Root, false);
+            Shake.Bind(sootRoot, PaletteCategory.Particles);
             flash = NewLine("Blue-white impact", .075f, new Color(.75f, .92f, 1), 25);
             flash.loop = true;
             for (int i = 0; i < 3; i++) smoke.Add(NewLine("Smoke " + i, .018f, new Color(.6f, .65f, .7f, .7f), 9));
@@ -81,6 +82,7 @@ namespace CandyCruisers
             line.transform.SetParent(effects, false);
             line.sharedMaterial = body.sharedMaterial; line.useWorldSpace = true;
             line.positionCount = points; line.startWidth = line.endWidth = width;
+            Shake.Bind(line.transform, PaletteCategory.Particles);
             line.startColor = line.endColor = color;
             line.sortingLayerID = body.sortingLayerID; line.sortingOrder = body.sortingOrder + 5;
             return line;

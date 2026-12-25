@@ -48,7 +48,7 @@ namespace CandyCruisers
         {
             if (color != newColor) IsSpecial = false;
             color = newColor;
-            Visuals.Body.color = EnemyPalette.Get(color);
+            Visuals.Body.color = GamePalette.Get(color);
         }
         private void OnEnable()
         {
@@ -58,30 +58,6 @@ namespace CandyCruisers
         private void OnDisable()
         {
             if (owner != null) owner.Unregister(this);
-        }
-    }
-
-    public static class EnemyPalette
-    {
-        public static System.Collections.Generic.IReadOnlyList<EnemyColor> Colors { get; } =
-            System.Array.AsReadOnly((EnemyColor[])System.Enum.GetValues(typeof(EnemyColor)));
-        public static EnemyColor CycleColor(int index) => Colors[((index % Colors.Count) + Colors.Count) % Colors.Count];
-        public static Color MagicFlashColor(GameplayMusicPlayer music, float time)
-        {
-            float phase = music != null && music.InGameplayRun ? Mathf.Max(0, music.BeatPosition) * 4 : time * 10;
-            return Get(CycleColor(Mathf.FloorToInt(phase)));
-        }
-        public static Color Get(EnemyColor color)
-        {
-            switch (color)
-            {
-                case EnemyColor.Red: return new Color(1f, 0.26f, 0.33f);
-                case EnemyColor.Blue: return new Color(0.22f, 0.64f, 1f);
-                case EnemyColor.Green: return new Color(0.35f, 0.9f, 0.45f);
-                case EnemyColor.Purple: return new Color(0.75f, 0.4f, 1f);
-                case EnemyColor.Orange: return new Color(1f, 0.48f, 0.08f);
-                default: return new Color(1f, 0.85f, 0.25f);
-            }
         }
     }
 }
