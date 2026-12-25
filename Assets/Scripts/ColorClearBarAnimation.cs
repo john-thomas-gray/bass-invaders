@@ -16,6 +16,7 @@ namespace CandyCruisers
         public const float Duration = StepDuration * MaxRewardBars;
         public const float SpikePhase = .5f;
         public const float DefaultPeakScale = 10;
+        internal const float PowerDownPeakScale = 5.4f;
         public static float SpikeScale(float phase, float peakScale = DefaultPeakScale)
         {
             float spike = Mathf.Sin(Mathf.Clamp01(phase) * Mathf.PI);
@@ -224,7 +225,7 @@ namespace CandyCruisers
                 float rise = Mathf.SmoothStep(0, 1, Mathf.Clamp01(progress / .18f));
                 float fall = Mathf.SmoothStep(0, 1, Mathf.Clamp01((progress - .18f) / .82f));
                 float spike = rise * (1 - fall);
-                float spikeHeight = resting.height * Mathf.Lerp(1, 5.4f, spike);
+                float spikeHeight = resting.height * Mathf.Lerp(1, PowerDownPeakScale, spike);
                 return new Rect(resting.x, resting.yMax - spikeHeight, resting.width, spikeHeight);
             }
             float start = index == 0 ? holdSeconds : stepEnds[index - 1];

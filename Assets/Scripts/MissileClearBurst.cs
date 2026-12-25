@@ -41,7 +41,7 @@ namespace CandyCruisers
             float progress = Mathf.Clamp01(age / Duration);
             var color = GamePalette.Tint(Color.Lerp(new Color(1, .95f, .65f), new Color(1, .35f, .08f), progress),
                 PaletteCategory.Particles);
-            color.a = 1 - progress;
+            color.a *= 1 - progress;
             var size = GamePalette.SquashScale3(PaletteCategory.Particles) * Mathf.Lerp(.12f, .015f, progress);
             for (int i = 0; i < sparks.Length; i++)
             {

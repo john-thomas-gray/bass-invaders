@@ -89,7 +89,7 @@ namespace CandyCruisers.Editor
                     }
                     Activate(session, sfxLayout.Back.center, screen, safe, mobile);
                     Check(!session.Settings.SoundEffectsOpen && session.Settings.MetronomeOpen, "Back returns to settings");
-                    Activate(session, SettingsMenu.MetronomeMenuRowRect(panel, 4).center, screen, safe, mobile);
+                    Activate(session, SettingsMenu.MetronomeMenuRowRect(panel, 5).center, screen, safe, mobile);
                     Check(!session.Settings.MetronomeOpen && session.IsPaused, "Back returns to the pause menu");
                     session.Resume();
                     Check(music.Source.clip.name == GameplayMusicPlayer.CountingResourceName && music.Source.loop &&
@@ -203,12 +203,12 @@ namespace CandyCruisers.Editor
                 var panel = SettingsMenu.MetronomeMenuRect(screen, safe, scale, mobile);
                 Check(bounds.Contains(entry.min) && bounds.Contains(entry.max) && bounds.Contains(panel.min) && bounds.Contains(panel.max),
                     "Menu entry and options panel remain within desktop and phone safe areas");
-                for (int i = 0; i < 5; i++)
+                for (int i = 0; i < 6; i++)
                 {
                     var row = SettingsMenu.MetronomeMenuRowRect(panel, i);
                     Check(row.height > 0 && panel.Contains(row.min) && panel.Contains(row.max) &&
                         (i == 0 || row.yMin > SettingsMenu.MetronomeMenuRowRect(panel, i - 1).yMax),
-                        "Each metronome switch has a distinct touch target inside the panel");
+                        "Each settings row has a distinct touch target inside the panel");
                 }
                 var sfxLayout = new SongSelectionMenu.Layout(screen, safe, scale, mobile);
                 Check(bounds.Contains(sfxLayout.Panel.min) && bounds.Contains(sfxLayout.Panel.max) &&

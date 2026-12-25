@@ -11,6 +11,11 @@ namespace CandyCruisers
         public const float ColorClearStreamStaggerSeconds = .45f;
         public const float ColorClearReturnSpeed = 11f;
         public const float ColorClearMaxSeconds = 6f;
+        public const float TongueFlashSeconds = EnemyContactSettings.DefaultFlashSeconds;
+        public const float TonguePulseSeconds = EnemyContactSettings.DefaultPulseSeconds;
+        public const float TonguePulseScale = EnemyContactSettings.DefaultPeakScale;
+        private static readonly EnemyContactSettings DefaultContact = new EnemyContactSettings();
+        private static readonly System.Random ContactRandom = new System.Random();
         private SpriteRenderer snapshot;
         private TextMesh digit;
         private SpriteRenderer[] shards;
@@ -23,6 +28,13 @@ namespace CandyCruisers
         private EnemyDeathBurstPool pool;
         private bool retainedByCue;
         private bool returnedToPool;
+        private bool heldByTongue;
+        private GameSession session;
+        private float tongueImpactAge;
+        private Vector3 snapshotScale;
+        private Quaternion snapshotRotation;
+        private float contactRotation;
+        private EnemyContactSettings contactSettings;
         private PlayerMovement colorClearPlayer;
         private Transform colorClearTarget;
         public int Depth { get; private set; }
@@ -36,11 +48,15 @@ namespace CandyCruisers
         public static EnemyDeathBurst Create(SpriteRenderer source, EnemyColor color, int depth, int? multiplier = null,
             bool colorClear = false, bool retainUntilCueFinishes = false)
         {
-            var owner = source.GetComponentInParent<EnemyGrid>()?.GetComponent<EnemyDeathBurstPool>();
+            var grid = source.GetComponentInParent<EnemyGrid>();
+            var owner = grid != null ? grid.GetComponent<EnemyDeathBurstPool>() : null;
             var effect = owner != null ? owner.Rent(colorClear) : Allocate(colorClear);
+            effect.session = grid != null ? grid.GetComponent<GameSession>() : null;
+            effect.contactSettings = grid != null ? grid.ContactFeedback : DefaultContact;
             effect.pool = owner;
             effect.retainedByCue = retainUntilCueFinishes;
             effect.returnedToPool = false;
+            effect.heldByTongue = false;
             effect.transform.SetParent(null, false);
             effect.transform.position = source.transform.position;
             effect.transform.rotation = Quaternion.identity;
@@ -53,8 +69,10 @@ namespace CandyCruisers
             effect.Depth = Mathf.Max(1, depth);
             effect.Multiplier = Mathf.Max(1, multiplier ?? effect.Depth);
             effect.colorKey = color;
-            effect.snapshot.transform.localScale = source.transform.lossyScale;
-            effect.snapshot.transform.rotation = source.transform.rotation;
+            effect.snapshotScale = source.transform.lossyScale;
+            effect.snapshot.transform.localScale = effect.snapshotScale;
+            effect.snapshotRotation = source.transform.rotation;
+            effect.snapshot.transform.localRotation = effect.snapshotRotation;
             effect.snapshot.sprite = source.sprite;
             var material = EnemyPresentation.StableEffectMaterial(source);
             effect.snapshot.sharedMaterial = material;
@@ -137,9 +155,50 @@ namespace CandyCruisers
         }
 
         private void Update() => Tick(Time.deltaTime);
+        public void HoldForTongue(EnemyContactSettings settings = null)
+        {
+            if (settings != null) contactSettings = settings;
+            heldByTongue = true;
+            tongueImpactAge = 0;
+            // Visual variation has its own random stream, independent of formation planning.
+            contactRotation = (float)(ContactRandom.NextDouble() * 2 - 1);
+            snapshot.enabled = true;
+            PresentTongueImpact();
+            digit.gameObject.SetActive(false);
+            foreach (var shard in shards) shard.enabled = false;
+        }
+
+        private void PresentTongueImpact()
+        {
+            var settings = contactSettings ?? DefaultContact;
+            float progress = Mathf.Clamp01(tongueImpactAge / settings.PulseSeconds);
+            float pulse = progress < .5f ? Mathf.SmoothStep(0, 1, progress * 2) :
+                Mathf.SmoothStep(1, 0, (progress - .5f) * 2);
+            snapshot.transform.localScale = snapshotScale * Mathf.Lerp(1, settings.PeakScale, pulse);
+            snapshot.transform.localRotation = snapshotRotation * Quaternion.Euler(0, 0, contactRotation * settings.RotationDegrees);
+            var tint = GamePalette.Get(colorKey, PaletteCategory.Enemy);
+            var white = new Color(1, 1, 1, tint.a);
+            snapshot.color = Color.Lerp(white, tint, Mathf.SmoothStep(0, 1, tongueImpactAge / settings.FlashSeconds));
+        }
+
+        public void ReleaseFromTongue()
+        {
+            heldByTongue = false;
+            snapshot.transform.localScale = snapshotScale;
+            snapshot.transform.localRotation = snapshotRotation;
+            age = 0;
+            Tick(0);
+        }
         public void Tick(float seconds)
         {
             if (Finished) return;
+            if (heldByTongue)
+            {
+                if (session != null && session.IsPaused) return;
+                tongueImpactAge += Mathf.Max(0, seconds);
+                PresentTongueImpact();
+                return;
+            }
             float previousBurstAge = age - (Depth - 1) * RingDelay;
             age += Mathf.Max(0, seconds);
             float burstAge = age - (Depth - 1) * RingDelay;
@@ -149,7 +208,7 @@ namespace CandyCruisers
             float progress = Mathf.Clamp01(burstAge / BurstSeconds);
             float dustProgress = Mathf.Clamp01(burstAge / Duration);
             var label = GamePalette.Get(colorKey, PaletteCategory.Text);
-            label.a = 1 - progress * progress;
+            label.a *= 1 - progress * progress;
             digit.color = label;
             var tint = GamePalette.Get(colorKey, PaletteCategory.Particles);
             var dustScale = GamePalette.SquashScale3(PaletteCategory.Particles);
@@ -172,14 +231,14 @@ namespace CandyCruisers
                     var color = GamePalette.Get(GamePalette.CycleColor(i), PaletteCategory.Particles);
                     // Shimmer without fading or shrinking away before reaching the player.
                     float alpha = Mathf.Lerp(.7f, 1, shimmer);
-                    shard.color = new Color(color.r, color.g, color.b, alpha);
+                    shard.color = new Color(color.r, color.g, color.b, color.a * alpha);
                     continue;
                 }
                 float angle = i * Mathf.PI * 2 / shards.Length;
                 shard.transform.localPosition = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0) * (.06f + progress * .3f);
                 shard.transform.localScale = dustScale * (.07f * (1 - progress));
                 shard.transform.localRotation = Quaternion.Euler(0, 0, i * 51 + progress * 120);
-                shard.color = new Color(tint.r, tint.g, tint.b, 1 - progress);
+                shard.color = new Color(tint.r, tint.g, tint.b, tint.a * (1 - progress));
             }
             if (ColorClear && colorClearTarget != null)
             {

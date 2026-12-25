@@ -93,6 +93,9 @@ namespace CandyCruisers.Editor
             FullPlayerRowChecks.Run();
             DeflectedTongueChecks.Run();
             TongueWiggleChecks.Run();
+            TongueReturnChecks.Run();
+            TongueCaptureChecks.Run();
+            PlayerConsumeChecks.Run();
             TongueTipChecks.CheckCollisions();
             MissilePersistenceChecks.Run();
             MagicMultiplierChecks.Run();

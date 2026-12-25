@@ -109,9 +109,11 @@ namespace CandyCruisers
             var colors = SpawnColors();
             if (colors.Count == 0) return false;
             var candidates = SummonCandidates(grid.Model, (source.GetComponent<EnemyAbilities>()?.AbilityColor ?? source.Color) == EnemyColor.Purple && source.IsSpecial);
+            // Dispersing portals still occupy their visual destination until they disappear.
+            var portalCells = new HashSet<Vector2Int>(grid.GetComponentsInChildren<SummonPortal>().Select(portal => portal.Cell));
             foreach (int anchor in new System.Collections.Generic.List<int>(candidates.Keys))
             {
-                candidates[anchor].RemoveAll(cell => !colors.Exists(color => CanSpawn(color, cell.x, cell.y)));
+                candidates[anchor].RemoveAll(cell => portalCells.Contains(cell) || !colors.Exists(color => CanSpawn(color, cell.x, cell.y)));
                 if (candidates[anchor].Count == 0) candidates.Remove(anchor);
             }
             // Match the original two-stage random choice: anchor, then neighboring gap.
@@ -259,15 +261,17 @@ namespace CandyCruisers
         private LevelDefinition sequenceDefinition;
         internal void CancelScheduledWarps()
         {
-            foreach (var portal in scheduledPortals)
-            {
-                if (portal == null) continue;
-                portal.Disperse();
-                portal.gameObject.SetActive(false);
-                if (Application.isPlaying) Destroy(portal.gameObject);
-                else DestroyImmediate(portal.gameObject);
-            }
+            foreach (var portal in scheduledPortals) RemovePortal(portal);
             scheduledPortals.Clear();
+        }
+
+        private static void RemovePortal(SummonPortal portal)
+        {
+            if (portal == null) return;
+            portal.Disperse();
+            portal.gameObject.SetActive(false);
+            if (Application.isPlaying) Destroy(portal.gameObject);
+            else DestroyImmediate(portal.gameObject);
         }
 
         public void ResetSequences()
@@ -435,7 +439,11 @@ namespace CandyCruisers
 
         private void QueueSpawn(EnemyColor color, int column, int row)
         {
-            if (!CanSpawn(color, column, row) || !Fleet.ReserveSpawn(column, row, color)) return;
+            if (!CanSpawn(color, column, row)) return;
+            // Incoming rows take priority over a caster's portal without drawing both at once.
+            foreach (var existing in grid.GetComponentsInChildren<SummonPortal>())
+                if (existing.Cell == new Vector2Int(column, row)) RemovePortal(existing);
+            if (!Fleet.ReserveSpawn(column, row, color)) return;
             var appearance = Prefab(color).GetComponentInChildren<SpriteRenderer>();
             var portal = SummonPortal.CreateScheduled(grid, new Vector2Int(column, row), color, appearance);
             scheduledPortals.Add(portal);

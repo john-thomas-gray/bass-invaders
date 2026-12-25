@@ -164,7 +164,7 @@ namespace CandyCruisers
         {
             RenderLight(subtitle, reveal);
             var previous = GUI.color;
-            color.a = opacity * Intensity(beat);
+            color.a *= opacity * Intensity(beat);
             GUI.color = color;
             GUI.DrawTexture(new Rect(Vector2.zero, canvas), light);
             GUI.color = previous;

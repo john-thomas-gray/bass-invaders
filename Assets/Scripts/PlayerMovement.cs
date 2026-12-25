@@ -49,6 +49,7 @@ namespace CandyCruisers
         public void StopActions()
         {
             tongue.Cancel();
+            GetComponent<PlayerConsumeAnimation>()?.Cancel();
             Input.CancelPointer();
         }
         public Bounds HitBounds
@@ -63,6 +64,7 @@ namespace CandyCruisers
 
         public void ResetForRun(bool tutorial = false)
         {
+            GetComponent<PlayerConsumeAnimation>()?.Cancel();
             Survival.ResetForRun(tutorial);
             edgeWarpReminderAt = 0;
             HideEdgeWarpHelper();
@@ -76,10 +78,18 @@ namespace CandyCruisers
 
         public void Configure(EnemyGrid enemyGrid, TongueShot shot, SpriteRenderer bodyRenderer)
         { grid = enemyGrid; tongue = shot; body = bodyRenderer;
-            CharacterVisuals.Ensure(gameObject).Configure(bodyRenderer); Combat.SubscribeToGrid(); }
+            CharacterVisuals.Ensure(gameObject).Configure(bodyRenderer); Combat.SubscribeToGrid(); PrepareConsumeAnimation(); }
+
+        private void PrepareConsumeAnimation()
+        {
+            var consume = GetComponent<PlayerConsumeAnimation>();
+            if (consume == null) consume = gameObject.AddComponent<PlayerConsumeAnimation>();
+            consume.Configure(this, tongue);
+        }
 
         private void Start()
         {
+            PrepareConsumeAnimation();
             Input.Initialize();
             Combat.SubscribeToGrid();
             Combat.RefreshColor();
@@ -166,6 +176,7 @@ namespace CandyCruisers
             {
                 var arrow = new GameObject("Edge warp helper", typeof(SpriteRenderer));
                 arrow.transform.SetParent(transform, false);
+                Shake.Bind(arrow.transform, PaletteCategory.Player);
                 edgeWarpHelper = arrow.GetComponent<SpriteRenderer>();
                 edgeWarpHelper.sprite = edgeWarpArrow;
                 edgeWarpHelper.sortingOrder = 23;
@@ -178,7 +189,7 @@ namespace CandyCruisers
             float arrowX = side * Mathf.Lerp(HalfWidth - .84f, HalfWidth - .24f, phase);
             edgeWarpHelper.transform.position = new Vector3(arrowX, transform.position.y + .48f, transform.position.z);
             Color tint = Combat.AccentColor;
-            tint.a = Mathf.Clamp01(edgeWarpHelperElapsed / EdgeWarpHelperFadeSeconds);
+            tint.a *= Mathf.Clamp01(edgeWarpHelperElapsed / EdgeWarpHelperFadeSeconds);
             edgeWarpHelper.color = tint;
         }
 

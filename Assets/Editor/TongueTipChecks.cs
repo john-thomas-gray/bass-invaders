@@ -10,6 +10,7 @@ namespace CandyCruisers.Editor
         public static void Run()
         {
             CheckCollisions();
+            CheckImpact();
             CheckLifecycle();
             CheckRendering();
             Debug.Log("Tongue tip checks passed: visible bulb, endpoint tracking, normal/magic shots, restart, recovery, fatal hit and cleanup.");
@@ -67,6 +68,46 @@ namespace CandyCruisers.Editor
                 Check(grid.Model.Count == 0, "Magic still pierces successive rows, including during long frames");
             });
             Debug.Log("Tongue collision checks passed: shared width, gutters, color ties, registration order, one target per row, refire and piercing at 30/60/120 Hz and long frames.");
+        }
+
+        private static void CheckImpact()
+        {
+            using var palette = new PaletteCheckSettings();
+            foreach (float step in new[] { 1f / 30, 1f / 60, 1f / 120 })
+            foreach (bool magic in new[] { false, true })
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var target = ProgressionChecks.Add(grid, EnemyColor.Red, 2, 2);
+                int id = target.Id;
+                ProgressionChecks.Add(grid, EnemyColor.Blue, 4, 0);
+                player.transform.position = new Vector3(target.transform.position.x, -4.6f, 0);
+                tongue.TryFire(EnemyColor.Red, 10, magic);
+                for (int i = 0; grid.Model.Find(id) != null && i < 600; i++) tongue.Tick(step, grid);
+                var bulb = tongue.TipBulb.transform;
+                float diameter = tongue.GetComponent<LineRenderer>().endWidth * TongueShot.TipBulbWidthMultiplier;
+                Check(grid.Model.Find(id) == null && tongue.Active && bulb.localScale.x > diameter * 1.3f &&
+                    bulb.localScale.y < diameter * .7f,
+                    "Contact compresses the bulb vertically and widens it horizontally");
+                Check(Mathf.Abs(bulb.localPosition.y + bulb.localScale.y / 2 - tongue.Length - diameter * .7f) < .0001f,
+                    "The squash keeps its leading edge anchored at the contact reach");
+                var compressed = bulb.localScale;
+                tongue.Tick(0); tongue.Tick(-1); tongue.Draw();
+                Check(bulb.localScale == compressed, "Pause and redraw preserve the impact pose");
+                tongue.Tick(.05f);
+                Check(bulb.localScale.y > compressed.y && bulb.localScale.x < compressed.x,
+                    "The impact eases back toward the existing tongue shape");
+                tongue.Tick(TongueShot.BulbImpactSeconds - .05f);
+                Check(!tongue.Active || Mathf.Abs(bulb.localScale.x - tongue.GetComponent<LineRenderer>().endWidth *
+                    TongueShot.TipBulbWidthMultiplier) < .0001f,
+                    "The bulb completes recovery at the configured impact duration");
+                tongue.Cancel();
+                tongue.TryFire(EnemyColor.Red, 10);
+                tongue.Tick(.01f);
+                Check(Mathf.Abs(bulb.localScale.x - tongue.GetComponent<LineRenderer>().endWidth * TongueShot.TipBulbWidthMultiplier) < .0001f,
+                    "A fresh shot does not inherit the previous impact squash");
+                tongue.Cancel();
+            });
+            Debug.Log("Tongue bulb impact checks passed: normal and piercing contacts, anchored reach, recovery, pause, refire and frame rates.");
         }
 
         private static void CheckLifecycle()

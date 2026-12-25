@@ -51,10 +51,12 @@ namespace CandyCruisers
             return addedDepth;
         }
 
-        public int ClearMatchingChain(int id, EnemyColor color, int? magicOffset = null, bool orangeBurst = false, bool magicMimic = false) =>
-            ClearMatchingChain(grid.Model.MatchingDepths(id, color, magicMimic), magicOffset, orangeBurst);
+        public int ClearMatchingChain(int id, EnemyColor color, int? magicOffset = null, bool orangeBurst = false,
+            bool magicMimic = false, System.Action<PresentationCue> rootDefeat = null) =>
+            ClearMatchingChain(grid.Model.MatchingDepths(id, color, magicMimic), magicOffset, orangeBurst, id, rootDefeat);
 
-        private int ClearMatchingChain(Dictionary<int, int> depths, int? magicOffset, bool orangeBurst = false)
+        private int ClearMatchingChain(Dictionary<int, int> depths, int? magicOffset, bool orangeBurst = false,
+            int rootId = 0, System.Action<PresentationCue> rootDefeat = null)
         {
             var reverting = new List<GridEnemy>();
             var revealing = new HashSet<int>();
@@ -112,6 +114,7 @@ namespace CandyCruisers
                 int animationDepth = depths[clearedId];
                 var match = enemy.Visuals.Match(enemy.Color, animationDepth, multipliers[clearedId]);
                 var defeat = enemy.Visuals.Defeat(enemy.Color, animationDepth, multipliers[clearedId], grid.Fleet.RemainingColorCount(enemy.Color) == 0);
+                if (clearedId == rootId) rootDefeat?.Invoke(defeat);
                 if (match != null) deaths.Add(match);
                 if (defeat != null) deaths.Add(defeat);
                 grid.RemoveClearedView(clearedId);
@@ -207,7 +210,8 @@ namespace CandyCruisers
 
         public enum TongueHitResult { Stopped, Deflected, PassThrough, ShieldAbsorbed, Revealed }
 
-        public TongueHitResult ResolveTongueHit(int id, EnemyColor color, bool magic = false)
+        public TongueHitResult ResolveTongueHit(int id, EnemyColor color, bool magic = false,
+            System.Action<PresentationCue> rootDefeat = null)
         {
             if (!grid.Views.TryGetValue(id, out var enemy)) return TongueHitResult.PassThrough;
             if (magic) { ClearMagicChain(id, 0); return TongueHitResult.Stopped; }
@@ -216,7 +220,7 @@ namespace CandyCruisers
             {
                 if (abilities != null && abilities.YellowBlueShield && abilities.ShieldActive && color != EnemyColor.Yellow)
                     return TongueHitResult.Deflected;
-                if (color == EnemyColor.Yellow) { ClearMatchingChain(id, EnemyColor.Yellow); return TongueHitResult.Stopped; }
+                if (color == EnemyColor.Yellow) { ClearMatchingChain(id, EnemyColor.Yellow, rootDefeat: rootDefeat); return TongueHitResult.Stopped; }
                 if (abilities != null && abilities.RevealDisguise(color)) return TongueHitResult.Revealed;
             }
             if (grid.GroupShield != null)
@@ -229,7 +233,7 @@ namespace CandyCruisers
                 if (abilities.RevealDisguise(color)) return TongueHitResult.Revealed;
                 if (abilities.Absorb(color)) return enemy.IsSpecial ? TongueHitResult.Stopped : TongueHitResult.ShieldAbsorbed;
             }
-            ClearMatchingChain(id, color);
+            ClearMatchingChain(id, color, rootDefeat: rootDefeat);
             return TongueHitResult.Stopped;
         }
     }

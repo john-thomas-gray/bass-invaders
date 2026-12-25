@@ -10,6 +10,8 @@ namespace CandyCruisers
         private int lastRetreatBeat;
         [SerializeField] private GameObject missilePrefab;
         [SerializeField] private Sprite shieldSprite;
+        [SerializeField] private EnemyContactSettings contactFeedback = new EnemyContactSettings();
+        public EnemyContactSettings ContactFeedback => contactFeedback ??= new EnemyContactSettings();
         public void ConfigureAbilities(GameObject missile, Sprite shield)
         { missilePrefab = missile; shieldSprite = shield; }
         public GridModel Model { get; } = new GridModel();

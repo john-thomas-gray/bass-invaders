@@ -11,6 +11,7 @@ namespace CandyCruisers
         private LineRenderer tendril, portal;
         private const float TendrilWidth = .035f;
         private Vector2 abilityScale = Vector2.one;
+        private Vector2 warpScale = Vector2.one;
         private float phaseRemaining, clock;
         public const float SpawnSeconds = .8f;
         private float phaseDuration = SpawnSeconds;
@@ -268,14 +269,15 @@ namespace CandyCruisers
             if (tendril != null) return;
             restingBodyScale = body.transform.localScale;
             tendril = Line("Assimilation tendril", 17, TendrilWidth);
-            portal = Line("Summoning rift", 33, .045f);
+            portal = Line("Summoning rift", 33, .045f, category: PaletteCategory.Warp);
             var overlay = new GameObject("Imitation overlay", typeof(SpriteRenderer));
             overlay.transform.SetParent(GetComponent<GridEnemy>().Visuals.Root, false);
             imitation = overlay.GetComponent<SpriteRenderer>();
             imitation.sortingOrder = body.sortingOrder + 2;
             imitation.enabled = false;
         }
-        private LineRenderer Line(string name, int count, float width, bool worldSpace = true)
+        private LineRenderer Line(string name, int count, float width, bool worldSpace = true,
+            PaletteCategory category = PaletteCategory.Abilities)
         {
             var child = new GameObject(name, typeof(LineRenderer));
             child.transform.SetParent(GetComponent<GridEnemy>().Visuals.Root, false);
@@ -287,7 +289,7 @@ namespace CandyCruisers
             line.sortingOrder = body.sortingOrder + 3;
             line.numCapVertices = 3;
             line.enabled = false;
-            Shake.Bind(child.transform, PaletteCategory.Abilities);
+            Shake.Bind(child.transform, category);
             return line;
         }
         public bool IsPhasing => phaseRemaining > 0;
@@ -328,8 +330,12 @@ namespace CandyCruisers
             Present(color, warning, false);
         }
 
-        internal bool HasAbilityEffects => IsWarping || imitationRemaining > 0 || summonChannel || summonFlashRemaining > 0;
-        internal bool AbilityShapeChanged => abilityScale != GamePalette.SquashScale(PaletteCategory.Abilities);
+        private bool AbilityShapeChanged => abilityScale != GamePalette.SquashScale(PaletteCategory.Abilities);
+        private bool WarpShapeChanged => warpScale != GamePalette.SquashScale(PaletteCategory.Warp);
+        internal bool NeedsEffectRefresh =>
+            IsWarping && (GamePalette.FlickerActive(PaletteCategory.Warp) || WarpShapeChanged) ||
+            (imitationRemaining > 0 || summonChannel || summonFlashRemaining > 0) &&
+            (GamePalette.FlickerActive(PaletteCategory.Abilities) || AbilityShapeChanged);
 
         // Repaint suspended actors without advancing their timers.
         internal void RefreshColors(EnemyColor color, float warning)
@@ -360,7 +366,7 @@ namespace CandyCruisers
             bool keepShape = colorsOnly && !AbilityShapeChanged;
             abilityScale = GamePalette.SquashScale(PaletteCategory.Abilities);
             PresentSummonFlash(color, keepShape, ref tint);
-            if (phaseRemaining > 0) tint.a = SpawnOpacity;
+            if (phaseRemaining > 0) tint.a *= SpawnOpacity;
             if (growing && !colorsOnly)
             {
                 float t = SpawnOpacity - 1;
@@ -372,10 +378,10 @@ namespace CandyCruisers
             if (portal.enabled)
             {
                 Color riftColor = GamePalette.Tint(Color.Lerp(GamePalette.GetBaseColor(phaseColor), Color.white, .25f),
-                    PaletteCategory.Abilities);
-                riftColor.a = Mathf.Min(1, phaseRemaining * 3);
+                    PaletteCategory.Warp);
+                riftColor.a *= Mathf.Min(1, phaseRemaining * 3);
                 portal.startColor = portal.endColor = riftColor;
-                if (!keepShape) UpdatePortalShape();
+                if (!colorsOnly || WarpShapeChanged) UpdatePortalShape();
             }
             tendril.enabled = imitationRemaining > 0;
             imitation.enabled = imitationRemaining > 0;
@@ -384,7 +390,7 @@ namespace CandyCruisers
                 Color destination = GamePalette.StaticColor(imitationColor, PaletteCategory.Enemy);
                 Color yellow = GamePalette.StaticColor(EnemyColor.Yellow, PaletteCategory.Enemy);
                 tint = Color.Lerp(yellow, destination, assimilation);
-                yellow.a = 1 - assimilation;
+                yellow.a *= 1 - assimilation;
                 imitation.color = GamePalette.ApplyFlicker(yellow, PaletteCategory.Enemy);
                 tendril.startColor = GamePalette.Get(EnemyColor.Yellow, PaletteCategory.Abilities);
                 tendril.endColor = GamePalette.Get(imitationColor, PaletteCategory.Abilities);
@@ -402,12 +408,13 @@ namespace CandyCruisers
 
         private void UpdatePortalShape()
         {
+            warpScale = GamePalette.SquashScale(PaletteCategory.Warp);
             for (int i = 0; i < portal.positionCount; i++)
             {
                 float angle = i * Mathf.PI * 2 / (portal.positionCount - 1);
                 float radius = .36f + .045f * Mathf.Sin(i * 7 + clock * 36);
-                portal.SetPosition(i, transform.position + new Vector3(Mathf.Cos(angle) * radius * .7f * abilityScale.x,
-                    Mathf.Sin(angle) * radius * abilityScale.y, 0));
+                portal.SetPosition(i, transform.position + new Vector3(Mathf.Cos(angle) * radius * .7f * warpScale.x,
+                    Mathf.Sin(angle) * radius * warpScale.y, 0));
             }
         }
 
@@ -457,7 +464,8 @@ namespace CandyCruisers
             // The rim and core are already colored by their vertices or the copied ability shader.
             var tint = layer == 0 ? GamePalette.Tint(new Color(.13f, .12f, .12f), PaletteCategory.Abilities) :
                 layer == 2 ? GamePalette.Tint(Color.white, PaletteCategory.Abilities) : Color.white;
-            tint.a = opacity;
+            // The two gradient layers already carry the palette alpha on their vertices.
+            tint.a *= opacity;
             return tint;
         }
 
@@ -800,7 +808,7 @@ namespace CandyCruisers
                 PaletteCategory.Abilities);
             var highlight = yellow ? Color.Lerp(original, Color.white, .12f) : Color.white;
             bodyTint = Color.Lerp(bodyTint, GamePalette.StaticTint(highlight, PaletteCategory.Enemy), flash);
-            glow.a = flash * .9f; core.a = flash;
+            glow.a *= flash * .9f; core.a *= flash;
             summonGlow.startColor = summonGlow.endColor = glow;
             summonCore.startColor = summonCore.endColor = core;
             if (colorsOnly) return;

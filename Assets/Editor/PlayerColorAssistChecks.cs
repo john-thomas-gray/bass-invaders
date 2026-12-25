@@ -229,7 +229,7 @@ namespace CandyCruisers.Editor
                 line.startWidth = .075f; line.endWidth = .11f;
                 tongue.TryFire(EnemyColor.Red, length, true);
                 var rainbow = line.colorGradient;
-                Check(tongue.ReturnSpeed == 80 && Mathf.Abs(line.startWidth - .15f) < .00001f,
+                Check(tongue.ReturnSpeed == 80 && Mathf.Abs(line.startWidth - .09f) < .00001f,
                     "Magic retains its fast, wide outward shot");
                 tongue.Tick(length / 56, grid);
                 Check(tongue.Retracting && tongue.ReturnSpeed == 20 && Mathf.Abs(tongue.Length - length) < .0001f,
@@ -242,7 +242,7 @@ namespace CandyCruisers.Editor
                         tongue.Tick(Mathf.Min(1f / frameRate, (tongue.Length - remaining) / tongue.ReturnSpeed), grid);
                 }
                 AdvanceTo(.375f);
-                Check(Mathf.Abs(line.startWidth - .1125f) < .00001f && Mathf.Abs(line.endWidth - .165f) < .00001f &&
+                Check(Mathf.Abs(line.startWidth - .0825f) < .00001f && Mathf.Abs(line.endWidth - .121f) < .00001f &&
                     CloseColor(line.colorGradient.Evaluate(.5f), Color.Lerp(rainbow.Evaluate(.5f), GamePalette.Get(EnemyColor.Blue), .5f)),
                     "Missed magic size and rainbow tint reach halfway together after 37.5% retraction");
                 Check(Mathf.Abs(tongue.TipBulb.transform.localScale.x - line.endWidth * TongueShot.TipBulbWidthMultiplier) < .00001f,
@@ -269,7 +269,7 @@ namespace CandyCruisers.Editor
                 Check(Mathf.Abs(line.startWidth - .075f) < .00001f && CloseColor(line.startColor, GamePalette.Get(EnemyColor.Red)),
                     "Retargeted width and color still finish at 75% retraction");
                 tongue.Cancel(); tongue.TryFire(EnemyColor.Blue, length, true);
-                Check(tongue.ReturnSpeed == 80 && Mathf.Abs(line.startWidth - .15f) < .00001f,
+                Check(tongue.ReturnSpeed == 80 && Mathf.Abs(line.startWidth - .09f) < .00001f,
                     "Canceling a transforming miss cannot slow or shrink the next magic shot");
             });
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>
@@ -282,7 +282,7 @@ namespace CandyCruisers.Editor
                 tongue.TryFire(EnemyColor.Red, 10, true);
                 for (int frame = 0; !tongue.Retracting && frame < 1000; frame++) tongue.Tick(.001f, grid);
                 Check(grid.View(targetId) == null && tongue.MagicMultiplier == 0 && tongue.ReturnSpeed == 80 &&
-                    Mathf.Abs(line.startWidth - .15f) < .00001f,
+                    Mathf.Abs(line.startWidth - .09f) < .00001f,
                     "A singleton hit is successful magic even though it earns no multiplier");
             });
             SpecialEnemyChecks.Fixture((grid, player, tongue) =>

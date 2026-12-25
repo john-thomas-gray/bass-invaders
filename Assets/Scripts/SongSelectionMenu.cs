@@ -107,13 +107,15 @@ namespace CandyCruisers
                 bool selected = SongSelectionSettings.IsSelected(names[index]);
                 var rect = layout.Row(row);
                 GUI.color = selected && count == 1 ? disabled : index == FocusedSong ? focus : panel;
-                GUI.Box(GamePalette.SquashRect(rect, PaletteCategory.Menu), "", GUI.skin.button);
+                var face = GamePalette.SquashRect(rect, PaletteCategory.Menu);
+                PaletteGui.Glow(face, PaletteCategory.Menu, button: true);
+                GUI.Box(face, "", GUI.skin.button);
                 var box = new Rect(rect.x + 10, rect.center.y - 11, 22, 22);
                 GUI.Box(GamePalette.SquashRect(box, PaletteCategory.Menu), "");
                 if (selected)
                 {
                     var fill = new Rect(box.x + 4, box.y + 4, 14, 14);
-                    GUI.DrawTexture(GamePalette.SquashRect(fill, PaletteCategory.Menu), Texture2D.whiteTexture);
+                    PaletteGui.Fill(GamePalette.SquashRect(fill, PaletteCategory.Menu), PaletteCategory.Menu);
                     GUI.color = check;
                     DrawLabel(box, "✓", null, 18, TextAnchor.MiddleCenter, PaletteCategory.Menu);
                 }
@@ -161,7 +163,9 @@ namespace CandyCruisers
         private static void DrawControl(Rect rect, string text, Font font, int size, bool enabled = true)
         {
             using var tint = new MenuControlTint(enabled ? Color.white : Color.gray);
-            GUI.Box(GamePalette.SquashRect(rect, PaletteCategory.Menu), "", GUI.skin.button);
+            var face = GamePalette.SquashRect(rect, PaletteCategory.Menu);
+            PaletteGui.Glow(face, PaletteCategory.Menu, button: true);
+            GUI.Box(face, "", GUI.skin.button);
             DrawLabel(rect, text, font, size, TextAnchor.MiddleCenter);
         }
 

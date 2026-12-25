@@ -73,7 +73,8 @@ namespace CandyCruisers
                 session.State != GameSession.RunState.Playing && session.State != GameSession.RunState.Refilling)
             { pupilProgress = 0; return; }
             if (session.IsPaused) return;
-            pupilProgress = Mathf.MoveTowards(pupilProgress, player.Combat.MagicPowerActive ? 1 : 0,
+            pupilProgress = Mathf.MoveTowards(pupilProgress,
+                player.Combat.MagicPowerActive || session.Transition.LifeRewardActive ? 1 : 0,
                 Mathf.Max(0, seconds) / PupilTransitionSeconds);
         }
 

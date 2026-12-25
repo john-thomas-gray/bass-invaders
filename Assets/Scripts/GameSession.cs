@@ -47,7 +47,7 @@ namespace CandyCruisers
 #endif
         internal PaletteTestScene PaletteTest { get; set; }
         internal bool IsPreview => PresentationPreview || PaletteTest != null;
-        private bool PreviewFrozen => PaletteTest != null && PaletteTest.Controls.Frozen;
+        private bool PreviewFrozen => PaletteTest != null && (PaletteTest.Controls.Frozen || PaletteTest.AnimationLoop.Active);
         public bool BlocksGameplayInput => PresentationPreview || IsPaused || State == RunState.MainMenu || State == RunState.Dying ||
             State == RunState.GameOver || Warning.Active || Time.frameCount <= inputBlockedThrough;
         [SerializeField] private PlayerMovement player;
@@ -627,6 +627,7 @@ namespace CandyCruisers
 
         private void OnDestroy()
         {
+            PaletteGui.Shutdown();
             MenuBacklight.Shutdown();
             MenuIntroAnimation.Shutdown();
             hud?.Dispose();
@@ -745,7 +746,7 @@ namespace CandyCruisers
             new Vector2(point.x, screen.y - point.y) / GuiScaleFor(mobile, screen.x, screen.y);
 
 
-        internal static void DrawThinLine(Vector2 start, Vector2 end, float thickness, Color color)
+        internal static void DrawThinLine(Vector2 start, Vector2 end, float thickness, Color color, PaletteCategory category)
         {
             var delta = end - start;
             if (delta.sqrMagnitude <= .0001f) return;
@@ -753,7 +754,7 @@ namespace CandyCruisers
             var previousMatrix = GUI.matrix;
             GUI.color = color;
             GUI.matrix = previousMatrix * MenuLineTransform(start, end);
-            GUI.DrawTexture(new Rect(0, -thickness / 2, delta.magnitude, thickness), Texture2D.whiteTexture);
+            PaletteGui.Fill(new Rect(0, -thickness / 2, delta.magnitude, thickness), category);
             GUI.matrix = previousMatrix;
             GUI.color = previousColor;
         }

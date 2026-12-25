@@ -45,6 +45,7 @@ namespace CandyCruisers
         private Vector3 cameraHome;
         private bool cameraHomeCaptured;
         private GameplayBackground background;
+        private PaletteBloom bloom;
         public GameplayBackground Background => background ??= new GameplayBackground(this);
 
         internal Camera View => view;
@@ -67,6 +68,8 @@ namespace CandyCruisers
         private void OnEnable() => Refresh();
         private void OnDisable()
         {
+            bloom?.Dispose();
+            bloom = null;
             RestoreShake();
 
             BindSession(null);
@@ -130,6 +133,17 @@ namespace CandyCruisers
             shakenBorder.transform.position = borderBeforeShake + offset;
 
             shakenBorder.RefreshPlayerClip();
+        }
+
+        private void OnPreRender()
+        {
+            if (!Application.isPlaying) return;
+            if (GamePalette.AnyBloom) (bloom ??= new PaletteBloom(view)).Prepare(Background);
+            else if (bloom != null)
+            {
+                bloom.Dispose();
+                bloom = null;
+            }
         }
 
         private void OnPostRender()

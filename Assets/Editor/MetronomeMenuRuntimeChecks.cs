@@ -20,6 +20,9 @@ namespace CandyCruisers.Editor
         private static void RunSized(int width, int height, bool phone)
         {
             MetronomeCheckSettings.BeginRuntime(Pending);
+            SessionState.SetBool(Pending + ".HadArtwork", PlayerPrefs.HasKey(PlayerArtwork.PreferenceKey));
+            SessionState.SetInt(Pending + ".Artwork", PlayerPrefs.GetInt(PlayerArtwork.PreferenceKey));
+            PlayerPrefs.DeleteKey(PlayerArtwork.PreferenceKey);
             EditorSceneManager.OpenScene(GameplaySetup.ScenePath);
             var type = typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView");
             foreach (var existing in Resources.FindObjectsOfTypeAll(type)) ((EditorWindow)existing).Close();
@@ -82,6 +85,8 @@ namespace CandyCruisers.Editor
                     pausedSeconds = session.ElapsedRoundSeconds;
                     Tap(session, entry, screen, scale);
                     Check(session.Settings.MetronomeOpen && session.IsPaused, "Pause opens the metronome options");
+                    Check(PlayerArtwork.Label == "Bumbus 16" && PlayerVisuals.Body.sprite.name == "Bumbus16Body",
+                        "A fresh game starts with Bumbus 16");
                     ScreenCapture.CaptureScreenshot(prefix + "off.png");
                     Next(3);
                 }
@@ -100,12 +105,13 @@ namespace CandyCruisers.Editor
                     Tap(session, sfxLayout.Back, screen, scale);
                     Check(!TongueSoundSettings.Enabled && PlayerPrefs.GetInt(TongueSoundSettings.EnabledKey) == 0 &&
                         session.IsPaused && session.Settings.MetronomeOpen, "Touch disables and saves tongue sound");
+                    CycleArtwork(session, panel, screen, scale, 1, "Bumbus 32", "BumbusBody");
                     ScreenCapture.CaptureScreenshot(prefix + "on.png");
                     Next(4);
                 }
                 else if (stage == 4 && Ready())
                 {
-                    Tap(session, SettingsMenu.MetronomeMenuRowRect(panel, 4), screen, scale);
+                    Tap(session, SettingsMenu.MetronomeMenuRowRect(panel, 5), screen, scale);
                     Check(session.IsPaused && !session.Settings.MetronomeOpen, "Back returns to pause without resuming");
                     session.Resume();
                     Next(5);
@@ -124,6 +130,9 @@ namespace CandyCruisers.Editor
                     pausedSeconds = session.ElapsedRoundSeconds;
                     Tap(session, entry, screen, scale);
                     Check(session.Settings.MetronomeOpen && session.IsPaused, "Pause reopens the saved options");
+                    Check(PlayerArtwork.Label == "Bumbus 32" && PlayerVisuals.Body.sprite.name == "BumbusBody",
+                        "The chosen player survives resume and reopening settings");
+                    CycleArtwork(session, panel, screen, scale, 2, "Original", "Original");
                     Check(!TongueSoundSettings.Enabled, "Tongue sound stays disabled after resume and reopening settings");
                     Tap(session, SettingsMenu.MetronomeMenuRowRect(panel, 3), screen, scale);
                     var sfxLayout = new SongSelectionMenu.Layout(screen, Screen.safeArea, scale, phone);
@@ -142,7 +151,8 @@ namespace CandyCruisers.Editor
                 else if (stage == 7 && Ready())
                 {
                     Check(session.ElapsedRoundSeconds == pausedSeconds, "Rendered options do not advance the paused clock");
-                    Tap(session, SettingsMenu.MetronomeMenuRowRect(panel, 4), screen, scale);
+                    CycleArtwork(session, panel, screen, scale, 0, "Bumbus 16", "Bumbus16Body");
+                    Tap(session, SettingsMenu.MetronomeMenuRowRect(panel, 5), screen, scale);
                     session.Resume();
                     Next(8);
                 }
@@ -166,17 +176,32 @@ namespace CandyCruisers.Editor
                 else if (stage == 10 && Ready())
                 {
                     Debug.Log("Metronome menu runtime checks passed: " + (phone ? "phone" : "desktop") +
-                        ", clean main menu, pause-only controls, voice playback, visual counter, saved switches and restored music.");
+                        ", clean main menu, pause-only controls, player artwork, voice playback, visual counter, saved switches and restored music.");
                     Finish(0);
                 }
             }
             catch (Exception error) { Debug.LogException(error); Finish(1); }
+        }
+        private static CharacterVisuals PlayerVisuals => GameObject.Find("Player").GetComponent<CharacterVisuals>();
+        private static void CycleArtwork(GameSession session, Rect panel, Vector2 screen, float scale,
+            int choice, string label, string spriteName)
+        {
+            var visuals = PlayerVisuals;
+            var bounds = visuals.HitBounds;
+            Tap(session, SettingsMenu.MetronomeMenuRowRect(panel, 4), screen, scale);
+            Check(PlayerPrefs.GetInt(PlayerArtwork.PreferenceKey, -1) == choice && PlayerArtwork.Label == label &&
+                visuals.Body.sprite.name == spriteName, "The player setting saves and immediately displays " + label);
+            Check(session.IsPaused && session.Settings.MetronomeOpen && session.ElapsedRoundSeconds == pausedSeconds &&
+                visuals.HitBounds == bounds, "Changing artwork preserves pause and collision bounds");
         }
         private static bool Ready() => EditorApplication.timeSinceStartup - changed > .35;
         private static void Next(int next) { stage = next; changed = EditorApplication.timeSinceStartup; }
         private static void Tap(GameSession session, Rect rect, Vector2 screen, float scale) => session.MenuInput.ActivateTouch(new Vector2(rect.center.x * scale, screen.y - rect.center.y * scale));
         private static void Finish(int code)
         {
+            if (SessionState.GetBool(Pending + ".HadArtwork", false))
+                PlayerPrefs.SetInt(PlayerArtwork.PreferenceKey, SessionState.GetInt(Pending + ".Artwork", 0));
+            else PlayerPrefs.DeleteKey(PlayerArtwork.PreferenceKey);
             MetronomeCheckSettings.EndRuntime(Pending);
             SessionState.SetBool(Pending, false);
             EditorApplication.Exit(code);

@@ -23,12 +23,29 @@ namespace CandyCruisers
         public UnityEvent AnimationFinished = new UnityEvent();
         public SpriteRenderer Body => body;
         public Transform Root => visualRoot;
+        internal Bounds LocalHitBounds => hitBounds;
         private Transform beatRoot;
         private Transform jumpRoot;
         private float jumpBaseY;
         private float eventHeight = 1;
+        private float eventScale = 1;
         private float paletteHeight = 1;
         private PaletteCategory? actorCategory;
+        // The menu and spare lives reuse the original face, each with their own palette.
+        private System.Collections.Generic.Dictionary<SpriteRenderer, Color> featureTints;
+        internal Color AuthoredTint(SpriteRenderer part) =>
+            featureTints != null && featureTints.TryGetValue(part, out var color) ? color : part.color;
+
+        internal void BindPlayerFeature(SpriteRenderer part)
+        {
+            featureTints ??= new System.Collections.Generic.Dictionary<SpriteRenderer, Color>();
+            featureTints[part] = part.color;
+            part.color = GamePalette.StaticTint(featureTints[part], PaletteCategory.Player);
+        }
+
+#if UNITY_EDITOR
+        private int featureRevision;
+#endif
         internal PaletteCategory ActorCategory => actorCategory ??= TryGetComponent<PlayerMovement>(out _) ?
             PaletteCategory.Player : TryGetComponent<GridEnemy>(out _) ? PaletteCategory.Enemy : PaletteCategory.Original;
         public const float LandingSeconds = .3f;
@@ -70,13 +87,19 @@ namespace CandyCruisers
             ApplyStretch();
         }
 
+        internal void SetEventScale(float scale)
+        {
+            eventScale = Mathf.Max(.001f, scale);
+            ApplyStretch();
+        }
+
         private void ApplyStretch()
         {
             float scale = flightStretch * LandingScale(landingElapsed / LandingSeconds) * paletteHeight * eventHeight;
             if (visualRoot == null || visualRoot == transform) return;
             if (jumpRoot == null)
             {
-                if (Mathf.Approximately(scale, 1)) return;
+                if (Mathf.Approximately(scale, 1) && Mathf.Approximately(eventScale, 1)) return;
                 jumpRoot = new GameObject("Replacement jump stretch").transform;
                 jumpRoot.SetParent(visualRoot.parent, false);
                 visualRoot.SetParent(jumpRoot, false);
@@ -86,8 +109,8 @@ namespace CandyCruisers
                         new Vector3(0, body.sprite.bounds.min.y, 0))).y;
             }
             var stretch = SquashStretchSettings.ScaleForHeight(scale);
-            jumpRoot.localScale = new Vector3(stretch.x, stretch.y, 1);
-            jumpRoot.localPosition = Vector3.up * (jumpBaseY * (1 - scale));
+            jumpRoot.localScale = new Vector3(stretch.x * eventScale, stretch.y * eventScale, 1);
+            jumpRoot.localPosition = Vector3.up * (jumpBaseY * (1 - scale * eventScale));
         }
         private float beatBaseY;
         private GameplayMusicPlayer music;
@@ -102,6 +125,14 @@ namespace CandyCruisers
             if (player == null) player = GetComponent<PlayerMovement>();
             if (player != null && GetComponent<PlayerSlimeVisual>() == null)
                 gameObject.AddComponent<PlayerSlimeVisual>().Configure(this);
+#if UNITY_EDITOR
+            if (featureTints != null && featureRevision != GamePalette.Revision)
+            {
+                featureRevision = GamePalette.Revision;
+                foreach (var feature in featureTints)
+                    if (feature.Key != null) feature.Key.color = GamePalette.StaticTint(feature.Value, PaletteCategory.Player);
+            }
+#endif
             if (music == null) music = player != null ? player.Music : GetComponentInParent<GameplayMusicPlayer>();
             if (music != null && music.InGameplayRun) RefreshBeat(music.BeatPosition, player != null);
             else ResetBeat();
@@ -143,7 +174,7 @@ namespace CandyCruisers
         }
         private void OnDisable()
         {
-            paletteHeight = eventHeight = 1;
+            paletteHeight = eventHeight = eventScale = 1;
             ResetBeat();
             ResetJumpPose();
         }

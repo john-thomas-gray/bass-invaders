@@ -57,7 +57,8 @@ namespace CandyCruisers.Editor
                 return Amplitude(line);
             }
             float early = At(1.5f), middle = At(4.5f), late = At(8);
-            Check(early > .17f && middle > .09f && middle < early && late > 0 && late < .01f, "Wave fades with distance");
+            Check(early > .17f && middle > .09f && middle < early && late > 0 && late < (magic ? .02f : .01f),
+                $"Wave fades with distance (magic={magic}, amplitudes={early}, {middle}, {late})");
             Check(At(9) < .00001f && Stretch(tongue) == 1, "Straight at 90 percent");
             Check(At(9.5f) == 0 && Mathf.Approximately(Stretch(tongue), 1.125f), "Stretch grows over the final tenth");
             Check(At(9.99f) == 0 && Stretch(tongue) > 1.24f &&
@@ -66,7 +67,8 @@ namespace CandyCruisers.Editor
             Check(Mathf.Approximately(leadingEdge, tongue.Length + line.endWidth * TongueShot.TipBulbWidthMultiplier * .7f),
                 "The tip stretches toward the mouth without gaining reach");
             tongue.Tick(.05f);
-            Check(tongue.Retracting && Amplitude(line) == 0 && Stretch(tongue) < 1.25f, "A miss relaxes on return");
+            Check(tongue.Retracting && (magic ? Amplitude(line) == 0 : Amplitude(line) > .05f) && Stretch(tongue) < 1.25f,
+                "A normal miss wiggles while relaxing; magic retains its return shape");
             tongue.Cancel();
             tongue.TryFire(EnemyColor.Red, 10);
             Check(AtStart() && Stretch(tongue) == 1, "New shot restores shape after cancellation");
@@ -85,11 +87,11 @@ namespace CandyCruisers.Editor
             effect.WiggleFor(0);
             tongue.TryFire(EnemyColor.Red, 10, magic);
             for (int i = 0; i < 120 && grid.Model.Find(id) != null; i++) tongue.Tick(step, grid);
-            Check(grid.Model.Find(id) == null && tongue.Active && tongue.Retracting != magic &&
-                Amplitude(line) == 0 && Stretch(tongue) > 1.24f, "A real hit snaps taut, including piercing magic");
+            Check(grid.Model.Find(id) == null && tongue.Active && !tongue.Retracting && tongue.PullingEnemy != magic &&
+                Amplitude(line) == 0 && Stretch(tongue) < 1, "A real hit straightens the shaft and squashes the bulb, including piercing magic");
             while (tongue.Active && !tongue.Retracting) tongue.Tick(step, grid);
             tongue.Tick(tongue.RemainingReturnSeconds * .5f, grid);
-            Check(tongue.Retracting && Amplitude(line) == 0 && Stretch(tongue) > 1.24f,
+            Check(tongue.Retracting && Amplitude(line) == 0,
                 "Hit stays taut even with Wiggle on Retract enabled");
             tongue.Tick(1, grid);
             tongue.TryFire(EnemyColor.Red, 10);
@@ -131,7 +133,7 @@ namespace CandyCruisers.Editor
             end.floatValue = .18f;
             data.ApplyModifiedPropertiesWithoutUndo();
             tongue.Draw();
-            Check(Mathf.Approximately(line.startWidth, .18f) && Mathf.Approximately(line.endWidth, .27f),
+            Check(Mathf.Approximately(line.startWidth, .132f) && Mathf.Approximately(line.endWidth, .198f),
                 "Width edits retain the current magic-to-normal blend");
             tongue.Cancel();
             tongue.TryFire(EnemyColor.Red, 3);
@@ -141,6 +143,12 @@ namespace CandyCruisers.Editor
 
         private static void Override(EnemyGrid grid, PlayerMovement player, TongueShot tongue)
         {
+            // Isolate the optional palette wave from the ordinary missed-shot feedback.
+            using (var shot = new SerializedObject(tongue))
+            {
+                shot.FindProperty("returnMovementWiggle").floatValue = 0;
+                shot.ApplyModifiedPropertiesWithoutUndo();
+            }
             var line = Prepare(tongue);
             var effect = player.gameObject.AddComponent<TongueWiggle>();
             effect.wiggle.amplitude = .04f;

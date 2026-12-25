@@ -52,7 +52,7 @@ namespace CandyCruisers.Editor
                 float firstDistance = Vector3.Distance(missile.transform.position, origin);
                 Check(firstDistance > 0 && Vector3.Dot(missile.transform.position - origin, direction) < 0,
                     "Shot initially bobs backward after launch");
-                Check(smoke != null && smoke.enabled && smoke.positionCount == 4, "Aimed shots draw a smoke trail");
+                Check(smoke != null && smoke.enabled && smoke.positionCount > 4, "Aimed shots draw a sampled smoke trail");
                 var missileSprite = missile.GetComponent<SpriteRenderer>();
                 float missileWidth = missileSprite.sprite.bounds.size.x * Mathf.Abs(missile.transform.lossyScale.x);
                 Check(Mathf.Abs(smoke.startWidth - smoke.endWidth) < .001f &&

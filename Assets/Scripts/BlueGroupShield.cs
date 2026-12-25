@@ -61,7 +61,7 @@ namespace CandyCruisers
             if (activeEdgeCount > 0)
             {
                 ApplyBandFilter();
-                if (bandSquash != GamePalette.SquashScale(PaletteCategory.Shields)) UpdateDescentPose();
+                if (bandSquash != GamePalette.SquashScale(PaletteCategory.SpecialShields)) UpdateDescentPose();
             }
         }
 
@@ -182,7 +182,7 @@ namespace CandyCruisers
             {
                 var child = new GameObject("Rigid Blue perimeter", typeof(MeshFilter), typeof(MeshRenderer));
                 child.transform.SetParent(transform, false);
-                Shake.Bind(child.transform, PaletteCategory.Shields);
+                Shake.Bind(child.transform, PaletteCategory.SpecialShields);
                 band = new Mesh { name = "Inward-fading Blue perimeter" };
                 band.MarkDynamic();
                 child.GetComponent<MeshFilter>().sharedMesh = band;
@@ -246,8 +246,8 @@ namespace CandyCruisers
         // edits nor the continuous filter invalidate the contour and collision snapshot.
         private void BuildBandColors()
         {
-            var blue = GamePalette.StaticColor(EnemyColor.Blue, PaletteCategory.Shields);
-            var yellow = GamePalette.StaticColor(EnemyColor.Yellow, PaletteCategory.Shields);
+            var blue = GamePalette.StaticColor(EnemyColor.Blue, PaletteCategory.SpecialShields);
+            var yellow = GamePalette.StaticColor(EnemyColor.Yellow, PaletteCategory.SpecialShields);
             for (int strip = 0; strip <= 8; strip++)
             {
                 int index = strip * 3;
@@ -260,13 +260,13 @@ namespace CandyCruisers
 
         private void ApplyBandFilter(bool force = false)
         {
-            bool active = GamePalette.FlickerActive(PaletteCategory.Shields);
+            bool active = GamePalette.FlickerActive(PaletteCategory.SpecialShields);
             if (!force && !active && !bandFlickering) return;
             bandFlickering = active;
             bool changed = force || !active;
             for (int i = 0; i < bandColors.Length; i++)
             {
-                var color = active ? GamePalette.ApplyFlicker(bandColors[i], PaletteCategory.Shields) : bandColors[i];
+                var color = active ? GamePalette.ApplyFlicker(bandColors[i], PaletteCategory.SpecialShields) : bandColors[i];
                 changed |= !color.Equals(displayedColors[i]);
                 displayedColors[i] = color;
             }
@@ -290,7 +290,7 @@ namespace CandyCruisers
                 bandRenderer.transform.localPosition = uniform ? offset : Vector3.zero;
                 // Animate only the thickness of the strips. The grid corners and
                 // the set of protected cells stay fixed, even for concave groups.
-                var squash = GamePalette.SquashScale(PaletteCategory.Shields);
+                var squash = GamePalette.SquashScale(PaletteCategory.SpecialShields);
                 if (!uniform || splitBand || squash != bandSquash)
                 {
                     splitBand = !uniform;
@@ -350,7 +350,8 @@ namespace CandyCruisers
                 int traceIndex = traceSources.Count;
                 traceSources.Add(source.GetComponent<EnemyAbilities>());
                 if (traceIndex == traces.Count)
-                    traces.Add(new ShieldTrace(transform, EnemyPresentation.StableEffectMaterial(source.Visuals.Body), 14, "Group shield trace"));
+                    traces.Add(new ShieldTrace(transform, EnemyPresentation.StableEffectMaterial(source.Visuals.Body), 14,
+                        "Group shield trace", PaletteCategory.SpecialShields));
                 var path = new Vector3[contour.Count + 1];
                 for (int point = 0; point < contour.Count; point++) path[point] = edges[contour[point]].A;
                 path[contour.Count] = path[0];
@@ -365,7 +366,7 @@ namespace CandyCruisers
             for (int i = 0; i < traceSources.Count; i++)
             {
                 var source = traceSources[i];
-                var tint = GamePalette.StaticColor(source.YellowBlueShield ? EnemyColor.Yellow : EnemyColor.Blue, PaletteCategory.Shields);
+                var tint = GamePalette.StaticColor(source.YellowBlueShield ? EnemyColor.Yellow : EnemyColor.Blue, PaletteCategory.SpecialShields);
                 traces[i].Draw(source.ShieldTraceProgress, tint);
             }
         }

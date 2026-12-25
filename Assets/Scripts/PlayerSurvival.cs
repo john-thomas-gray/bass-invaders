@@ -213,6 +213,7 @@ namespace CandyCruisers
             if (DeveloperOptions.PlayerInvincible) return false;
             if (ControlsLocked || FatallyDefeated || !Alive || (!ignoreInvulnerability && Invulnerable)) return false;
             if (ReplacingLastTestLife) return false;
+            player.GetComponent<PlayerConsumeAnimation>()?.Cancel();
             player.GetComponent<PlayerShockVisual>()?.ResetEffect();
             CharacterVisuals.Ensure(player.gameObject).ResetJumpPose();
             player.Grid?.ResetColorClearStreak();

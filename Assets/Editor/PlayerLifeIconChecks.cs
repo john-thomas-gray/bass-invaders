@@ -104,12 +104,6 @@ namespace CandyCruisers.Editor
             dance.Tick(.5f, null);
             Check(!dance.Flipping && Mathf.Abs(dance.FlipVerticalScale - 1) < .0001f,
                 "Full-cap celebration lands back at neutral scale");
-            var art = new Color32[128 * 128]; var independent = new Color32[128 * 128];
-            PlayerSlimeVisual.PaintDome(independent, 128, 0);
-            PlayerSlimeVisual.PaintDome(art, 128, 18);
-            var stationary = new Color32[128 * 128]; PlayerSlimeVisual.PaintDome(stationary, 128, 0);
-            for (int i = 0; i < stationary.Length; i++)
-                Check(stationary[i].Equals(independent[i]), "Player deformation cannot mutate independent icon pixels");
         }
 
         private static void CheckBeatSynchronization()

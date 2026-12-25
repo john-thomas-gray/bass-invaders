@@ -31,12 +31,16 @@ namespace CandyCruisers
         private float fullFlashTempoDistance = .4f;
         private static readonly Vector3 HitboxExpansion = new Vector3(.08f, .18f, 1f);
         private const string SmokeTrailName = "Smoke Trail";
+        private const int SmokeTailSegments = 16;
+        private const float SmokeTailRatio = .6f;
+        private static readonly WiggleSettings SmokeTailWave = new WiggleSettings {
+            frequency = 1.5f, milliseconds = 1000, direction = WiggleDirection.Inward };
         private static Material smokeTrailMaterial;
         private SpriteRenderer visual;
         private LineRenderer smokeTrail;
         private readonly Gradient trailGradient = new Gradient();
         private readonly GradientColorKey[] trailKeys = new GradientColorKey[2];
-        private static readonly GradientAlphaKey[] TrailOpacity = {
+        private readonly GradientAlphaKey[] trailOpacity = {
             new GradientAlphaKey(0, 0), new GradientAlphaKey(.2f, .35f), new GradientAlphaKey(.48f, 1) };
         private Color trailTail, trailHead;
         private bool trailFlickering;
@@ -208,14 +212,23 @@ namespace CandyCruisers
             smokeTrail.enabled = !Finished && length > .01f;
             if (!smokeTrail.enabled) return;
             ApplyTrailFilter();
-            smokeTrail.startWidth = smokeTrail.endWidth = SmokeTrailWidth();
+            float width = SmokeTrailWidth();
+            smokeTrail.startWidth = smokeTrail.endWidth = width;
             Vector3 heading = direction.sqrMagnitude > .000001f ? direction.normalized : transform.rotation * Vector3.down;
             Vector3 head = transform.position - heading * .06f;
             Vector3 tail = head - heading * length;
-            smokeTrail.SetPosition(0, tail);
-            smokeTrail.SetPosition(1, Vector3.Lerp(tail, head, .38f));
-            smokeTrail.SetPosition(2, Vector3.Lerp(tail, head, .72f));
-            smokeTrail.SetPosition(3, head);
+            Vector3 sideways = new Vector3(-heading.y, heading.x, 0);
+            float amplitude = Mathf.Min(width * .75f, length * SmokeTailRatio * .15f);
+            float phase = SmokeTailWave.Phase(age);
+            // Pin both ends of the fading section so it joins the straight trail smoothly.
+            for (int i = 0; i <= SmokeTailSegments; i++)
+            {
+                float t = i / (float)SmokeTailSegments;
+                smokeTrail.SetPosition(i, Vector3.Lerp(tail, head, t * SmokeTailRatio) +
+                    sideways * (amplitude * SmokeTailWave.Offset(t, phase)));
+            }
+            smokeTrail.SetPosition(SmokeTailSegments + 1, Vector3.Lerp(tail, head, .72f));
+            smokeTrail.SetPosition(SmokeTailSegments + 2, head);
         }
 
         private void EnsureSmokeTrail()
@@ -233,7 +246,7 @@ namespace CandyCruisers
             smokeTrail.useWorldSpace = true;
             Shake.Bind(smokeTrail.transform, PaletteCategory.Missiles);
             smokeTrail.loop = false;
-            smokeTrail.positionCount = 4;
+            smokeTrail.positionCount = SmokeTailSegments + 3;
             smokeTrail.numCapVertices = 4;
             smokeTrail.numCornerVertices = 3;
             smokeTrail.sortingLayerID = visual != null ? visual.sortingLayerID : 0;
@@ -266,7 +279,9 @@ namespace CandyCruisers
             if (!force && tail.Equals(trailKeys[0].color) && head.Equals(trailKeys[1].color)) return;
             trailKeys[0] = new GradientColorKey(tail, 0);
             trailKeys[1] = new GradientColorKey(head, 1);
-            trailGradient.SetKeys(trailKeys, TrailOpacity);
+            trailOpacity[1].alpha = .2f * head.a;
+            trailOpacity[2].alpha = .48f * head.a;
+            trailGradient.SetKeys(trailKeys, trailOpacity);
             smokeTrail.colorGradient = trailGradient;
         }
 

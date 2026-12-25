@@ -239,6 +239,7 @@ namespace CandyCruisers.Editor
                 tongue.RetractionStarted += () => returns++;
                 tongue.TryFire(EnemyColor.Red, 10, magic);
                 tongue.Tick(distance / (magic ? 56 : 14) + .001f, grid);
+                if (!magic) tongue.Tick(.06f, grid);
                 var voice = tongue.GetComponentInChildren<AudioSource>();
                 Check(grid.Model.Count == 0 && tongue.Retracting && returns == 1 &&
                     voice.clip == sounds.GetClip(SoundEffect.TongueWhistle),

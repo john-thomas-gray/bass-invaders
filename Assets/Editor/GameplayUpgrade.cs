@@ -157,35 +157,11 @@ namespace CandyCruisers.Editor
 
         private static void CreatePlayer(EnemyGrid grid)
         {
-            // Simple replaceable sprite geometry for the control prototype.
-            const string spritePath = "Assets/Art/PlayerPlaceholder.png";
-            var texture = new Texture2D(64, 64, TextureFormat.RGBA32, false);
-            for (int y = 0; y < 64; y++)
-            for (int x = 0; x < 64; x++)
-            {
-                float radius = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(32, 32));
-                texture.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(32 - radius)));
-            }
-            texture.Apply();
-            File.WriteAllBytes(spritePath, texture.EncodeToPNG());
-            Object.DestroyImmediate(texture);
-            AssetDatabase.ImportAsset(spritePath);
-            var importer = (TextureImporter)AssetImporter.GetAtPath(spritePath);
-            importer.textureType = TextureImporterType.Sprite;
-            importer.spritePixelsPerUnit = 64;
-            importer.alphaIsTransparency = true;
-            importer.mipmapEnabled = false;
-            importer.SaveAndReimport();
-            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(spritePath);
-
             var player = new GameObject("Player", typeof(PlayerMovement));
             player.transform.position = new Vector3(0, -4.6f, 0);
-            var body = Part(player.transform, "Body", sprite, Vector3.zero, new Vector3(0.64f, 0.46f, 1), GamePalette.Get(EnemyColor.Blue), 20);
-            foreach (float x in new[] { -0.17f, 0.17f })
-            {
-                Part(player.transform, "Eye", sprite, new Vector3(x, 0.16f, 0), Vector3.one * 0.21f, Color.white, 21);
-                Part(player.transform, "Pupil", sprite, new Vector3(x, 0.20f, 0), Vector3.one * 0.085f, new Color(0.06f, 0.08f, 0.1f), 22);
-            }
+            var body = new GameObject("Body", typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
+            body.transform.SetParent(player.transform, false);
+            AddBumbusArtwork(body);
             var mouth = new GameObject("Tongue", typeof(LineRenderer), typeof(TongueShot));
             mouth.transform.SetParent(player.transform, false);
             mouth.transform.localPosition = new Vector3(0, 0.2f, 0);
@@ -201,19 +177,43 @@ namespace CandyCruisers.Editor
             line.sortingOrder = 19;
             line.enabled = false;
             player.GetComponent<PlayerMovement>().Configure(grid, mouth.GetComponent<TongueShot>(), body);
+            VisualUpgrade.Upgrade(player);
+            player.AddComponent<PlayerShootingAnimation>();
+            // Match the saved gameplay bounds independently of the taller artwork.
+            var visuals = new SerializedObject(player.GetComponent<CharacterVisuals>());
+            visuals.FindProperty("hitBounds").boundsValue = new Bounds(Vector3.zero, new Vector3(.64f, .46f, .2f));
+            visuals.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        private static SpriteRenderer Part(Transform parent, string name, Sprite sprite, Vector3 position, Vector3 scale, Color color, int order)
+        internal static PlayerArtwork AddBumbusArtwork(SpriteRenderer body, PlayerArtwork.Style style = PlayerArtwork.Style.Bumbus16)
         {
-            var part = new GameObject(name, typeof(SpriteRenderer));
-            part.transform.SetParent(parent, false);
-            part.transform.localPosition = position;
-            part.transform.localScale = scale;
-            var renderer = part.GetComponent<SpriteRenderer>();
-            renderer.sprite = sprite;
-            renderer.color = color;
-            renderer.sortingOrder = order;
-            return renderer;
+            PlayerArtwork.Parts LoadParts(string prefix) => new PlayerArtwork.Parts
+            {
+                Body = AssetDatabase.LoadAssetAtPath<Sprite>($"Assets/Art/{prefix}Body.png"),
+                Eye = AssetDatabase.LoadAssetAtPath<Sprite>($"Assets/Art/{prefix}Eye.png"),
+                Pupil = AssetDatabase.LoadAssetAtPath<Sprite>($"Assets/Art/{prefix}Pupil.png")
+            };
+            var artwork = body.GetComponentInParent<PlayerMovement>().gameObject.AddComponent<PlayerArtwork>();
+            artwork.Bumbus16 = LoadParts("Bumbus16");
+            artwork.Bumbus32 = LoadParts("Bumbus");
+            artwork.Original = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/PlayerPlaceholder.png");
+            body.color = GamePalette.Get(EnemyColor.Blue);
+            body.sortingOrder = 20;
+            foreach (int side in new[] { -1, 1 })
+            {
+                Part("Eye", side, 21);
+                Part("Pupil", side, 22);
+            }
+            artwork.SetParts(body, style);
+            return artwork;
+
+            void Part(string name, int side, int order)
+            {
+                var part = new GameObject(name, typeof(SpriteRenderer));
+                part.transform.SetParent(body.transform.parent, false);
+                part.transform.localPosition = Vector3.right * side;
+                part.GetComponent<SpriteRenderer>().sortingOrder = order;
+            }
         }
     }
 }

@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace CandyCruisers
 {
-    // Deform the placeholder silhouette, never the actor transform or its collision bounds.
+    // Bend the authored pixel rows, leaving the actor and its collision bounds alone.
     [DefaultExecutionOrder(100)]
     public sealed class PlayerSlimeVisual : MonoBehaviour
     {
@@ -10,19 +10,22 @@ namespace CandyCruisers
         private Transform[] face;
         private Vector3[] facePositions;
         private float[] faceHeights;
-        private Vector3[] pupilOffsets;
+        private float[] pupilTravel;
         private Transform visualRoot;
         private bool hasPupils;
         private Vector2 gazeDirection = Vector2.up;
         public EnemyMissile GazeTarget { get; private set; }
         public const float GazeResponse = 10;
-        private readonly Color32[] pixels = new Color32[128 * 128];
+        private Color32[] sourcePixels, pixels;
+        // A death snapshot can still reference the previous sprite after a switch.
+        private readonly System.Collections.Generic.Dictionary<Sprite, Sprite> animated = new();
+        private bool smooth;
         private float lastDrawnLean = float.NaN;
         private Vector3 previousPosition;
         private float lean, velocity;
         private Sprite sprite;
         private Texture2D texture;
-        public Sprite PlaceholderSprite => sprite;
+        internal Sprite AnimatedSprite => sprite;
 
         public Vector3 DefaultPupilPosition(Transform pupil)
         {
@@ -50,24 +53,53 @@ namespace CandyCruisers
         }
 
         public static float OpposingLean(float horizontalSpeed) => Mathf.Clamp(horizontalSpeed * 2.5f, -18, 18);
-        public static float JellyOffset(float height, float leanDegrees) =>
-            -Mathf.Clamp(leanDegrees, -24, 24) / 18 * .28f * Mathf.Pow(Mathf.Clamp01(height), 2);
+        public static float JellyOffset(float height, float leanDegrees, bool smooth = false)
+        {
+            // Bumbus has straight sides below the eyes. Keep those full-width rows in frame.
+            float t = smooth ? Mathf.Clamp01(height) : Mathf.InverseLerp(.45f, 1, height);
+            return -Mathf.Clamp(leanDegrees, -24, 24) / 18 * .28f * t * t;
+        }
 
-        public void Configure(CharacterVisuals art)
+        internal float FaceOffset(float height, float degrees) => JellyOffset(height, degrees, smooth);
+
+        public void Configure(CharacterVisuals art, bool originalDome = false)
         {
             if (art.Body == null || art.Body.sprite == null || art.Root == transform) return;
             var original = art.Body.sprite;
-            const int size = 128;
-            texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "Slime dome", filterMode = FilterMode.Bilinear };
-            sprite = Sprite.Create(texture, new Rect(0, 0, size, size), Vector2.one * .5f,
-                size / original.bounds.size.x, 0, SpriteMeshType.FullRect);
-            sprite.name = "Flat-bottom slime placeholder";
-            art.Body.sprite = sprite;
+            if (original == sprite) return;
             body = art.Body;
+            smooth = originalDome;
+            hasPupils = false;
+            lastDrawnLean = float.NaN;
+            sprite = null;
+            texture = null;
+            var rect = original.rect;
+            if (smooth || original.texture.isReadable && rect.height > 1)
+            {
+                if (!animated.TryGetValue(original, out sprite))
+                {
+                    var surface = CreateBodyTexture(original, smooth);
+                    var size = new Vector2(surface.width, surface.height);
+                    sprite = Sprite.Create(surface, new Rect(Vector2.zero, size), original.pivot / rect.size,
+                        smooth ? size.x : original.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+                    sprite.name = surface.name;
+                    animated.Add(original, sprite);
+                }
+                texture = sprite.texture;
+                if (!smooth)
+                {
+                    var source = original.texture.GetPixels((int)rect.x, (int)rect.y, (int)rect.width, (int)rect.height);
+                    sourcePixels = System.Array.ConvertAll(source, color => (Color32)color);
+                }
+                pixels = new Color32[texture.width * texture.height];
+                body.sprite = sprite;
+            }
             var features = new System.Collections.Generic.List<Transform>();
             foreach (var part in art.Root.GetComponentsInChildren<SpriteRenderer>())
             {
-                if (part == body || art.GetComponent<PlayerShockVisual>()?.OwnsSprite(part) == true) continue;
+                if (part == body || art.GetComponent<PlayerShockVisual>()?.OwnsSprite(part) == true ||
+                    art.GetComponent<PlayerShootingAnimation>()?.OwnsSprite(part) == true) continue;
+                art.BindPlayerFeature(part);
                 bool followsAnotherFeature = false;
                 for (var parent = part.transform.parent; parent != null && parent != art.Root; parent = parent.parent)
                     if (parent.GetComponent<SpriteRenderer>() != null && parent != body.transform)
@@ -77,13 +109,13 @@ namespace CandyCruisers
             face = features.ToArray();
             facePositions = new Vector3[face.Length];
             faceHeights = new float[face.Length];
-            pupilOffsets = new Vector3[face.Length];
+            pupilTravel = new float[face.Length];
+            if (visualRoot == null) gazeDirection = art.Root.up;
             visualRoot = art.Root;
-            gazeDirection = visualRoot.up;
             for (int i = 0; i < face.Length; i++)
             {
                 facePositions[i] = face[i].localPosition;
-                faceHeights[i] = (body.transform.InverseTransformPoint(face[i].position).y - sprite.bounds.min.y) / sprite.bounds.size.y;
+                faceHeights[i] = (body.transform.InverseTransformPoint(face[i].position).y - original.bounds.min.y) / original.bounds.size.y;
                 if (face[i].name != "Pupil") continue;
                 Transform eye = null;
                 float nearest = float.PositiveInfinity;
@@ -94,7 +126,10 @@ namespace CandyCruisers
                     eye = feature; nearest = distance;
                 }
                 if (eye == null) continue;
-                pupilOffsets[i] = face[i].localPosition - face[i].parent.InverseTransformPoint(eye.position);
+                // Both halves of the eye travel together even at maximum lean.
+                faceHeights[i] = (body.transform.InverseTransformPoint(eye.position).y - original.bounds.min.y) / original.bounds.size.y;
+                // Keep the authored horizontal alignment while looking around.
+                pupilTravel[i] = face[i].localPosition.y - face[i].parent.InverseTransformPoint(eye.position).y;
                 hasPupils = true;
             }
             RenderJelly();
@@ -163,32 +198,60 @@ namespace CandyCruisers
 
         private void RenderJelly()
         {
-            if (float.IsNaN(lastDrawnLean) || Mathf.Abs(lastDrawnLean - lean) >= .002f)
+            if (texture != null && (float.IsNaN(lastDrawnLean) || Mathf.Abs(lastDrawnLean - lean) >= .002f))
             {
                 lastDrawnLean = lean;
-                PaintDome(pixels, 128, lean);
-                texture.SetPixels32(pixels);
-                texture.Apply(false);
+                PaintBody(texture, lean);
             }
             for (int i = 0; i < face.Length; i++)
             {
                 if (face[i] == null) continue;
                 var displacement = body.transform.TransformVector(Vector3.right *
-                    (JellyOffset(faceHeights[i], lean) * sprite.bounds.size.x * .5f));
+                    (texture != null ? FaceOffset(faceHeights[i], lean) * sprite.bounds.size.x * .5f : 0));
                 face[i].localPosition = facePositions[i] + face[i].parent.InverseTransformVector(displacement);
-                if (pupilOffsets[i].sqrMagnitude > 0)
-                    face[i].localPosition += face[i].parent.InverseTransformDirection(gazeDirection) * pupilOffsets[i].magnitude - pupilOffsets[i];
+                if (pupilTravel[i] > 0)
+                    face[i].localPosition += (face[i].parent.InverseTransformDirection(gazeDirection) - Vector3.up) * pupilTravel[i];
             }
         }
 
-        public static void PaintDome(Color32[] pixels, int size, float lean)
+        internal static Texture2D CreateBodyTexture(Sprite source, bool originalDome = false) =>
+            new Texture2D(originalDome ? 128 : (int)source.rect.width, originalDome ? 128 : (int)source.rect.height,
+                TextureFormat.RGBA32, false)
+            {
+                name = originalDome ? "Original" : source.name, filterMode = source.texture.filterMode, wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.DontSave
+            };
+
+        internal void PaintBody(Texture2D target, float degrees)
+        {
+            // The player and spare lives each own a texture, but always start from the same resting pixels.
+            int width = target.width, height = target.height;
+            if (smooth) PaintDome(pixels, width, degrees);
+            else PaintRows(width, height, degrees);
+            target.SetPixels32(pixels);
+            target.Apply(false);
+        }
+
+        private void PaintRows(int width, int height, float degrees)
+        {
+            System.Array.Clear(pixels, 0, pixels.Length);
+            for (int y = 0; y < height; y++)
+            {
+                int shift = Mathf.RoundToInt(JellyOffset((float)y / (height - 1), degrees) * width * .5f);
+                int row = y * width;
+                System.Array.Copy(sourcePixels, row + Mathf.Max(0, -shift), pixels, row + Mathf.Max(0, shift),
+                    width - Mathf.Abs(shift));
+            }
+        }
+
+        private static void PaintDome(Color32[] pixels, int size, float lean)
         {
             for (int y = 0; y < size; y++)
             {
                 float height = (float)y / (size - 1);
                 float halfWidth = Mathf.Sqrt(Mathf.Max(0, 1 - height * height)) *
                     Mathf.Lerp(.91f, 1, Mathf.Clamp01(height * 12));
-                float offset = JellyOffset(height, lean);
+                float offset = JellyOffset(height, lean, true);
                 for (int x = 0; x < size; x++)
                 {
                     float px = (x + .5f) / size * 2 - 1;
@@ -200,15 +263,12 @@ namespace CandyCruisers
 
         private void OnDestroy()
         {
-            if (Application.isPlaying)
+            foreach (var frame in animated.Values)
             {
-                if (sprite != null) Destroy(sprite);
-                if (texture != null) Destroy(texture);
-            }
-            else
-            {
-                if (sprite != null) DestroyImmediate(sprite);
-                if (texture != null) DestroyImmediate(texture);
+                if (frame == null) continue;
+                var surface = frame.texture;
+                if (Application.isPlaying) { Destroy(frame); Destroy(surface); }
+                else { DestroyImmediate(frame); DestroyImmediate(surface); }
             }
         }
     }

@@ -42,6 +42,7 @@ namespace CandyCruisers.Editor
         {
             MenuBacklightChecks.Run();
             PlayerSlimeChecks.Run();
+            PlayerShootingChecks.Run();
             var menuKeys = (KeyCode[])typeof(MenuInput).GetField("MenuKeys",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null);
             Check(menuKeys.Contains(KeyCode.Space), "Menu input polls Space");

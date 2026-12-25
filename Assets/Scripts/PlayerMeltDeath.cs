@@ -37,6 +37,7 @@ namespace CandyCruisers
         private const float MorphCircleRadius = .85f;
         private readonly Color32[] morphPixels = new Color32[TextureSize * TextureSize];
         private readonly Color32[] puddlePixels = new Color32[TextureSize * TextureSize];
+        private Vector2[] bodyEdges;
         private float lastMorph = float.NaN;
         private float lastPuddleMorph = float.NaN;
         private float lastPointMorph = float.NaN;
@@ -54,6 +55,7 @@ namespace CandyCruisers
             melt.width = source.bounds.size.x;
             melt.height = source.bounds.size.y;
             melt.bodyTint = source.color;
+            melt.CaptureBodyEdges(source.sprite);
             melt.crossSprite = melt.MakeSprite(true, out melt.crossTexture);
             melt.puddleSprite = melt.MakeSprite(false, out melt.puddleTexture);
             foreach (var original in sources)
@@ -157,7 +159,7 @@ namespace CandyCruisers
             puddle.transform.localPosition = new Vector3(center, floor + silhouetteHeight * .5f, 0);
             puddle.transform.localScale = new Vector3(silhouetteWidth, silhouetteHeight, 1);
             var tint = Color.Lerp(bodyTint, Color.white, whitening);
-            tint.a *= fade;
+            tint.a = bodyTint.a * fade;
             puddle.color = tint;
         }
 
@@ -212,6 +214,23 @@ namespace CandyCruisers
             crossTexture.Apply(false);
         }
 
+        private void CaptureBodyEdges(Sprite sprite)
+        {
+            // Each Bumbus row is one solid span. Start the melt from that exact pose, including lean.
+            if (sprite == null || !sprite.texture.isReadable) return;
+            var rect = sprite.rect;
+            int width = (int)rect.width;
+            bodyEdges = new Vector2[(int)rect.height];
+            for (int y = 0; y < bodyEdges.Length; y++)
+            {
+                int left = 0, right = width;
+                int row = (int)rect.y + y;
+                while (left < right && sprite.texture.GetPixel((int)rect.x + left, row).a < .5f) left++;
+                while (right > left && sprite.texture.GetPixel((int)rect.x + right - 1, row).a < .5f) right--;
+                bodyEdges[y] = new Vector2(2f * left / width - 1, 2f * right / width - 1);
+            }
+        }
+
         private void PaintPuddleMorph(float progress, float point)
         {
             if (!float.IsNaN(lastPuddleMorph) && Mathf.Abs(lastPuddleMorph - progress) < .001f &&
@@ -222,15 +241,18 @@ namespace CandyCruisers
             for (int x = 0; x < TextureSize; x++)
             {
                 float px = (x + .5f) / TextureSize * 2 - 1, py = (y + .5f) / TextureSize * 2 - 1;
-                float h = (py + 1) * .5f;
-                float dome = Mathf.Sqrt(Mathf.Max(0, 1 - h * h)) * Mathf.Lerp(.91f, 1, Mathf.Clamp01(h * 12)) - Mathf.Abs(px);
                 float radius = Mathf.Sqrt(px * px + py * py);
                 float angle = Mathf.Atan2(py, px);
                 float blob = .85f + .07f * Mathf.Sin(angle * 3 + .8f) + .04f * Mathf.Cos(angle * 5) - radius;
                 float qx = Mathf.Abs(px) - .8f, qy = Mathf.Abs(py) - .68f;
                 float line = .18f - Mathf.Sqrt(Mathf.Max(0, qx) * Mathf.Max(0, qx) + Mathf.Max(0, qy) * Mathf.Max(0, qy))
                     - Mathf.Min(Mathf.Max(qx, qy), 0);
-                float edge = Mathf.Lerp(dome, blob, Mathf.SmoothStep(0, 1, progress / .6f));
+                float edge = blob;
+                if (bodyEdges != null && progress < .6f)
+                {
+                    var row = bodyEdges[(int)((y + .5f) * bodyEdges.Length / TextureSize)];
+                    edge = Mathf.Lerp(Mathf.Min(px - row.x, row.y - px), blob, Mathf.SmoothStep(0, 1, progress / .6f));
+                }
                 edge = Mathf.Lerp(edge, line, Mathf.SmoothStep(0, 1, (progress - .3f) / .7f));
                 edge = Mathf.Lerp(edge, .86f - radius, point);
                 puddlePixels[y * TextureSize + x] = new Color32(255, 255, 255,

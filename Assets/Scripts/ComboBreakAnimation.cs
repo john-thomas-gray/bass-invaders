@@ -67,13 +67,13 @@ namespace CandyCruisers
             style.fontSize = Mathf.RoundToInt(fontSize * rect.height / resting.height);
             var previous = GUI.color;
             var tint = liveTint ?? Tint;
-            tint.a = opacity * Opacity;
+            tint.a *= opacity * Opacity;
             GUI.color = tint;
             if (Age < SplitStart)
             {
                 var matrix = GUI.matrix;
                 GUI.matrix = MagicPowerPresentation.ElementMatrix(matrix, rect, textGrowthScale);
-                GUI.Label(rect, text, style);
+                PaletteGui.PaintLabel(rect, text, style);
                 GUI.matrix = matrix;
             }
             else
@@ -93,10 +93,10 @@ namespace CandyCruisers
             var to = new Vector2(rect.xMax + rect.width * .2f, rect.y + rect.height * .248f);
             var delta = to - from;
             GUIUtility.RotateAroundPivot(Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg, from);
-            GUI.color = new Color(1, 1, 1, opacity * SlashOpacity);
+            GUI.color = GamePalette.Tint(new Color(1, 1, 1, opacity * SlashOpacity), PaletteCategory.Text);
             float thickness = Mathf.Max(2, rect.height * .035f);
             var slash = new Rect(from.x, from.y - thickness / 2, delta.magnitude * SlashProgress, thickness);
-            GUI.DrawTexture(slash, Texture2D.whiteTexture);
+            PaletteGui.Fill(slash, PaletteCategory.Text);
             GUI.matrix = previous;
         }
 

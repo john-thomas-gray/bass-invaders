@@ -122,6 +122,7 @@ namespace CandyCruisers.Editor
                 });
 
                 CheckPortalChannel();
+                CheckPortalDestinations();
                 CheckSummonColorTiming();
                 CheckPortalColorFade();
                 YellowTransformationChecks.RunHostRules();
@@ -326,6 +327,91 @@ namespace CandyCruisers.Editor
                 portal.Tick(.2f);
                 Check(!portal.gameObject.activeSelf, "Dispersed portal cleans up");
             });
+        }
+
+        public static void CheckPortalDestinations()
+        {
+            bool previousOverride = SpawnOverride.Enabled;
+            int previousTypes = SpawnOverride.Types;
+            try
+            {
+                SpawnOverride.Enabled = true;
+                SpawnOverride.Types = 1 << (int)EnemyColor.Red;
+                foreach (bool special in new[] { false, true })
+                foreach (int seed in new[] { 0, 27, 83 })
+                    SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+                    {
+                        UnityEngine.Random.InitState(seed);
+                        var sources = new[] { Add(grid, EnemyColor.Purple, 2, 1), Add(grid, EnemyColor.Purple, 3, 1) };
+                        if (special)
+                        {
+                            Add(grid, EnemyColor.Purple, 2, 2);
+                            grid.RefreshSpecials();
+                        }
+                        var spawner = grid.GetComponent<EnemyRowSpawner>();
+                        var cells = spawner.SummonCandidates(grid.Model, special).Values.SelectMany(gaps => gaps).Distinct().ToArray();
+                        Check(cells.Length > 1 && sources.All(source => source.IsSpecial == special),
+                            "Portal overlap fixture has multiple gaps and the requested caster tier");
+                        var portals = new System.Collections.Generic.List<SummonPortal>();
+                        for (int i = 0; i < cells.Length; i++)
+                        {
+                            var portal = spawner.BeginSummon(sources[i % sources.Length]);
+                            Check(portal != null && portal.IsValid && portals.All(existing => existing.Cell != portal.Cell),
+                                "Concurrent casters always choose distinct empty portal destinations");
+                            portals.Add(portal);
+                        }
+                        Check(spawner.BeginSummon(sources[0]) == null && spawner.TrySummon(sources[1]) == null,
+                            "Summoning stops when every eligible gap already contains a portal");
+                        Check(grid.Fleet.PendingSpawnCount == 0 && grid.Model.TryShiftColumns(1),
+                            "Purple portal placement leaves fleet reservations and column rebasing unchanged");
+                        Check(portals.Select(portal => portal.Cell).Distinct().Count() == cells.Length && portals.All(portal => portal.IsValid) &&
+                            spawner.BeginSummon(sources[0]) == null,
+                            "Rebased portals continue to exclude their shifted destinations");
+
+                        var first = portals[0];
+                        var summoned = spawner.CompleteSummon(first);
+                        Check(summoned != null && first.Dispersing && portals.Skip(1).All(portal => portal.IsValid),
+                            "A portal can materialize its own enemy without cancelling other casters");
+                        Remove(grid, summoned);
+                        Check(spawner.BeginSummon(sources[0]) == null,
+                            "A completed portal still excludes its destination while visibly dispersing");
+                        first.Tick(.36f);
+                        var replacement = spawner.BeginSummon(sources[0]);
+                        Check(replacement != null && replacement.Cell == first.Cell,
+                            "A destination becomes available after its previous portal disappears");
+                        replacement.Disperse();
+                        Check(spawner.BeginSummon(sources[1]) == null,
+                            "A cancelled portal also excludes its destination throughout dispersal");
+                        replacement.Tick(.36f);
+                        replacement = spawner.BeginSummon(sources[1]);
+                        Check(replacement != null && replacement.IsValid && replacement.Cell == first.Cell,
+                            "A cancelled portal releases its destination after dispersal");
+                        UnityEngine.Object.DestroyImmediate(replacement.gameObject);
+                        Check(spawner.BeginSummon(sources[0]) != null,
+                            "Destroying a portal leaves no stale destination exclusion");
+                    });
+                foreach (bool dispersing in new[] { false, true })
+                    SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+                    {
+                        var source = Add(grid, EnemyColor.Purple, 2, 1);
+                        var spawner = grid.GetComponent<EnemyRowSpawner>();
+                        var portal = spawner.BeginSummon(source);
+                        if (portal.Cell.y != 0) portal = spawner.BeginSummon(source);
+                        Check(portal != null && portal.Cell == new Vector2Int(2, 0), "A Purple portal occupies the incoming row");
+                        if (dispersing) portal.Disperse();
+                        Check(spawner.TryAdvance(), "An incoming row can start while a Purple portal occupies its destination");
+                        var visible = grid.GetComponentsInChildren<SummonPortal>();
+                        Check(visible.Select(item => item.Cell).Distinct().Count() == visible.Length,
+                            "Incoming row portals never overlap active or dispersing Purple portals");
+                        Check(grid.Fleet.PendingSpawnCount == spawner.CurrentRowWidth,
+                            "Replacing an old portal preserves every incoming row reservation");
+                        grid.Formation.FinishFormationMotion();
+                        Check(grid.Model.Count == spawner.CurrentRowWidth + 1,
+                            "Replacing an old portal preserves every incoming enemy");
+                    });
+            }
+            finally { SpawnOverride.Enabled = previousOverride; SpawnOverride.Types = previousTypes; }
+            Debug.Log("Portal destination checks passed: concurrent regular and special casters, exhausted gaps, rebasing, completion, cancellation and cleanup.");
         }
 
         private static bool PortalTintMatches(Color a, Color b) =>

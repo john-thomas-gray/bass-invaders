@@ -8,8 +8,8 @@ namespace CandyCruisers
     public enum PaletteCategory
     {
         Original = -1,
-        Enemy, Player, Border, Menu, Background, Shields, Missiles, Text,
-        PlayerShot, Particles, Abilities, ColorBars, LifeIndicators
+        Enemy, Player, Border, Menu, Background, RegularShields, Missiles, Text,
+        PlayerShot, Particles, Abilities, ColorBars, LifeIndicators, SpecialShields, Warp
     }
 
     // Interpolate the two displayed colors, so transitions reach the same endpoints
@@ -41,6 +41,8 @@ namespace CandyCruisers
 
         // Load on the first tint request, since Colors can be queried during serialization.
         private static readonly Color[,] AdjustedColors = new Color[Categories.Count, Colors.Count];
+        private static readonly PaletteGrade[] Grades = new PaletteGrade[Categories.Count];
+        private static bool anyBloom;
         private static readonly Color[,] FlickeringColors = new Color[Categories.Count, Colors.Count];
         private static readonly Vector2[] FlickerSamples = new Vector2[Categories.Count];
         private static readonly int[] FlickerFrames = new int[Categories.Count];
@@ -80,11 +82,17 @@ namespace CandyCruisers
             Array.Fill(FlickerFrames, -1);
             Array.Fill(SquashFrames, -1);
             shakeFrame = -1;
+            anyBloom = false;
             foreach (var category in Categories)
-            foreach (var key in Colors)
             {
-                var original = GetBaseColor(key);
-                AdjustedColors[(int)category, (int)key] = settings != null ? settings.Adjust(original, category) : original;
+                int index = (int)category;
+                Grades[index] = settings != null ? settings.Grade(category) : default;
+                anyBloom |= Grades[index].Bloom > 0;
+                foreach (var key in Colors)
+                {
+                    var original = GetBaseColor(key);
+                    AdjustedColors[index, (int)key] = settings != null ? Grades[index].Apply(original, (int)key) : original;
+                }
             }
         }
 
@@ -115,8 +123,23 @@ namespace CandyCruisers
         {
             if (category == PaletteCategory.Original) return original;
             EnsurePalette();
-            return settings != null ? settings.Adjust(original, category) : original;
+            return settings != null ? Grades[(int)category].Apply(original) : original;
         }
+
+        // For visuals that set an animated alpha after computing their palette tint.
+        public static float Opacity(PaletteCategory category)
+        {
+            EnsurePalette();
+            return category == PaletteCategory.Original || settings == null ? 1 : Grades[(int)category].Opacity;
+        }
+
+        public static float Bloom(PaletteCategory category)
+        {
+            EnsurePalette();
+            return category == PaletteCategory.Original ? 0 : Grades[(int)category].Bloom;
+        }
+
+        internal static bool AnyBloom { get { EnsurePalette(); return anyBloom; } }
 
         internal static bool FlickerActive(PaletteCategory category)
         {

@@ -24,14 +24,16 @@ namespace CandyCruisers
         private static Vector3 ToGuiPoint(Vector3 point) => point / GuiScale;
         private static Vector2 FlipGuiY(Vector2 point) => new Vector2(point.x, GuiHeight - point.y);
 
-        public Color ProgressBarColor => Player != null ? Player.Combat.AccentFor(PaletteCategory.ColorBars) : Color.gray;
+        public Color ProgressBarColor => Player != null ? Player.Combat.AccentFor(PaletteCategory.ColorBars) :
+            GamePalette.Tint(Color.gray, PaletteCategory.ColorBars);
         public const float ComboMilestoneAnimationSeconds = 1.1f;
         public const float ComboMilestonePulseSeconds = .45f;
         private int observedComboStreak;
         private int comboMilestoneMultiplier;
         private float comboMilestoneElapsed = ComboMilestoneAnimationSeconds;
         public ComboBreakAnimation ComboBreak { get; } = new ComboBreakAnimation();
-        public Color GameplayTextColor => Player != null ? Player.Combat.AccentFor(PaletteCategory.Text) : Color.gray;
+        public Color GameplayTextColor => Player != null ? Player.Combat.AccentFor(PaletteCategory.Text) :
+            GamePalette.Tint(Color.gray, PaletteCategory.Text);
         public Color ComboColor => GameplayTextColor;
         public string ComboText => "x" + Progress.ComboMultiplier;
         public const float GameplayTextMaxPulseScale = 1.08f;
@@ -92,10 +94,11 @@ namespace CandyCruisers
                 GUIUtility.ScaleAroundPivot(squash * pulse, rect.center);
                 GUI.matrix = MagicPowerPresentation.ElementMatrix(GUI.matrix, GameplayLabelBounds(rect, text, style), MagicTextGrowthScale);
             }
+            opacity *= tint.a;
             GUI.color = new Color(0, 0, 0, .7f * opacity);
             GUI.Label(new Rect(rect.x + 1, rect.y + 1, rect.width, rect.height), text, style);
             GUI.color = new Color(tint.r, tint.g, tint.b, opacity);
-            GUI.Label(rect, text, style);
+            PaletteGui.PaintLabel(rect, text, style);
             GUI.color = previousColor;
             GUI.matrix = previousMatrix;
         }
@@ -145,13 +148,29 @@ namespace CandyCruisers
             return ColorClearBarSlotRect(row.x, row.y, row.width, colors.Count, index);
         }
         public Rect DisplayedColorClearBarRect(EnemyColor color, Rect resting, float beat, int slot,
-            float peakScale = FullSetCelebration.DefaultPeakScale)
+            float peakScale = FullSetCelebration.DefaultPeakScale) =>
+            DisplayedColorClearBarRect(color, resting, beat, slot, out _, peakScale);
+
+        public Rect DisplayedColorClearBarRect(EnemyColor color, Rect resting, float beat, int slot,
+            out float shakeStrength, float peakScale = FullSetCelebration.DefaultPeakScale)
         {
-            if (!Grid.HasColorClearBar(color) && LostBarAnimation.Active && LostBarAnimation.Visible(color))
-                return LostBarAnimation.Present(color, resting);
-            if (ClearCelebration.Active && !ClearCelebration.Waiting) return ClearCelebration.Present(color, resting, peakScale);
-            return clearBarAnimation.IsActive(color) ? clearBarAnimation.Present(color, resting, peakScale) :
-                ColorClearBarLevelRect(resting, beat, slot);
+            var celebration = !Grid.HasColorClearBar(color) && LostBarAnimation.Active && LostBarAnimation.Visible(color)
+                ? LostBarAnimation : ClearCelebration;
+            Rect bar;
+            if (celebration.Active && !celebration.Waiting)
+            {
+                bar = celebration.Present(color, resting, peakScale);
+                if (celebration.SimultaneousPowerDown) peakScale = FullSetCelebration.PowerDownPeakScale;
+            }
+            else if (clearBarAnimation.IsActive(color)) bar = clearBarAnimation.Present(color, resting, peakScale);
+            else
+            {
+                shakeStrength = 0;
+                return ColorClearBarLevelRect(resting, beat, slot);
+            }
+            // Follow this bar's own rise and fall, before palette squash or screen scaling.
+            shakeStrength = Mathf.InverseLerp(resting.height, resting.height * peakScale, bar.height);
+            return bar;
         }
         public FullSetCelebration LostBarAnimation { get; } = new FullSetCelebration();
 
@@ -285,8 +304,8 @@ namespace CandyCruisers
             if (session.Menu.Arriving) GUI.Box(pause, "", GUI.skin.button);
             else if (GUI.Button(pause, new GUIContent("", "Pause (P)"))) session.Pause();
             GUI.color = GamePalette.Tint(new Color(1, 1, 1, opacity), PaletteCategory.Menu);
-            GUI.DrawTexture(new Rect(pause.x + 8, pause.y + 13, 4, 18), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(pause.x + 15, pause.y + 13, 4, 18), Texture2D.whiteTexture);
+            PaletteGui.Fill(new Rect(pause.x + 8, pause.y + 13, 4, 18), PaletteCategory.Menu);
+            PaletteGui.Fill(new Rect(pause.x + 15, pause.y + 13, 4, 18), PaletteCategory.Menu);
             GUI.matrix = previousMatrix;
             GUI.color = new Color(1, 1, 1, opacity);
             var hint = new Rect(pause.x + 22, pause.y + 12, 25, 22);
@@ -328,7 +347,7 @@ namespace CandyCruisers
             if (rect.width <= 0 || rect.height <= 0) return;
             int active = Music != null && Music.Source.clip != null ? Music.CurrentBeatInMeasure : 0;
             var previous = GUI.color;
-            GUI.color = new Color(0, 0, 0, session.Menu.GameplayOpacity);
+            GUI.color = new Color(0, 0, 0, session.Menu.GameplayOpacity * GamePalette.Opacity(PaletteCategory.Text));
             GUI.DrawTexture(PaletteGui.Shift(rect, PaletteCategory.Text), Texture2D.whiteTexture);
             var caption = new GUIStyle(GUI.skin.label) { fontSize = 8, alignment = TextAnchor.MiddleLeft };
             caption.normal.textColor = GamePalette.Tint(new Color(.65f, .7f, .75f), PaletteCategory.Text);
@@ -355,7 +374,7 @@ namespace CandyCruisers
         {
             if (rect.width <= 0 || rect.height <= 0) return;
             var previous = GUI.color;
-            GUI.color = new Color(0, 0, 0, session.Menu.GameplayOpacity);
+            GUI.color = new Color(0, 0, 0, session.Menu.GameplayOpacity * GamePalette.Opacity(PaletteCategory.Text));
             GUI.DrawTexture(PaletteGui.Shift(rect, PaletteCategory.Text), Texture2D.whiteTexture);
             GUI.color = new Color(1, 1, 1, session.Menu.GameplayOpacity);
             var caption = new GUIStyle(GUI.skin.label) { fontSize = 8, alignment = TextAnchor.MiddleLeft };
@@ -478,6 +497,7 @@ namespace CandyCruisers
         public static Color ColorClearBarTint(EnemyColor color, bool powered, float opacity = 1)
         {
             var source = GamePalette.StaticColor(color, PaletteCategory.ColorBars);
+            opacity *= source.a;
             var tint = powered ? new Color(source.r, source.g, source.b, .95f * opacity) :
                 new Color(Mathf.Lerp(.08f, source.r, .42f), Mathf.Lerp(.1f, source.g, .42f),
                     Mathf.Lerp(.12f, source.b, .42f), .28f * opacity);
@@ -541,25 +561,22 @@ namespace CandyCruisers
             float beat = Music != null ? Music.BeatPosition : Time.time / FullSetCelebration.StepDuration;
             float pulse = GameplayMusicPlayer.BeatPulse(beat);
             var progressBar = new Rect(x, progressY, width, LevelProgressBaseHeight);
-            // Move the whole painted row after slot sizing so bars, glows and outlines stay together.
-            var beforeBars = GUI.matrix;
-            var shift = GamePalette.ShakePixels(PaletteCategory.ColorBars);
-            if (shift != Vector2.zero) GUI.matrix = beforeBars * Matrix4x4.Translate(shift);
             var progressMatrix = GUI.matrix;
             GUIUtility.ScaleAroundPivot(new Vector2(1, MagicTextGrowthScale), progressBar.center);
             var solidBar = SquashBar(LevelProgressSolidRect(progressBar, pulse), x, width);
             GUI.color = GamePalette.Tint(new Color(.3f, .4f, .45f, .7f * opacity), PaletteCategory.ColorBars);
-            GUI.DrawTexture(solidBar, Texture2D.whiteTexture);
+            PaletteGui.Fill(solidBar, PaletteCategory.ColorBars);
             var progressColor = ProgressBarColor;
             progressColor.a *= opacity;
             GUI.color = progressColor;
-            GUI.DrawTexture(LevelProgressFillRect(solidBar, Progress.ActiveLevelProgressFraction), Texture2D.whiteTexture);
+            PaletteGui.Fill(LevelProgressFillRect(solidBar, Progress.ActiveLevelProgressFraction), PaletteCategory.ColorBars);
             GUI.matrix = progressMatrix;
             var activeColors = DisplayedColorClearBarColors;
             IReadOnlyList<EnemyColor> colors = barLayoutAnimation.Active ? barLayoutAnimation.Colors : activeColors;
             float bottom = GuiHeight - ToGuiPoint(camera.WorldToScreenPoint(new Vector3(0, -5.25f, 0))).y;
             var barRow = new Rect(x, bottom, width, 5);
             float peakScale = ColorClearBarPeakScale(camera, Player, GuiHeight);
+            var peakShake = GamePalette.ShakePixels(PaletteCategory.ColorBars);
             for (int barIndex = 0; barIndex < colors.Count; barIndex++)
             {
                 var color = colors[barIndex];
@@ -576,10 +593,12 @@ namespace CandyCruisers
                     continue;
                 }
                 bool transitioning = ClearCelebration.Active && !ClearCelebration.Waiting;
-                var animated = SquashBar(DisplayedColorClearBarRect(color, resting, beat, i, peakScale), x, width);
+                var bar = DisplayedColorClearBarRect(color, resting, beat, i, out float shakeStrength, peakScale);
+                var offset = peakShake * shakeStrength;
+                var animated = SquashBar(bar, x, width, offset);
                 float illumination = ClearCelebration.IlluminationFor(color);
                 bool nextBar = ClearCelebration.IsNextBar(color);
-                if (nextBar) DrawCelebrationBarLightShaft(camera, color, SquashBar(resting, x, width), opacity, illumination);
+                if (nextBar) DrawCelebrationBarLightShaft(camera, color, SquashBar(resting, x, width, offset), opacity, illumination);
                 float drain = losingPower ? LostBarAnimation.PowerDownProgressFor(color) : ClearCelebration.PowerDownProgressFor(color);
                 if (losingPower || transitioning && (ClearCelebration.SimultaneousPowerDown || drain > 0))
                     DrawPoweringDownColorClearBar(color, animated, opacity, drain);
@@ -589,7 +608,6 @@ namespace CandyCruisers
                 if (barIllumination > 0) DrawCelebrationBarIllumination(color, animated, opacity, barIllumination);
                 if (nextBar) DrawCelebrationBarOutline(animated, opacity, illumination);
             }
-            GUI.matrix = beforeBars;
             DrawCombo(header, opacity, beat);
             float halfHeight = header.Lives.height * PlayerLifeIcons.BeatScale(beat) * MagicTextGrowthScale / 2;
             float top = header.Lives.center.y - halfHeight;
@@ -622,12 +640,12 @@ namespace CandyCruisers
                     Vector3 a = bracket.transform.TransformPoint(bracket.GetPosition(i - 1));
                     Vector3 b = bracket.transform.TransformPoint(bracket.GetPosition(i));
                     GameSession.DrawThinLine(FlipGuiY(ToGuiPoint(camera.WorldToScreenPoint(a))) + offset,
-                        FlipGuiY(ToGuiPoint(camera.WorldToScreenPoint(b))) + offset, thickness, color);
+                        FlipGuiY(ToGuiPoint(camera.WorldToScreenPoint(b))) + offset, thickness, color, PaletteCategory.Border);
                 }
             }
         }
 
-        private static Rect SquashBar(Rect rect, float x, float width)
+        private static Rect SquashBar(Rect rect, float x, float width, Vector2 offset = default)
         {
             // Keep adjacent colors distinct and the progress fraction accurate even at maximum width.
             var scale = GamePalette.SquashScale(PaletteCategory.ColorBars);
@@ -640,6 +658,7 @@ namespace CandyCruisers
             }
             rect.width = Mathf.Min(rect.width, width);
             rect.x = Mathf.Clamp(rect.x, x, x + width - rect.width);
+            rect.position += offset;
             return rect;
         }
 
@@ -650,13 +669,14 @@ namespace CandyCruisers
             GUI.color = shadow;
             GUI.DrawTexture(new Rect(resting.x, resting.y + 1, resting.width, resting.height), Texture2D.whiteTexture);
             GUI.color = ColorClearBarTint(color, false, opacity);
-            GUI.DrawTexture(resting, Texture2D.whiteTexture);
+            PaletteGui.Fill(resting, PaletteCategory.ColorBars);
         }
 
         private static void DrawPoweredColorClearBar(EnemyColor color, Rect level, float opacity, float beatPosition, int slot)
         {
             float pulse = ColorClearBarMusicLevel(beatPosition, slot);
             var tint = ColorClearBarTint(color, true, opacity);
+            opacity *= GamePalette.Opacity(PaletteCategory.ColorBars);
             var glow = tint;
             glow.a = .14f * opacity * Mathf.Lerp(.55f, 1, pulse);
             GUI.color = glow;
@@ -665,7 +685,7 @@ namespace CandyCruisers
             GUI.color = glow;
             GUI.DrawTexture(Expanded(level, 4, 4), Texture2D.whiteTexture);
             GUI.color = tint;
-            GUI.DrawTexture(level, Texture2D.whiteTexture);
+            PaletteGui.Fill(level, PaletteCategory.ColorBars);
             var shine = Color.Lerp(tint, GamePalette.ApplyFlicker(Color.white, PaletteCategory.ColorBars), .65f);
             shine.a = .35f * opacity;
             GUI.color = shine;
@@ -697,6 +717,7 @@ namespace CandyCruisers
                 celebrationBarShaftTexture.SetPixels(pixels);
                 celebrationBarShaftTexture.Apply(false, true);
             }
+            opacity *= GamePalette.Opacity(PaletteCategory.ColorBars);
             var light = Color.Lerp(GamePalette.Get(color, PaletteCategory.ColorBars), Color.white, .25f);
             light.a = .6f * opacity * Mathf.Lerp(.35f, 1, illumination);
             GUI.color = light;
@@ -705,6 +726,7 @@ namespace CandyCruisers
 
         private static void DrawCelebrationBarIllumination(EnemyColor color, Rect rect, float opacity, float illumination)
         {
+            opacity *= GamePalette.Opacity(PaletteCategory.ColorBars);
             var light = Color.Lerp(GamePalette.Get(color, PaletteCategory.ColorBars), Color.white, .55f);
             light.a = .25f * opacity * illumination;
             GUI.color = light;
@@ -721,6 +743,7 @@ namespace CandyCruisers
 
         private static void DrawCelebrationBarOutline(Rect rect, float opacity, float illumination)
         {
+            opacity *= GamePalette.Opacity(PaletteCategory.ColorBars);
             GUI.color = new Color(1, 1, 1, opacity * illumination);
             GUI.DrawTexture(new Rect(rect.x - 2, rect.y - 2, rect.width + 4, 2), Texture2D.whiteTexture);
             GUI.DrawTexture(new Rect(rect.x - 2, rect.yMax, rect.width + 4, 2), Texture2D.whiteTexture);
@@ -734,6 +757,7 @@ namespace CandyCruisers
             float fade = 1 - t;
             var tint = ColorClearBarPowerDownTint(color, progress, opacity);
             var shadow = ColorClearBarTint(color, false, opacity);
+            opacity *= GamePalette.Opacity(PaletteCategory.ColorBars);
             shadow.a *= .5f * t;
             GUI.color = shadow;
             GUI.DrawTexture(new Rect(rect.x, rect.y + 1, rect.width, rect.height), Texture2D.whiteTexture);
@@ -745,7 +769,7 @@ namespace CandyCruisers
             GUI.color = glow;
             GUI.DrawTexture(Expanded(rect, 3 * fade, 3 * fade), Texture2D.whiteTexture);
             GUI.color = tint;
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+            PaletteGui.Fill(rect, PaletteCategory.ColorBars);
             var shine = Color.Lerp(tint, GamePalette.ApplyFlicker(Color.white, PaletteCategory.ColorBars), .45f * fade);
             shine.a = .22f * opacity * fade;
             GUI.color = shine;
@@ -759,7 +783,6 @@ namespace CandyCruisers
         {
             var style = GameplayTextStyle(header.ComboFontSize, TextAnchor.MiddleCenter);
             var color = ComboColor;
-            color.a = opacity;
             string text = ComboText;
             // Keep the live counter in front of both traveling effects. A lost
             // multiplier departs from the center while the counter already reads x1.
@@ -780,12 +803,14 @@ namespace CandyCruisers
                 GUI.matrix = matrix;
             }
 
-            GUI.color = new Color(0, 0, 0, opacity);
+            var caption = color;
+            caption.a *= opacity;
+            GUI.color = new Color(0, 0, 0, caption.a);
             var box = PaletteGui.Shift(header.ComboBox, PaletteCategory.Text);
             GUI.DrawTexture(box, Texture2D.whiteTexture);
-            MainMenu.DrawThinRect(box, Mathf.Max(1, Mathf.Round(header.ComboFontSize / 12f)), color);
+            MainMenu.DrawThinRect(box, Mathf.Max(1, Mathf.Round(header.ComboFontSize / 12f)), caption, PaletteCategory.Text);
             GUI.DrawTexture(PaletteGui.Shift(header.ComboLabel, PaletteCategory.Text), Texture2D.whiteTexture);
-            GUI.color = color;
+            GUI.color = caption;
             PaletteGui.Label(header.ComboLabel, "COMBO", GameplayTextStyle(header.ComboLabelFontSize, TextAnchor.MiddleCenter));
             DrawGameplayText(header.Combo, text, style, color, opacity, beat);
         }

@@ -162,6 +162,7 @@ namespace CandyCruisers
             var cone = BeamBounds(landing, elapsed);
             float close = BeamCloseProgress(elapsed);
             var tint = GamePalette.Tint(Color.white, PaletteCategory.Menu);
+            opacity *= tint.a;
             tint.a = opacity * (.85f + .15f * Mathf.Sin(elapsed * 22));
             GUI.color = tint;
             GUI.DrawTexture(cone, beamTexture);
@@ -177,7 +178,7 @@ namespace CandyCruisers
             // The last fan of light coalesces into a bright filament before retracting upward.
             tint.a = opacity * close * close * .8f;
             GUI.color = tint;
-            GUI.DrawTexture(new Rect(landing.center.x - 1, cone.y, 2, cone.height), Texture2D.whiteTexture);
+            PaletteGui.Fill(new Rect(landing.center.x - 1, cone.y, 2, cone.height), PaletteCategory.Menu);
             GUI.color = previous;
         }
 

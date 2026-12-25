@@ -344,8 +344,8 @@ namespace CandyCruisers.Editor
                     Require(player.Combat.Fire(), "Fire the final fleet-clearing shot");
                     float contact = finalTarget.GetComponentInChildren<SpriteRenderer>().bounds.min.y - tongue.transform.position.y;
                     tongue.Tick(contact / 14f + .005f, grid);
-                    Require(grid.Model.Count == 0 && tongue.Active && tongue.Retracting,
-                        "Final live hit clears fleet and keeps the tongue visibly returning");
+                    Require(grid.Model.Count == 0 && tongue.Active && tongue.PullingEnemy,
+                        "Final live hit clears fleet and keeps the direct enemy attached through push and return");
                     Require(grid.GetComponent<GameSession>().State == GameSession.RunState.Refilling &&
                         !player.Combat.Fire() && !grid.GetComponent<EnemyRowSpawner>().TryAdvanceAndLand(), "Refill pauses firing and ordinary rows");
                     Require(!player.Survival.ControlsLocked, "Movement remains unlocked during refill");

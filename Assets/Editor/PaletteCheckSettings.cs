@@ -31,7 +31,8 @@ namespace CandyCruisers.Editor
             using var data = new SerializedObject(fixture.settings);
             var groups = data.FindProperty("categories");
             Check(Resources.Load<GamePaletteSettings>(nameof(GamePaletteSettings)) != null &&
-                GamePalette.Categories.Count == 13 && groups.arraySize == 13, "Shared asset and all categories exist");
+                GamePalette.Categories.Count == 15 && groups.arraySize == GamePalette.Categories.Count,
+                "Shared asset and all categories exist");
             var original = GamePalette.Get(EnemyColor.Blue, PaletteCategory.Original);
             var hue = data.FindProperty("hueShift");
             hue.floatValue = 32;
@@ -66,17 +67,157 @@ namespace CandyCruisers.Editor
                 if (category == PaletteCategory.ColorBars)
                     Check(GameplayHud.ColorClearBarTint(EnemyColor.Blue, true) ==
                         new Color(independent.r, independent.g, independent.b, .95f), "Powered bar tint");
-                if (category == PaletteCategory.Shields)
-                    Check(MimicAbilityVisuals.ShieldBlue == independent, "Blue shields use their own category");
+                if (category == PaletteCategory.RegularShields)
+                    Check(MimicAbilityVisuals.ShieldBlue == independent, "Circular shields use the regular shield category");
                 hue.floatValue = 32;
                 link.boolValue = true;
                 local.FindPropertyRelative("hueShift").floatValue = 0;
                 local.FindPropertyRelative("saturationMultiplier").floatValue = local.FindPropertyRelative("valueMultiplier").floatValue = 1;
                 data.ApplyModifiedPropertiesWithoutUndo();
             }
+            CheckAdvancedColor();
+            CheckCategoryMigration();
             CheckChannels();
             CheckFlicker();
-            Debug.Log("Palette checks passed for all 13 groups, effect channels, hue preservation and flicker timing.");
+            Debug.Log($"Palette checks passed for all {GamePalette.Categories.Count} groups, shield and warp migration, effect channels, hue preservation and flicker timing.");
+        }
+
+        private static void CheckAdvancedColor()
+        {
+            using var fixture = new PaletteCheckSettings();
+            using var data = new SerializedObject(fixture.settings);
+            var global = data.FindProperty("advancedColor");
+            var enemy = data.FindProperty("categories").GetArrayElementAtIndex((int)PaletteCategory.Enemy);
+            var local = enemy.FindPropertyRelative("advancedColor");
+            var shared = data.FindProperty("channels").GetArrayElementAtIndex(0).FindPropertyRelative("advancedColor");
+            var sample = new Color(.25f, .4f, .75f, .4f);
+            Color Paint(Color color)
+            {
+                data.ApplyModifiedPropertiesWithoutUndo();
+                return GamePalette.Tint(color, PaletteCategory.Enemy);
+            }
+            Color Sample(string name, float value, float neutral = 0)
+            {
+                var slider = local.FindPropertyRelative(name);
+                slider.floatValue = value;
+                var result = Paint(sample);
+                slider.floatValue = neutral;
+                Check(result.a == sample.a, name + " preserves authored alpha");
+                return result;
+            }
+            Check(Sample("contrast", 2, 1) == new Color(0, .3f, 1, .4f) &&
+                Mathf.Approximately(Sample("gamma", 2, 1).r, .5f), "Contrast and gamma affect midtones");
+            Check(Sample("vibrance", 1).r < sample.r && Sample("temperature", 1).r > sample.r &&
+                Sample("tint", 1).g < sample.g && Sample("emission", 1).b > sample.b,
+                "Vibrance, warmth, magenta and emission have independent controls");
+            local.FindPropertyRelative("quantization").intValue = 3;
+            Check(Paint(sample) == new Color(0, .5f, 1, .4f), "Quantization limits the available shades");
+            local.FindPropertyRelative("quantization").intValue = 0;
+            local.FindPropertyRelative("shadowTint").colorValue = Color.red;
+            local.FindPropertyRelative("highlightTint").colorValue = Color.blue;
+            local.FindPropertyRelative("shadowStrength").floatValue = local.FindPropertyRelative("highlightStrength").floatValue = 1;
+            Check(Paint(Color.black) == Color.red && Paint(Color.white) == Color.blue, "Shadow and highlight tints");
+            local.FindPropertyRelative("shadowStrength").floatValue = local.FindPropertyRelative("highlightStrength").floatValue = 0;
+            local.FindPropertyRelative("blackLevel").floatValue = .2f;
+            local.FindPropertyRelative("whiteLevel").floatValue = .8f;
+            Check(Mathf.Approximately(Paint(Color.white).r, .8f) && Mathf.Approximately(Paint(Color.black).g, .2f),
+                "Black and white levels remap the endpoints");
+            global.FindPropertyRelative("preserveWhites").boolValue = true;
+            local.FindPropertyRelative("preserveBlacks").boolValue = true;
+            Check(Paint(Color.black) == Color.black && Paint(Color.white) == Color.white, "Neutral protection at either level");
+            local.FindPropertyRelative("blackLevel").floatValue = 0;
+            local.FindPropertyRelative("whiteLevel").floatValue = 1;
+            foreach (var key in GamePalette.Colors)
+            {
+                var swatch = global.FindPropertyRelative("colors").GetArrayElementAtIndex((int)key);
+                var source = GamePalette.Get(key, PaletteCategory.Original);
+                swatch.FindPropertyRelative("replace").boolValue = true;
+                swatch.FindPropertyRelative("replacement").colorValue = Color.cyan;
+                Check(Paint(source * .5f) == Color.cyan * .5f && GamePalette.StaticColor(key, PaletteCategory.Player) == Color.cyan &&
+                    Paint(Color.gray) == Color.gray, key + " replacements retain shade, preserve gray and match the player");
+                swatch.FindPropertyRelative("replace").boolValue = false;
+                swatch.FindPropertyRelative("hueShift").floatValue = 35;
+                swatch.FindPropertyRelative("saturationMultiplier").floatValue = .6f;
+                swatch.FindPropertyRelative("valueMultiplier").floatValue = .75f;
+                Check(Paint(source) == GamePalette.AdjustColor(source, 35, .6f, .75f) &&
+                    GamePalette.StaticColor(key, PaletteCategory.Enemy) == Paint(source), key + " fine tuning matches cached swatches");
+            }
+            global.FindPropertyRelative("bloom").floatValue = .25f;
+            local.FindPropertyRelative("bloom").floatValue = .5f;
+            shared.FindPropertyRelative("bloom").floatValue = 1;
+            shared.FindPropertyRelative("opacity").floatValue = .5f;
+            enemy.FindPropertyRelative("advancedColorChannel").intValue = 1;
+            Check(Paint(sample).a == .2f && GamePalette.Bloom(PaletteCategory.Enemy) == 1.25f &&
+                GamePalette.Bloom(PaletteCategory.Player) == .25f, "Shared advanced settings leave other categories independent");
+            data.FindProperty("advancedColorChannel").intValue = 1;
+            Check(Paint(sample).a == .2f && GamePalette.Bloom(PaletteCategory.Enemy) == 1,
+                "A channel subscribed at both levels is only applied once");
+            enemy.FindPropertyRelative("advancedColorChannel").intValue = 0;
+            Check(Paint(sample).a == .2f && GamePalette.Bloom(PaletteCategory.Enemy) == 1.5f &&
+                GamePalette.Tint(sample, PaletteCategory.Original) == sample, "Unlinking restores local bloom and leaves originals intact");
+            Debug.Log("Advanced color checks passed.");
+        }
+
+        private static void CheckCategoryMigration()
+        {
+            using var fixture = new PaletteCheckSettings();
+            fixture.settings.AddChannel();
+            using var data = new SerializedObject(fixture.settings);
+            var groups = data.FindProperty("categories");
+            // Simulate a saved palette from before special shields and warps had separate slots.
+            groups.arraySize = 13;
+            var original = groups.GetArrayElementAtIndex(5);
+            original.FindPropertyRelative("valueMultiplier").floatValue = .4f;
+            original.FindPropertyRelative("flicker.milliseconds").floatValue = 350;
+            original.FindPropertyRelative("squash.stretchAmount").floatValue = .35f;
+            original.FindPropertyRelative("shake.curve").animationCurveValue = AnimationCurve.Linear(0, 0, 1, .5f);
+            var links = new[] { ("colorChannel", 1), ("flickerChannel", 2), ("squashChannel", 1), ("shakeChannel", 2) };
+            foreach (var (link, channel) in links) original.FindPropertyRelative(link).intValue = channel;
+            var abilities = groups.GetArrayElementAtIndex((int)PaletteCategory.Abilities);
+            abilities.FindPropertyRelative("saturationMultiplier").floatValue = .7f;
+            abilities.FindPropertyRelative("flickerChannel").intValue = 1;
+            groups.GetArrayElementAtIndex(12).FindPropertyRelative("valueMultiplier").floatValue = .8f;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            data.Update();
+
+            groups = data.FindProperty("categories");
+            Check(groups.arraySize == GamePalette.Categories.Count && (int)PaletteCategory.RegularShields == 5 &&
+                (int)PaletteCategory.SpecialShields == 13 && (int)PaletteCategory.Warp == 14 &&
+                groups.GetArrayElementAtIndex((int)PaletteCategory.LifeIndicators).FindPropertyRelative("valueMultiplier").floatValue == .8f,
+                "Adding special shields and warp preserves the existing serialized slots");
+            var warp = groups.GetArrayElementAtIndex((int)PaletteCategory.Warp);
+            Check(warp.FindPropertyRelative("saturationMultiplier").floatValue == .7f &&
+                warp.FindPropertyRelative("flickerChannel").intValue == 1, "Warp inherits abilities tuning and links");
+            warp.FindPropertyRelative("saturationMultiplier").floatValue = 1;
+            warp.FindPropertyRelative("flickerChannel").intValue = 0;
+            var regular = groups.GetArrayElementAtIndex((int)PaletteCategory.RegularShields);
+            var special = groups.GetArrayElementAtIndex((int)PaletteCategory.SpecialShields);
+            foreach (var (link, channel) in links)
+            {
+                Check(special.FindPropertyRelative(link).intValue == channel, "Special shields inherit " + link);
+                special.FindPropertyRelative(link).intValue = 0;
+            }
+            Check(special.FindPropertyRelative("flicker.milliseconds").floatValue == 350 &&
+                special.FindPropertyRelative("squash.stretchAmount").floatValue == .35f &&
+                Mathf.Approximately(special.FindPropertyRelative("shake.curve").animationCurveValue.Evaluate(.5f), .25f),
+                "Special shields retain local effect tuning behind the copied links");
+            special.FindPropertyRelative("flicker.milliseconds").floatValue = 175;
+            special.FindPropertyRelative("squash.stretchAmount").floatValue = .1f;
+            special.FindPropertyRelative("shake.curve").animationCurveValue = ShakeSettings.DefaultCurve;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            data.Update();
+            abilities = groups.GetArrayElementAtIndex((int)PaletteCategory.Abilities);
+            Check(abilities.FindPropertyRelative("saturationMultiplier").floatValue == .7f &&
+                abilities.FindPropertyRelative("flickerChannel").intValue == 1, "Warp edits leave abilities unchanged");
+            foreach (var (link, channel) in links)
+                Check(regular.FindPropertyRelative(link).intValue == channel &&
+                    special.FindPropertyRelative(link).intValue == 0, "Unlinking special shields preserves regular " + link);
+            var blue = GamePalette.Get(EnemyColor.Blue, PaletteCategory.Original);
+            Check(GamePalette.Get(EnemyColor.Blue, PaletteCategory.SpecialShields) == GamePalette.AdjustColor(blue, value: .4f) &&
+                MimicAbilityVisuals.ShieldBlue == blue && regular.FindPropertyRelative("flicker.milliseconds").floatValue == 350 &&
+                regular.FindPropertyRelative("squash.stretchAmount").floatValue == .35f &&
+                Mathf.Approximately(regular.FindPropertyRelative("shake.curve").animationCurveValue.Evaluate(.5f), .25f),
+                "Unlinking and editing special shields leaves regular shields and their links intact");
         }
 
         private static void CheckChannels()

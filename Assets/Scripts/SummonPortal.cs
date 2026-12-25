@@ -7,7 +7,7 @@ namespace CandyCruisers
     {
         private EnemyGrid grid;
         private GridEnemy source;
-        private bool scheduled;
+        private bool scheduled, preview;
         private LineRenderer rift;
         private Color tint;
         private float progress, disperseAge, tintStartProgress;
@@ -33,8 +33,11 @@ namespace CandyCruisers
         internal static SummonPortal CreateScheduled(EnemyGrid grid, Vector2Int cell, EnemyColor spawnColor, SpriteRenderer appearance) =>
             Create(grid, null, cell, spawnColor, appearance, true);
 
+        internal static SummonPortal CreatePreview(EnemyGrid grid, EnemyColor color, SpriteRenderer appearance) =>
+            Create(grid, null, Vector2Int.zero, color, appearance, true, true);
+
         private static SummonPortal Create(EnemyGrid grid, GridEnemy source, Vector2Int cell, EnemyColor spawnColor,
-            SpriteRenderer appearance, bool scheduled)
+            SpriteRenderer appearance, bool scheduled, bool preview = false)
         {
             var go = new GameObject("Purple summoning portal", typeof(LineRenderer), typeof(SummonPortal));
             go.transform.SetParent(grid.transform, false);
@@ -43,6 +46,7 @@ namespace CandyCruisers
             portal.grid = grid;
             portal.source = source;
             portal.scheduled = scheduled;
+            portal.preview = preview;
             portal.Cell = cell;
             // Retarget from the authored colors so editing a live portal never tints an already adjusted blend.
             portal.tint = scheduled ? GamePalette.GetBaseColor(spawnColor) :
@@ -52,7 +56,7 @@ namespace CandyCruisers
             portal.rift = go.GetComponent<LineRenderer>();
             portal.rift.sharedMaterial = EnemyPresentation.StableEffectMaterial(appearance);
             portal.rift.useWorldSpace = false;
-            Shake.Bind(go.transform, PaletteCategory.Abilities);
+            Shake.Bind(go.transform, PaletteCategory.Warp);
             portal.rift.positionCount = RiftPointCount;
             portal.rift.sortingLayerID = appearance.sortingLayerID;
             portal.rift.sortingOrder = appearance.sortingOrder + 2;
@@ -79,6 +83,7 @@ namespace CandyCruisers
         }
         private void Validate()
         {
+            if (preview) return;
             if (!IsValid) { Disperse(); return; }
             if (grid.GetComponent<GameSession>()?.IsPaused != true)
                 grid.GetComponent<EnemyRowSpawner>()?.RefreshSummonColor(this);
@@ -116,10 +121,10 @@ namespace CandyCruisers
         {
             if (!Dispersing && !scheduled) Validate();
             var session = grid != null ? grid.GetComponent<GameSession>() : null;
-            if (!Dispersing || session != null && session.IsPaused)
+            if (!Dispersing || !preview && session != null && session.IsPaused)
             {
-                transform.localScale = GamePalette.SquashScale3(PaletteCategory.Abilities);
-                if (GamePalette.FlickerActive(PaletteCategory.Abilities)) RefreshPalette();
+                transform.localScale = GamePalette.SquashScale3(PaletteCategory.Warp);
+                if (GamePalette.FlickerActive(PaletteCategory.Warp)) RefreshPalette();
                 return;
             }
             disperseAge += Mathf.Max(0, seconds);
@@ -132,14 +137,14 @@ namespace CandyCruisers
         }
         internal void RefreshPalette()
         {
-            var color = GamePalette.Tint(CurrentTint, PaletteCategory.Abilities);
-            color.a = Mathf.Lerp(.2f, 1, progress) * (1 - Mathf.Clamp01(disperseAge / .35f));
+            var color = GamePalette.Tint(CurrentTint, PaletteCategory.Warp);
+            color.a *= Mathf.Lerp(.2f, 1, progress) * (1 - Mathf.Clamp01(disperseAge / .35f));
             rift.startColor = rift.endColor = color;
         }
 
         private void Draw()
         {
-            transform.localScale = GamePalette.SquashScale3(PaletteCategory.Abilities);
+            transform.localScale = GamePalette.SquashScale3(PaletteCategory.Warp);
             RefreshPalette();
             float fade = Mathf.Clamp01(disperseAge / .35f);
             float radius = Mathf.Lerp(.08f, .38f, progress) + fade * .4f;
@@ -154,7 +159,7 @@ namespace CandyCruisers
         }
         private void ReleaseReservation()
         {
-            if (scheduled && grid != null) grid.Fleet.ReleaseSpawn(Cell.x, Cell.y, SpawnColor);
+            if (scheduled && !preview && grid != null) grid.Fleet.ReleaseSpawn(Cell.x, Cell.y, SpawnColor);
         }
         private void OnDestroy()
         {

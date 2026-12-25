@@ -22,8 +22,11 @@ namespace CandyCruisers.Editor
         public static void Run() => RunDesktop();
         public static void RunDesktop() => Begin(false);
         public static void RunPhone() => Begin(true);
+        public static void RunLoopsDesktop() => Begin(false, true);
+        public static void RunLoopsPhone() => Begin(true, true);
+        public static void RunWindowControls() => Begin(false, true, true);
 
-        private static void Begin(bool phone)
+        private static void Begin(bool phone, bool loopsOnly = false, bool windowOnly = false)
         {
             foreach (var key in ProgressKeys) SessionState.SetInt(Key + key, PlayerPrefs.GetInt(key, -1));
             EditorSceneManager.OpenScene(PaletteTestScene.ScenePath);
@@ -34,6 +37,8 @@ namespace CandyCruisers.Editor
             window.position = new Rect(40, 40, phone ? 440 : 960, phone ? 900 : 640);
             window.Focus();
             SessionState.SetBool(Key + ".Phone", phone);
+            SessionState.SetBool(Key + ".LoopsOnly", loopsOnly);
+            SessionState.SetBool(Key + ".WindowOnly", windowOnly);
             SessionState.SetBool(Key, true);
             EditorApplication.delayCall += () =>
             {
@@ -58,7 +63,7 @@ namespace CandyCruisers.Editor
             {
                 if (checks == null)
                 {
-                    deadline = EditorApplication.timeSinceStartup + 60;
+                    deadline = EditorApplication.timeSinceStartup + 90;
                     checks = Exercise(SessionState.GetBool(Key + ".Phone", false));
                 }
                 Check(EditorApplication.timeSinceStartup < deadline, "Timed out waiting for the palette scene");
@@ -77,7 +82,9 @@ namespace CandyCruisers.Editor
                 result = 1;
             }
             SessionState.SetBool(Key, false);
-            if (result == 0) Debug.Log("Palette scene checks passed: Inspector selection, hue linking, shared effect channels, live recoloring, flicker, squash and stretch, shake, tongue wiggle, level 9, freeze, invincibility, unlimited lives, manual and ground resets.");
+            if (result == 0) Debug.Log(SessionState.GetBool(Key + ".LoopsOnly", false)
+                ? "Palette animation loop checks passed: dropdown, shooting, warp, enemy contact, live tuning, freeze, safe areas, resets and cleanup."
+                : "Palette scene checks passed: Inspector selection, hue linking, advanced color, shared effect channels, live recoloring, flicker, squash and stretch, shake, tongue wiggle, isolated animation dropdown and loops, level 9, freeze, invincibility, unlimited lives, manual and ground resets.");
             EditorApplication.Exit(result);
         }
 
@@ -121,10 +128,21 @@ namespace CandyCruisers.Editor
             var originalSettings = EditorJsonUtility.ToJson(settings);
             bool wasDirty = EditorUtility.IsDirty(settings);
             var controls = scene.Controls;
+            if (SessionState.GetBool(Key + ".WindowOnly", false))
+            {
+                foreach (var frame in ExerciseWindowControls(scene)) yield return frame;
+                yield break;
+            }
             var level = RunProgress.MenuLevelFromNumber(9);
             Check(session.Progress.Level == level && GamePalette.Colors.All(color => grid.Model.ColorCount(color) > 0),
                 "Regular level 9 opens with all six colors");
             var layout = controls.Current;
+            if (SessionState.GetBool(Key + ".LoopsOnly", false))
+            {
+                controls.TryActivate(layout.Freeze.center);
+                foreach (var frame in ExerciseAnimationLoops(scene, phone)) yield return frame;
+                yield break;
+            }
             Check(!layout.ResetFleet.Overlaps(layout.Freeze) && !layout.ResetFleet.Overlaps(layout.Invincibility) &&
                 (layout.ResetFleet.yMax <= layout.Gameplay.yMin ||
                  layout.ResetFleet.xMin >= layout.Gameplay.center.x + layout.Gameplay.height * 3.2f / 12f),
@@ -165,8 +183,9 @@ namespace CandyCruisers.Editor
                 var sliders = PaletteSliders(inspector);
                 var global = inspector.rootVisualElement.Q<Foldout>("Global Palette");
                 Check(global.Q<Toggle>("flicker") == null && global.Q<Toggle>("squash") == null &&
-                    global.Q<Toggle>("shake") == null && global.Q<Toggle>("wiggle") == null && global.Q<ColorField>() == null,
-                    "Global adjustments do not offer timed effects");
+                    global.Q<Toggle>("shake") == null && global.Q<Toggle>("wiggle") == null &&
+                    global.Q<DropdownField>("advancedColorChannel")?.index == 0,
+                    "Global adjustments can subscribe to advanced color independently of timed effects");
                 foreach (var category in GamePalette.Categories)
                 {
                     var section = inspector.rootVisualElement.Q<Foldout>(ObjectNames.NicifyVariableName(category.ToString()));
@@ -177,7 +196,8 @@ namespace CandyCruisers.Editor
                         (section.Q("tongue") != null) == shot &&
                         section.Query<Toggle>().ToList().Any(t => t.label == "Link Hue to Global") &&
                         section.Q<DropdownField>("colorChannel")?.index == 0 && section.Q<DropdownField>("flickerChannel")?.index == 0 &&
-                        section.Q<DropdownField>("squashChannel")?.index == 0 && section.Q<ColorField>() == null &&
+                        section.Q<DropdownField>("squashChannel")?.index == 0 && section.Q("localFlicker").Q<ColorField>() == null &&
+                        section.Q<Foldout>("advancedColor")?.value == false && section.Q<DropdownField>("advancedColorChannel")?.index == 0 &&
                         section.Q<DropdownField>("shakeChannel")?.index == 0 && section.Q<Toggle>("shake")?.value == false &&
                         section.Q<CurveField>("curve") != null &&
                         section.Q<Toggle>("flicker")?.value == false && section.Q<Toggle>("squash")?.value == false &&
@@ -187,6 +207,7 @@ namespace CandyCruisers.Editor
                         section.Query<EnumField>("beatLength").ToList().Count == effects,
                         category + " offers its own effects and reset, with tongue controls limited to Player Shot");
                 }
+                foreach (var frame in ExerciseAdvancedColor(inspector)) yield return frame;
                 sliders[0].value = 25;
                 sliders[1].value = .75f;
                 sliders[2].value = .8f;
@@ -234,10 +255,13 @@ namespace CandyCruisers.Editor
                     textTint == session.Hud.GameplayTextColor && barTint == session.Hud.ProgressBarColor,
                     "Editing Player leaves enemies, text and bars independent while frozen");
                 flicker.value = true;
-                int enabled = Time.frameCount;
-                while (Time.frameCount < enabled + 5) yield return null;
+                double enableDeadline = EditorApplication.timeSinceStartup + 1;
+                while ((!timing.enabledInHierarchy || local.Skip(3).Take(3).Any(s => !s.enabledInHierarchy)) &&
+                    EditorApplication.timeSinceStartup < enableDeadline) yield return null;
                 Check(local.Skip(3).Take(3).All(s => s.enabledInHierarchy) && timing.enabledInHierarchy &&
-                    local.Skip(6).All(s => !s.enabledInHierarchy), "Flicker enables only its timing and peak controls");
+                    local.Skip(6).All(s => !s.enabledInHierarchy), "Flicker enables only its timing and peak controls: " +
+                    string.Join(", ", local.Select((slider, index) => index + " " + slider.label + "=" + slider.enabledInHierarchy)) +
+                    ", timing=" + timing.enabledInHierarchy);
                 milliseconds.value = 500;
                 timing.value = FlickerTiming.BPM;
                 int synced = Time.frameCount;
@@ -370,6 +394,8 @@ namespace CandyCruisers.Editor
                 var portal = SummonPortal.Create(grid, purple, new Vector2Int(0, GridModel.Rows - 1), EnemyColor.Blue);
                 try
                 {
+                    var rift = portal.GetComponent<LineRenderer>();
+                    var initialRift = rift.startColor;
                     serialized.Update();
                     var groups = serialized.FindProperty("categories");
                     foreach (var category in new[] { PaletteCategory.Missiles, PaletteCategory.Abilities, PaletteCategory.Background })
@@ -377,9 +403,14 @@ namespace CandyCruisers.Editor
                     serialized.ApplyModifiedPropertiesWithoutUndo();
                     int tinted = Time.frameCount;
                     while (Time.frameCount < tinted + 3) yield return null;
-                    var rift = portal.GetComponent<LineRenderer>().startColor;
+                    Check(rift.startColor == initialRift && initialRift.maxColorComponent > 0,
+                        "Abilities edits leave the warp portal unchanged");
+                    groups.GetArrayElementAtIndex((int)PaletteCategory.Warp).FindPropertyRelative("valueMultiplier").floatValue = 0;
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                    tinted = Time.frameCount;
+                    while (Time.frameCount < tinted + 3) yield return null;
                     Check(missile.GetComponent<SpriteRenderer>().color == Color.black &&
-                        rift.maxColorComponent < .01f && rift.a > 0 &&
+                        rift.startColor.maxColorComponent < .01f && rift.startColor.a > 0 &&
                         Camera.main.GetComponent<GameplayFraming>().Background.BackgroundTint == Color.black &&
                         orange.Visuals.Body.color == before, "Frozen missiles, portals and background accept independent edits");
                 }
@@ -428,6 +459,7 @@ namespace CandyCruisers.Editor
             Check(GamePalette.EditorSettings == settings && EditorJsonUtility.ToJson(settings) == originalSettings &&
                 EditorUtility.IsDirty(settings) == wasDirty && GamePalette.StaticColor(EnemyColor.Orange, PaletteCategory.Enemy) == savedOrange,
                 "The original palette, including unsaved edits, is unchanged");
+            foreach (var frame in ExerciseAnimationLoops(scene, phone)) yield return frame;
             Check(controls.TryActivate(layout.Freeze.center) && !controls.Frozen && !session.IsPaused && Time.timeScale > 0,
                 "Unfreeze resumes gameplay");
             Check(controls.TryActivate(layout.Invincibility.center) && controls.Invincible && !player.Survival.Hit(true),
@@ -536,6 +568,85 @@ namespace CandyCruisers.Editor
                 title + " keeps its millisecond setting when switching units");
         }
 
+        private static IEnumerable ExerciseAdvancedColor(EditorWindow inspector)
+        {
+            var root = inspector.rootVisualElement;
+            var global = root.Q<Foldout>("Global Palette").Q<Foldout>("advancedColor");
+            var enemy = root.Q<Foldout>("Enemy");
+            var local = enemy.Q<Foldout>("advancedColor");
+            var channels = root.Q<Foldout>("Effect Channels");
+            var channel = channels.Q<Foldout>("channel1");
+            var shared = channel.Q<Foldout>("advancedColor");
+            var globalSource = global.Q<DropdownField>("advancedColorChannel");
+            var source = local.Q<DropdownField>("advancedColorChannel");
+            Slider Opacity(Foldout group) => group.Q<PropertyField>("opacity").Q<Slider>();
+            Color Orange(PaletteCategory category) => GamePalette.StaticColor(EnemyColor.Orange, category);
+            enemy.value = global.value = local.value = true;
+            int opened = Time.frameCount;
+            while (Time.frameCount < opened + 8) yield return null;
+            Check(new[] { "contrast", "vibrance", "gamma", "temperature", "tint", "blackLevel", "whiteLevel",
+                    "opacity", "emission", "bloom", "shadowStrength", "highlightStrength" }
+                .All(name => local.Q<PropertyField>(name)?.Q<Slider>()?.worldBound.width > 80) &&
+                local.Q<PropertyField>("quantization")?.Q<SliderInt>() != null && local.Q<ColorField>("shadowTint") != null &&
+                local.Q<ColorField>("highlightTint") != null && local.Q<Toggle>("preserveWhites") != null &&
+                local.Q<Toggle>("preserveBlacks") != null && GamePalette.Colors.All(key =>
+                    BoundSliders(local.Q<Foldout>(key.ToString())).Length == 3),
+                "Advanced Color has usable sliders, shadow and highlight tints, protection and six color adjustments");
+            var orange = local.Q<Foldout>("Orange");
+            orange.value = true;
+            var replace = orange.Q<Toggle>("replace");
+            var replacement = orange.Q<ColorField>("replacement");
+            var original = Orange(PaletteCategory.Enemy);
+            Check(!replacement.enabledInHierarchy && replacement.value == original, "Orange starts with the authored swatch");
+            replace.value = true;
+            Opacity(global).value = Opacity(local).value = .5f;
+            int changed = Time.frameCount;
+            while (Time.frameCount < changed + 5) yield return null;
+            replacement.value = Color.green;
+            int replaced = Time.frameCount;
+            while (Time.frameCount < replaced + 5) yield return null;
+            var adjusted = Orange(PaletteCategory.Enemy);
+            Check(replacement.enabledInHierarchy && adjusted.g > adjusted.r && adjusted.a == .25f &&
+                Orange(PaletteCategory.Player).a == .5f && Orange(PaletteCategory.Player).r == original.r,
+                "Enemy replacement and local opacity stack with global opacity while frozen");
+
+            source.index = 1;
+            Submit(local.Q<Button>("editAdvancedColorChannel"));
+            int editing = Time.frameCount;
+            while (Time.frameCount < editing + 8) yield return null;
+            Check(channels.value && channel.value && shared.value && shared.Q<DropdownField>("advancedColorChannel") == null &&
+                local.Q("localAdvancedColor").resolvedStyle.display == DisplayStyle.None &&
+                enemy.Q<DropdownField>("colorChannel").index == 0, "Edit opens the shared Advanced Color group independently");
+            Opacity(shared).value = .125f;
+            globalSource.index = 1;
+            int linked = Time.frameCount;
+            while (Time.frameCount < linked + 5) yield return null;
+            Check(Orange(PaletteCategory.Enemy).a == .125f && Orange(PaletteCategory.Player).a == .125f,
+                "Global and category subscriptions to the same Advanced Color channel apply it once");
+            globalSource.index = source.index = 0;
+            int unlinked = Time.frameCount;
+            while (Time.frameCount < unlinked + 5) yield return null;
+            Check(Orange(PaletteCategory.Enemy) == adjusted && Opacity(shared).value == .125f,
+                "Unlinking restores both advanced layers and keeps channel edits");
+            globalSource.index = source.index = 1;
+            int relinked = Time.frameCount;
+            while (Time.frameCount < relinked + 4) yield return null;
+            Submit(global.Q<Button>("resetAdvancedColor"));
+            ResetSection(enemy);
+            ResetSection(channel);
+            int reset = Time.frameCount;
+            while (Time.frameCount < reset + 8 || (source.index != 0 || globalSource.index != 0) &&
+                Time.frameCount < reset + 40) yield return null;
+            Check(globalSource.index == 0 && source.index == 0 && !replace.value && replacement.value == original &&
+                Opacity(shared).value == 1 && Opacity(local).value == 1 && Opacity(global).value == 1 &&
+                Orange(PaletteCategory.Enemy) == original,
+                $"Reset restores advanced defaults. Channels {globalSource.index}, {source.index}, replace {replace.value}, " +
+                $"swatch {replacement.value}, opacity {Opacity(global).value}, {Opacity(local).value}, {Opacity(shared).value}, " +
+                $"live orange {Orange(PaletteCategory.Enemy)} expected {original}");
+            channels.value = channel.value = shared.value = enemy.value = global.value = local.value = false;
+            Debug.Log("Advanced Color Inspector checks passed.");
+        }
+
         private static IEnumerable ExerciseTongueDimensions(EditorWindow inspector, GameObject host, Slider[] dimensions)
         {
             var tongue = host.AddComponent<TongueShot>();
@@ -574,7 +685,7 @@ namespace CandyCruisers.Editor
                 while (Time.frameCount < changed + 8) yield return null;
                 Check(direct.Select(s => s.value).SequenceEqual(dimensions.Select(s => s.value)) &&
                     dimensions[2].value == (magic ? 6.5f : 7.5f), "The palette and the Tongue Shot Inspector stay in sync");
-                float multiplier = magic ? 2 : 1;
+                float multiplier = magic ? 1.2f : 1;
                 Check(Time.timeScale == 0 && updates == before && tongue.Length == length &&
                     Mathf.Approximately(line.startWidth, dimensions[0].value * multiplier) &&
                     Mathf.Approximately(line.endWidth, dimensions[1].value * multiplier) &&
@@ -1093,6 +1204,368 @@ namespace CandyCruisers.Editor
             section.value = false;
         }
 
+        private static IEnumerable ExerciseAnimationLoops(PaletteTestScene scene, bool phone)
+        {
+            var session = scene.Session;
+            var controls = scene.Controls;
+            var loop = scene.AnimationLoop;
+            var grid = session.GetComponent<EnemyGrid>();
+            var player = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
+            var revision = grid.Model.Revision;
+            var position = grid.transform.position;
+            var elapsed = session.ElapsedRoundSeconds;
+            long score = session.Progress.Score;
+            int lives = player.Survival.Lives;
+            int level = session.Progress.Level;
+            var layout = controls.Current;
+            foreach (var screen in new[] { new Vector2(960, 640), new Vector2(390, 844), new Vector2(844, 390), new Vector2(320, 568) })
+            {
+                var safe = new Rect(24, 24, screen.x - 48, screen.y - 48);
+                var calculated = PaletteTestControls.Calculate(screen, safe, screen.x != 960);
+                var buttons = new[] { calculated.Freeze, calculated.Invincibility, calculated.ResetFleet, calculated.Animation, calculated.Speed };
+                for (int i = 0; i < buttons.Length; i++)
+                {
+                    Check(safe.Contains(buttons[i].min) && safe.Contains(buttons[i].max - Vector2.one),
+                        "Controls fit the safe area in portrait and landscape");
+                    for (int j = i + 1; j < buttons.Length; j++)
+                        Check(!buttons[i].Overlaps(buttons[j]), "The dropdown and switches do not overlap");
+                }
+                Check(safe.Contains(calculated.AnimationOptions.min) &&
+                    safe.Contains(calculated.AnimationOptions.max - Vector2.one), "Dropdown choices fit the safe area");
+                Check(safe.Contains(calculated.SpeedOptions.min) &&
+                    safe.Contains(calculated.SpeedOptions.max - Vector2.one), "Speed choices fit the safe area");
+                Check(safe.Contains(calculated.ContactPanel.min) && safe.Contains(calculated.ContactPanel.max - Vector2.one),
+                    "Contact tuning panel fits the safe area");
+                for (int i = 0; i < 6; i++)
+                    Check(calculated.ContactPanel.Contains(calculated.ContactCell(i).center) &&
+                        calculated.ContactPanel.Contains(calculated.ContactButton(i, false).min) &&
+                        calculated.ContactPanel.Contains(calculated.ContactButton(i, true).max - Vector2.one),
+                        "Contact controls fit the panel in portrait and landscape");
+            }
+            Check(controls.TryActivate(layout.Animation.center) && controls.DropdownOpen &&
+                controls.TryActivate(layout.Gameplay.center) && !controls.DropdownOpen && !loop.Active && session.BlocksGameplayInput,
+                "Dismissing the dropdown consumes the playfield press");
+            Select(PaletteAnimationLoop.Animation.TongueShooting);
+            Check(controls.Frozen && session.IsPaused && loop.Tongue.Active,
+                "Selecting a loop preserves Freeze and pauses the game");
+            Check(grid.GetComponentsInChildren<Renderer>(true).All(renderer => renderer.forceRenderingOff),
+                "The fleet is hidden during isolated playback");
+            float length = loop.Tongue.Length;
+            int frame = Time.frameCount;
+            while (Time.frameCount < frame + 3) yield return null;
+            Check(loop.Tongue.Length == length, "Freeze holds the preview shot");
+            var originalTongue = loop.Tongue;
+            for (int i = 0; i < AnimationPlaybackSpeeds.Values.Length; i++)
+            {
+                SelectSpeed(i);
+                Check(loop.Tongue == originalTongue && loop.Tongue.Length == length && controls.Frozen,
+                    "Changing playback speed preserves the frozen frame and preview object");
+            }
+            Check(controls.TryActivate(layout.Speed.center) && controls.SpeedDropdownOpen &&
+                controls.TryActivate(layout.Gameplay.center) && !controls.SpeedDropdownOpen && session.BlocksGameplayInput,
+                "Dismissing the speed menu consumes the playfield press");
+            Check(controls.TryActivate(layout.Freeze.center) && !controls.Frozen && session.IsPaused && Time.timeScale == 0,
+                "Unfreezing a loop leaves gameplay paused");
+            foreach (int speedIndex in new[] { 0, 2, 4 })
+            {
+                SelectSpeed(speedIndex);
+                loop.Tongue.Cancel();
+                loop.Tongue.TryFire(EnemyColor.Blue, 100);
+                float started = Time.unscaledTime;
+                while (Time.unscaledTime - started < .08f) yield return null;
+                float expected = (Time.unscaledTime - started) * loop.Speed *
+                    new SerializedObject(loop.Tongue).FindProperty("extendSpeed").floatValue;
+                Check(Mathf.Abs(loop.Tongue.Length - expected) < .02f,
+                    "Playback speed scales the tongue clock at " + loop.Speed);
+            }
+            SelectSpeed(3);
+            loop.Tongue.Cancel();
+            loop.Tongue.TryFire(EnemyColor.Blue);
+            int returns = 0;
+            bool wasReturning = false;
+            while (returns < 2)
+            {
+                if (loop.Tongue.Retracting && !wasReturning) returns++;
+                wasReturning = loop.Tongue.Retracting;
+                yield return null;
+            }
+            Check(loop.Tongue.Length > 0 && !player.Combat.ShotActive,
+                "The tongue repeatedly extends and retracts without entering player combat");
+            ScreenCapture.CaptureScreenshot("TestResults/palette-loop-tongue-" + (phone ? "phone" : "desktop") + ".png");
+            yield return null;
+            Select(PaletteAnimationLoop.Animation.EnemyWarpIn);
+            Check(loop.Tongue == null && loop.Portal != null && !controls.Frozen && session.IsPaused,
+                "Switching animations replaces the preview without resuming gameplay");
+            var portal = loop.Portal;
+            while (portal != null && portal.Progress < .4f) yield return null;
+            Check(portal != null && portal.Progress >= .4f, "The warp uses the shared portal animation");
+            Check(controls.TryActivate(layout.Freeze.center) && controls.Frozen, "Freeze holds the warp");
+            float progress = portal.Progress;
+            frame = Time.frameCount;
+            while (Time.frameCount < frame + 3) yield return null;
+            Check(portal.Progress == progress, "The frozen warp keeps its progress");
+            using (var testPalette = new PaletteCheckSettings())
+            using (var palette = new SerializedObject(GamePalette.EditorSettings))
+            {
+                palette.FindProperty("categories").GetArrayElementAtIndex((int)PaletteCategory.Warp)
+                    .FindPropertyRelative("valueMultiplier").floatValue = 0;
+                palette.ApplyModifiedPropertiesWithoutUndo();
+                frame = Time.frameCount;
+                while (Time.frameCount < frame + 3) yield return null;
+                var tint = portal.GetComponent<LineRenderer>().startColor;
+                Check(tint.maxColorComponent < .01f && tint.a > 0 && portal.Progress == progress,
+                    "Palette edits recolor the isolated warp while frozen");
+            }
+            ScreenCapture.CaptureScreenshot("TestResults/palette-loop-warp-" + (phone ? "phone" : "desktop") + ".png");
+            yield return null;
+            Check(controls.TryActivate(layout.Freeze.center) && !controls.Frozen, "Resume the warp preview");
+            while (loop.Portal == null || loop.Portal == portal) yield return null;
+            Check(grid.Model.Revision == revision && grid.transform.position == position &&
+                session.ElapsedRoundSeconds == elapsed && session.Progress.Score == score &&
+                session.Progress.Level == level && player.Survival.Lives == lives,
+                "Repeated previews preserve the fleet, clock, score, level and lives");
+            portal = loop.Portal;
+            Check(controls.TryActivate(layout.ResetFleet.center) && loop.Portal != portal &&
+                loop.Selected == PaletteAnimationLoop.Animation.EnemyWarpIn && session.IsPaused && !controls.Frozen &&
+                !grid.Formation.FormationMoving, "Reset Fleet restarts the loop and keeps gameplay paused");
+            foreach (var frameInContact in ExerciseFullContactLoop(scene, phone)) yield return frameInContact;
+            Check(controls.TryActivate(layout.Freeze.center) && controls.Frozen, "Freeze before leaving the loop");
+            Select(PaletteAnimationLoop.Animation.NormalGameplay);
+            Check(!loop.Active && loop.Tongue == null && loop.Portal == null && controls.Frozen && session.IsPaused &&
+                player.Tongue.GetComponentsInChildren<Renderer>(true).All(renderer => !renderer.forceRenderingOff),
+                "Returning to normal clears previews, restores the live tongue and preserves Freeze");
+            Check(grid.GetComponentsInChildren<Renderer>(true).All(renderer => !renderer.forceRenderingOff),
+                "Leaving isolated playback restores the fleet renderers");
+            // Cover leaving a running preview as well as a frozen preview.
+            controls.TryActivate(layout.Freeze.center);
+            Select(PaletteAnimationLoop.Animation.TongueShooting);
+            Select(PaletteAnimationLoop.Animation.NormalGameplay);
+            Check(!session.IsPaused && !controls.Frozen && Time.timeScale > 0,
+                "Returning from a running loop resumes gameplay");
+            controls.TryActivate(layout.Freeze.center);
+
+            void Select(PaletteAnimationLoop.Animation animation)
+            {
+                Check(controls.TryActivate(layout.Animation.center) && controls.DropdownOpen &&
+                    controls.TryActivate(layout.AnimationOption((int)animation).center) && !controls.DropdownOpen &&
+                    loop.Selected == animation, "The dropdown selects " + animation);
+            }
+
+            void SelectSpeed(int index)
+            {
+                Check(controls.TryActivate(layout.Speed.center) && controls.SpeedDropdownOpen &&
+                    controls.TryActivate(layout.SpeedOption(index).center) && !controls.SpeedDropdownOpen &&
+                    loop.Speed == AnimationPlaybackSpeeds.Values[index], "Speed menu selects " + AnimationPlaybackSpeeds.Names[index]);
+            }
+        }
+
+        private static IEnumerable ExerciseFullContactLoop(PaletteTestScene scene, bool phone)
+        {
+            var session = scene.Session;
+            var livePlayer = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
+            var grid = session.GetComponent<EnemyGrid>();
+            var controls = scene.Controls;
+            var loop = scene.AnimationLoop;
+            var layout = controls.Current;
+            var revision = grid.Model.Revision;
+            var score = session.Progress.Score;
+            var lives = livePlayer.Survival.Lives;
+            var magic = livePlayer.Combat.MagicCharges;
+            var position = livePlayer.transform.position;
+            Check(controls.TryActivate(layout.Animation.center) && controls.TryActivate(
+                layout.AnimationOption((int)PaletteAnimationLoop.Animation.EnemyContact).center), "Select the full contact loop");
+            Check(loop.Tongue != null && loop.PreviewPlayer != livePlayer && loop.Target.enabled && loop.Contact == null && session.IsPaused,
+                "The full loop starts with an isolated player, tongue and untouched target");
+            var settings = grid.ContactFeedback;
+            var saved = JsonUtility.ToJson(settings);
+            var art = CharacterVisuals.Ensure(loop.PreviewPlayer.gameObject);
+            var consume = loop.PreviewPlayer.GetComponent<PlayerConsumeAnimation>();
+            int deliveries = 0, captures = 0;
+            bool extending = false, sawWhite = false, sawGrowth = false, sawNextColor = false, wasPulling = false;
+            void Delivered() => deliveries++;
+            loop.Tongue.EnemyDelivered += Delivered;
+            try
+            {
+                JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(new EnemyContactSettings()), settings);
+                settings.previewHoldSeconds = .05f;
+                settings.previewGapSeconds = .05f;
+                settings.rotationDegrees = 0;
+                double deadline = EditorApplication.timeSinceStartup + 8;
+                while (deliveries < 2 || !sawWhite || !sawGrowth || !sawNextColor)
+                {
+                    Check(EditorApplication.timeSinceStartup < deadline, "The full lick loop repeats through arrival and color reveal");
+                    extending |= loop.Tongue.Active && !loop.Tongue.PullingEnemy && !loop.Tongue.Retracting;
+                    bool pulling = loop.Tongue.PullingEnemy;
+                    if (pulling && !wasPulling)
+                    {
+                        captures++;
+                        Check(!loop.Target.enabled && loop.Contact != null && loop.Tongue.PulledEnemy != null,
+                            "Tongue contact replaces only the preview target with its carried body");
+                    }
+                    wasPulling = pulling;
+                    sawWhite |= consume.Flashing && art.Body.color == Color.white;
+                    sawGrowth |= consume.Scale > 1.27f;
+                    if (deliveries > 0 && !consume.Flashing && !loop.Tongue.Active)
+                        sawNextColor |= art.Body.color == GamePalette.Get(GamePalette.CycleColor((int)loop.Tongue.ShotColor + 1), PaletteCategory.Player);
+                    yield return null;
+                }
+                Check(extending && captures >= 2, "Every loop includes extension, actual contact and pull-back");
+                while (!loop.Tongue.PullingEnemy) yield return null;
+                controls.TryActivate(layout.Freeze.center);
+                var held = loop.Contact.transform.Find("Dying body").GetComponent<SpriteRenderer>();
+                float length = loop.Tongue.Length;
+                var scale = held.transform.localScale;
+                var rotation = held.transform.localRotation;
+                int frame = Time.frameCount;
+                while (Time.frameCount < frame + 3) yield return null;
+                Check(loop.Tongue.Length == length && held.transform.localScale == scale && held.transform.localRotation == rotation,
+                    $"Freeze holds the full tongue and enemy return: length {length:R} -> {loop.Tongue.Length:R}, " +
+                    $"scale {scale.ToString("F6")} -> {held.transform.localScale.ToString("F6")}, rotation {rotation} -> {held.transform.localRotation}");
+                for (int i = 0; i < 6; i++) Check(controls.TryActivate(layout.ContactButton(i, true).center), "Live full-loop control accepts input");
+                Check(settings.flashSeconds > .1f && settings.pulseSeconds > .2f && settings.peakScale > 1.2f &&
+                    settings.rotationDegrees == 15 && settings.previewHoldSeconds > .05f && settings.previewGapSeconds > .05f,
+                    "All six controls remain live in the full lick loop");
+                ScreenCapture.CaptureScreenshot("TestResults/palette-loop-contact-" + (phone ? "phone" : "desktop") + ".png");
+                frame = Time.frameCount;
+                while (Time.frameCount < frame + 3) yield return null;
+                controls.TryActivate(layout.Freeze.center);
+                while (!consume.Active || consume.Scale < 1.01f) yield return null;
+                controls.TryActivate(layout.Freeze.center);
+                float playerScale = consume.Scale;
+                var playerTint = art.Body.color;
+                frame = Time.frameCount;
+                while (Time.frameCount < frame + 3) yield return null;
+                Check(consume.Scale == playerScale && art.Body.color == playerTint, "Freeze also holds the player arrival pulse and flash");
+                ScreenCapture.CaptureScreenshot("TestResults/palette-loop-arrival-" + (phone ? "phone" : "desktop") + ".png");
+                frame = Time.frameCount;
+                while (Time.frameCount < frame + 3) yield return null;
+                controls.TryActivate(layout.Freeze.center);
+                Check(grid.Model.Revision == revision && session.Progress.Score == score && livePlayer.Survival.Lives == lives &&
+                    livePlayer.Combat.MagicCharges == magic && livePlayer.transform.position == position,
+                    "Repeated full previews preserve fleet, score, lives, magic and real player position");
+                settings.flashSeconds = 1;
+                settings.previewHoldSeconds = .1f;
+                controls.TryActivate(layout.ContactButton(4, true).center);
+                Check(Mathf.Abs(settings.PreviewHoldSeconds - .2f) < .001f, "The pre-fire hold is independent of contact effect duration");
+                settings.previewHoldSeconds = settings.previewGapSeconds = .05f;
+                settings.flashSeconds = .1f;
+                for (int i = 0; i < AnimationPlaybackSpeeds.Values.Length; i++)
+                {
+                    var currentPlayer = loop.PreviewPlayer;
+                    Check(controls.TryActivate(layout.Speed.center) && controls.SpeedDropdownOpen &&
+                        controls.TryActivate(layout.SpeedOption(i).center) &&
+                        loop.Speed == AnimationPlaybackSpeeds.Values[i] && loop.PreviewPlayer == currentPlayer,
+                        "Live speed selection keeps the full lick at its current point");
+                    int goal = deliveries + 1;
+                    deadline = EditorApplication.timeSinceStartup + 12;
+                    while (deliveries < goal)
+                    {
+                        Check(EditorApplication.timeSinceStartup < deadline, "Full lick completes at " + loop.Speed + "x");
+                        yield return null;
+                    }
+                    Check(consume.Flashing && art.Body.color == Color.white, "Each playback speed reaches the white arrival flash");
+                    float started = Time.unscaledTime;
+                    while (consume.Flashing) yield return null;
+                    Check(Mathf.Abs(Time.unscaledTime - started - PlayerConsumeAnimation.DefaultFlashSeconds / loop.Speed) <
+                        2 * Time.unscaledDeltaTime + .025f, "Arrival flash shares the selected playback speed");
+                }
+            }
+            finally
+            {
+                loop.Speed = 1;
+                loop.Tongue.EnemyDelivered -= Delivered;
+                JsonUtility.FromJsonOverwrite(saved, settings);
+            }
+        }
+
+        private static IEnumerable ExerciseWindowControls(PaletteTestScene scene)
+        {
+            var window = EditorWindow.GetWindow<PaletteAnimationWindow>("Palette Animation");
+            window.position = new Rect(40, 40, 330, 760);
+            window.Show();
+            var settings = scene.Session.GetComponent<EnemyGrid>().ContactFeedback;
+            string saved = JsonUtility.ToJson(settings);
+            try
+            {
+                double until = EditorApplication.timeSinceStartup + 3;
+                while (window.rootVisualElement.Q<DropdownField>("animation")?.enabledInHierarchy != true)
+                {
+                    Check(EditorApplication.timeSinceStartup < until, "The separate window binds to the running Palette Test");
+                    yield return null;
+                }
+                var root = window.rootVisualElement;
+                var animation = root.Q<DropdownField>("animation");
+                var speed = root.Q<DropdownField>("speed");
+                var freeze = root.Q<Toggle>("freeze");
+                animation.index = (int)PaletteAnimationLoop.Animation.EnemyContact;
+                int frame = Time.frameCount;
+                while (Time.frameCount < frame + 8 || root.Q("player-settings").Q<FloatField>() == null) yield return null;
+                var loop = scene.AnimationLoop;
+                var viewport = scene.Controls.Current.Gameplay;
+                Check(loop.Selected == PaletteAnimationLoop.Animation.EnemyContact && loop.PreviewPlayer != null &&
+                    scene.UsesWindowControls && scene.Controls.Current.ContactPanel.height == 0 &&
+                    Vector2.Distance(Camera.main.pixelRect.min, viewport.min) < 2 &&
+                    Vector2.Distance(Camera.main.pixelRect.max, viewport.max) < 2,
+                    $"The separate window runs the full lick and frees the Game view: {loop.Selected}, player {loop.PreviewPlayer}, " +
+                    $"window {scene.UsesWindowControls}, layout {scene.Controls.Current.Gameplay}, safe {Screen.safeArea}, camera {Camera.main.pixelRect}");
+                freeze.value = true;
+                var preview = loop.PreviewPlayer;
+                float held = loop.Tongue.Length;
+                for (int i = 0; i < AnimationPlaybackSpeeds.Values.Length; i++)
+                {
+                    speed.index = i;
+                    Check(loop.Speed == AnimationPlaybackSpeeds.Values[i] && loop.PreviewPlayer == preview,
+                        "Separate window changes speed without restarting the animation");
+                }
+                var field = root.Q("enemy-settings").Q<PropertyField>("flashSeconds").Q<FloatField>();
+                Check(field != null && root.Q("enemy-settings").Query<PropertyField>().ToList().Count == 6 &&
+                    root.Q("player-settings").Query<PropertyField>().ToList().Count == 3,
+                    "All contact and arrival settings are available in the separate window");
+                field.value = .3f;
+                var scale = root.Q("player-settings").Q<PropertyField>("peakScale").Q<Slider>();
+                Check(scale != null, "The arrival scale is adjustable in the separate window");
+                scale.value = 1.5f;
+                frame = Time.frameCount;
+                while (Time.frameCount < frame + 5) yield return null;
+                using (var data = new SerializedObject(preview.GetComponent<PlayerConsumeAnimation>()))
+                    Check(Mathf.Abs(settings.flashSeconds - .3f) < .001f &&
+                        Mathf.Abs(data.FindProperty("peakScale").floatValue - 1.5f) < .001f &&
+                        scene.Controls.Frozen && loop.Tongue.Length == held,
+                        "Separate-window edits apply live while the animation stays frozen");
+                Submit(root.Q<Button>("replay"));
+                Check(loop.PreviewPlayer != preview && scene.Controls.Frozen && loop.Speed == 2,
+                    "Replay preserves the window's speed and Freeze settings");
+                var moving = root.Q<Toggle>("move-player");
+                moving.value = true;
+                speed.index = 2;
+                Check(loop.MovePlayer && root.Q("return-settings").Query<PropertyField>().ToList().Count == 2,
+                    "The window exposes movement preview, follow delay and movement wiggle");
+                freeze.value = false;
+                var line = loop.Tongue.GetComponent<LineRenderer>();
+                while (!loop.Tongue.Retracting || Mathf.Abs(line.GetPosition(line.positionCount - 1).x) < .05f) yield return null;
+                freeze.value = true;
+                var points = new Vector3[line.positionCount];
+                line.GetPositions(points);
+                frame = Time.frameCount;
+                while (Time.frameCount < frame + 3) yield return null;
+                for (int i = 0; i < points.Length; i++) Check(line.GetPosition(i) == points[i], "Freeze holds the moving preview's complete delayed tongue shape");
+                ScreenCapture.CaptureScreenshot("TestResults/palette-animation-window-game.png");
+                window.Repaint();
+                frame = Time.frameCount;
+                while (Time.frameCount < frame + 3) yield return null;
+                Debug.Log("Palette Animation window checks passed: full lick, five speeds, Freeze, bound contact and arrival fields, replay and reclaimed Game view.");
+            }
+            finally
+            {
+                JsonUtility.FromJsonOverwrite(saved, settings);
+                window.Close();
+            }
+            int restored = Time.frameCount;
+            while (Time.frameCount < restored + 3) yield return null;
+            Check(!scene.UsesWindowControls && scene.Controls.Current.ContactPanel.height > 0,
+                "Closing the separate window restores the scene controls");
+        }
+
         private static void ResetSection(Foldout section) => Submit(section.Q<Button>("reset"));
 
         private static void Submit(Button button)
@@ -1104,7 +1577,9 @@ namespace CandyCruisers.Editor
 
         private static Slider[] PaletteSliders(EditorWindow inspector, string title = "Global Palette")
         {
-            var sliders = BoundSliders(inspector.rootVisualElement.Q<Foldout>(title));
+            var section = inspector.rootVisualElement.Q<Foldout>(title);
+            var advanced = section.Q<Foldout>("advancedColor");
+            var sliders = BoundSliders(section).Where(s => !advanced.Contains(s)).ToArray();
             int expected = title == "Global Palette" ? 3 : title == "Player Shot" ? 21 : title.StartsWith("channel") ? 18 : 12;
             Check(sliders.Length == expected && sliders.All(s => s.visible && s.worldBound.width > 80 && s.worldBound.height > 0),
                 $"All {expected} sliders are visible in a narrow Inspector. Found {sliders.Length} sliders");

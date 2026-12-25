@@ -7,6 +7,89 @@ namespace CandyCruisers
     internal static class PaletteGui
     {
         private static readonly GUIContent Measurement = new GUIContent();
+        private static GUIStyle halo;
+        private static readonly Vector2[] GlowOffsets =
+        {
+            Vector2.up, Vector2.right, Vector2.down, Vector2.left,
+            new Vector2(1.25f, 1.25f), new Vector2(1.25f, -1.25f),
+            new Vector2(-1.25f, -1.25f), new Vector2(-1.25f, 1.25f)
+        };
+
+        // The overlay is painted after the camera. Draw its glow behind the actual artwork
+        // on repaint only, without adding controls or moving any input targets.
+        public static void Glow(Rect rect, PaletteCategory category, bool button = false, bool round = false)
+        {
+            if (Event.current.type != EventType.Repaint || rect.width <= 0 || rect.height <= 0) return;
+            float strength = GamePalette.Bloom(category);
+            if (strength <= 0) return;
+            var previous = GUI.color;
+            var background = GUI.backgroundColor;
+            var tint = button ? previous * background : previous;
+            tint.a *= .32f * strength * Mathf.Clamp01(tint.maxColorComponent);
+            if (tint.a <= 0) return;
+
+            const int radius = 12;
+            if (halo == null)
+            {
+                // Nine-slice a single falloff texture so long bars have even, soft edges.
+                const int size = radius * 2 + 1;
+                var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+                    { name = "Palette glow", hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float distance = new Vector2(x - radius, y - radius).magnitude / radius;
+                    texture.SetPixel(x, y, new Color(1, 1, 1, 1 - Mathf.SmoothStep(0, 1, distance)));
+                }
+                texture.Apply(false, true);
+                halo = new GUIStyle { border = new RectOffset(radius, radius, radius, radius) };
+                halo.normal.background = texture;
+            }
+            rect = Rect.MinMaxRect(rect.xMin - radius, rect.yMin - radius, rect.xMax + radius, rect.yMax + radius);
+            GUI.color = tint;
+            GUI.backgroundColor = Color.white;
+            if (round) GUI.DrawTexture(rect, halo.normal.background);
+            else halo.Draw(rect, GUIContent.none, false, false, false, false);
+            GUI.backgroundColor = background;
+            GUI.color = previous;
+        }
+
+        public static void Shutdown()
+        {
+            if (halo == null) return;
+            if (Application.isPlaying) Object.Destroy(halo.normal.background);
+            else Object.DestroyImmediate(halo.normal.background);
+            halo = null;
+        }
+
+        public static void Fill(Rect rect, PaletteCategory category)
+        {
+            Glow(rect, category);
+            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+        }
+
+        // Use the actual glyphs for text that has already been positioned and animated.
+        public static void PaintLabel(Rect rect, string text, GUIStyle style, PaletteCategory category = PaletteCategory.Text)
+        {
+            float strength = Event.current.type == EventType.Repaint ? GamePalette.Bloom(category) : 0;
+            if (strength > 0)
+            {
+                var previous = GUI.color;
+                var tint = previous;
+                tint.a *= strength * Mathf.Clamp01((tint * GUI.contentColor * style.normal.textColor).maxColorComponent);
+                Measurement.text = text;
+                float radius = Mathf.Clamp(style.fontSize * .1f, 1.5f, 4);
+                for (int i = 0; i < GlowOffsets.Length; i++)
+                {
+                    var copy = rect;
+                    copy.position += GlowOffsets[i] * radius;
+                    if (i == 0 || i == 4) GUI.color = new Color(tint.r, tint.g, tint.b, tint.a * (i == 0 ? .12f : .06f));
+                    style.Draw(copy, Measurement, false, false, false, false);
+                }
+                GUI.color = previous;
+            }
+            GUI.Label(rect, text, style);
+        }
 
         public static Matrix4x4 Transform(Vector2 pivot, Vector2 scale, Vector2 offset = default)
         {
@@ -27,7 +110,7 @@ namespace CandyCruisers
             var offset = GamePalette.ShakePixels(category);
             if (Event.current.type != EventType.Repaint || scale == Vector2.one && offset == Vector2.zero)
             {
-                GUI.Label(rect, text, style);
+                PaintLabel(rect, text, style, category);
                 return;
             }
             // Keep long song names and settings captions inside their allotted width.
@@ -42,7 +125,7 @@ namespace CandyCruisers
             if (alignment == 2) pivot.x = rect.xMax;
             var previous = GUI.matrix;
             GUI.matrix = previous * Transform(pivot, scale, offset);
-            try { GUI.Label(rect, text, style); }
+            try { PaintLabel(rect, text, style, category); }
             finally { GUI.matrix = previous; }
         }
 
@@ -54,10 +137,12 @@ namespace CandyCruisers
                 (GamePalette.SquashScale(PaletteCategory.Menu) != Vector2.one ||
                  GamePalette.SquashScale(PaletteCategory.Text) != Vector2.one ||
                  GamePalette.ShakeOffset(PaletteCategory.Menu) != Vector2.zero ||
-                 GamePalette.ShakeOffset(PaletteCategory.Text) != Vector2.zero);
+                 GamePalette.ShakeOffset(PaletteCategory.Text) != Vector2.zero ||
+                 GamePalette.Bloom(PaletteCategory.Text) > 0);
             var face = separate ? GamePalette.SquashRect(rect, PaletteCategory.Menu) : rect;
             var caption = separate ? string.Empty : text;
             bool clicked = false;
+            Glow(face, PaletteCategory.Menu, button: true);
             if (interactive) clicked = GUI.Button(face, caption, style);
             else GUI.Box(face, caption, style);
             if (!separate) return clicked;
@@ -194,7 +279,9 @@ namespace CandyCruisers
                     MetronomeSettings.RoundClockEnabled = !MetronomeSettings.RoundClockEnabled;
                 else if (MetronomeMenuRowRect(panel, 3).Contains(point))
                     { SoundEffectsOpen = true; soundEffectPage = 0; }
-                else if (MetronomeMenuRowRect(panel, 4).Contains(point)) MetronomeOpen = false;
+                else if (MetronomeMenuRowRect(panel, 4).Contains(point))
+                    Player?.GetComponent<PlayerArtwork>()?.Cycle();
+                else if (MetronomeMenuRowRect(panel, 5).Contains(point)) MetronomeOpen = false;
                 return true;
             }
             if (!MetronomeMenuButtonRect(screen, safe, scale, mobile).Contains(point)) return false;
@@ -258,18 +345,24 @@ namespace CandyCruisers
             return new Rect(safe.x + 8, safe.y + 8, Mathf.Min(168, safe.width * .38f), height);
         }
 
+        private const int SettingsRowCount = 6;
+        private const float SettingsHeader = 48, SettingsFooter = 12, SettingsGap = 8;
+
         public static Rect MetronomeMenuRect(Vector2 screen, Rect safeArea, float scale, bool mobile)
         {
             var safe = GameSession.SafeAreaRect(screen, safeArea, scale);
             float buttonHeight = mobile ? Mathf.Clamp(screen.x / scale * .12f, 44, 72) : 44;
-            var size = new Vector2(Mathf.Min(340, safe.width - 16), Mathf.Min(92 + buttonHeight * 5, safe.height - 16));
+            float height = SettingsHeader + SettingsFooter + buttonHeight * SettingsRowCount + SettingsGap * (SettingsRowCount - 1);
+            var size = new Vector2(Mathf.Min(340, safe.width - 16), Mathf.Min(height, safe.height - 16));
             return new Rect(safe.center - size / 2, size);
         }
 
         public static Rect MetronomeMenuRowRect(Rect panel, int row)
         {
-            float height = (panel.height - 92) / 5;
-            return new Rect(panel.x + 12, panel.y + 48 + row * (height + 8), panel.width - 24, height);
+            float space = panel.height - SettingsHeader - SettingsFooter;
+            float gap = Mathf.Clamp((space - 44 * SettingsRowCount) / (SettingsRowCount - 1), 3, SettingsGap);
+            float height = (space - gap * (SettingsRowCount - 1)) / SettingsRowCount;
+            return new Rect(panel.x + 12, panel.y + SettingsHeader + row * (height + gap), panel.width - 24, height);
         }
 
         private void DrawMetronomeMenuButton()
@@ -298,7 +391,7 @@ namespace CandyCruisers
             string[] labels = { "Voice metronome: " + (MetronomeSettings.VoiceEnabled ? "ON" : "OFF"),
                 "Visual metronome: " + (MetronomeSettings.VisualEnabled ? "ON" : "OFF"),
                 "Round clock: " + (MetronomeSettings.RoundClockEnabled ? "ON" : "OFF"),
-                "SFX", "Back" };
+                "SFX", "Player: " + PlayerArtwork.Label, "Back" };
             for (int row = 0; row < labels.Length; row++)
             {
                 DrawSettingControl(MetronomeMenuRowRect(panel, row), labels[row]);
@@ -334,7 +427,7 @@ namespace CandyCruisers
 
         private static void DrawSettingControl(Rect rect, string label)
         {
-            var style = new GUIStyle(GUI.skin.button) { fontSize = 18 };
+            var style = new GUIStyle(GUI.skin.button) { fontSize = Mathf.Clamp(Mathf.FloorToInt(rect.height) - 8, 10, 18) };
             while (style.fontSize > 10 && style.CalcSize(new GUIContent(label)).x > rect.width - 12) style.fontSize--;
             PaletteGui.Button(rect, label, style, interactive: false);
         }

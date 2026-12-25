@@ -168,6 +168,8 @@ namespace CandyCruisers
         private float saturationMultiplier = 1f;
         [SerializeField, Range(0f, 2f), Tooltip("Scale brightness. One keeps the original value. Highlights stop at full brightness.")]
         private float valueMultiplier = 1f;
+        [SerializeField] private AdvancedColorSettings advancedColor = new AdvancedColorSettings();
+        [SerializeField] private int advancedColorChannel;
 
         [System.Serializable]
         private class Effects
@@ -179,6 +181,7 @@ namespace CandyCruisers
             public float saturationMultiplier = 1f;
             [Range(0f, 2f), Tooltip("Multiply global brightness. One leaves it unchanged.")]
             public float valueMultiplier = 1f;
+            public AdvancedColorSettings advancedColor = new AdvancedColorSettings();
             public FlickerSettings flicker = new FlickerSettings();
             public SquashStretchSettings squash = new SquashStretchSettings();
             public ShakeSettings shake = new ShakeSettings();
@@ -189,6 +192,7 @@ namespace CandyCruisers
         {
             // Zero selects the local settings. Each effect can choose its own source.
             public int colorChannel;
+            public int advancedColorChannel;
             public int flickerChannel;
             public int squashChannel;
             public int shakeChannel;
@@ -274,13 +278,36 @@ namespace CandyCruisers
             return result;
         }
 
-        internal Color Adjust(Color color, PaletteCategory category)
+        private void OnEnable() => EnsureCategories();
+
+        private void EnsureCategories()
+        {
+            int count = categories?.Length ?? 0;
+            if (count >= GamePalette.Categories.Count) return;
+            System.Array.Resize(ref categories, GamePalette.Categories.Count);
+            for (int i = count; i < categories.Length; i++)
+            {
+                // Copy the old tuning and channel choices once, including the nested shake curve.
+                // Later edits to either local effect must not change the other group.
+                Category source = (PaletteCategory)i switch
+                {
+                    PaletteCategory.SpecialShields => categories[(int)PaletteCategory.RegularShields],
+                    PaletteCategory.Warp => categories[(int)PaletteCategory.Abilities],
+                    _ => null
+                };
+                categories[i] = source == null ? new Category() : JsonUtility.FromJson<Category>(JsonUtility.ToJson(source));
+            }
+        }
+
+        internal PaletteGrade Grade(PaletteCategory category)
         {
             var local = categories[(int)category];
             Effects colors = GetChannel(local.colorChannel) ?? (Effects)local;
             // Combine multipliers before clamping.
-            return GamePalette.AdjustColor(color, colors.linkHueToGlobal ? hueShift : colors.hueShift,
-                saturationMultiplier * colors.saturationMultiplier, valueMultiplier * colors.valueMultiplier);
+            return new PaletteGrade(colors.linkHueToGlobal ? hueShift : colors.hueShift,
+                saturationMultiplier * colors.saturationMultiplier, valueMultiplier * colors.valueMultiplier,
+                GetChannel(advancedColorChannel)?.advancedColor ?? advancedColor,
+                GetChannel(local.advancedColorChannel)?.advancedColor ?? local.advancedColor);
         }
 
         internal Vector2 ShakeOffset(PaletteCategory category, double now)
@@ -305,7 +332,11 @@ namespace CandyCruisers
         }
 
 #if UNITY_EDITOR
-        private void OnValidate() => GamePalette.Invalidate(this);
+        private void OnValidate()
+        {
+            EnsureCategories();
+            GamePalette.Invalidate(this);
+        }
 #endif
     }
 }

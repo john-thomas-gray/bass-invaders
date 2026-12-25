@@ -169,6 +169,13 @@ namespace CandyCruisers.Editor
                 Check(Vector3.Distance(body.bounds.size, sourceBounds.size) < .001f && !puddle.enabled,
                     "The X-eye hold precedes the body melt");
                 melt.Present(PlayerMeltDeath.MeltStartSeconds);
+                var bodyMask = body.sprite.texture;
+                var melted = puddle.sprite.texture;
+                for (int y = 0; y < bodyMask.height; y++)
+                for (int x = 0; x < bodyMask.width; x++)
+                    Check((bodyMask.GetPixel(x, y).a > .5f) == (melted.GetPixel(
+                        (int)((x + .5f) * melted.width / bodyMask.width), (int)((y + .5f) * melted.height / bodyMask.height)).a > .5f),
+                        "The first melt frame retains the Bumbus silhouette");
                 Check(!body.enabled && puddle.enabled && Vector2.Distance(puddle.bounds.size, sourceBounds.size) < .001f &&
                     Mathf.Abs(puddle.bounds.min.y - centeredFloor) < .001f,
                     "The smoosh starts from the body's exact size and floor with one continuous silhouette: " +

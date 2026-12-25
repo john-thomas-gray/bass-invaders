@@ -60,8 +60,26 @@ namespace CandyCruisers.Editor
                 var restingPose = art.Root.position;
                 var rotation = art.Root.rotation;
                 var flip = player.gameObject.AddComponent<PlayerCelebrationFlip>();
+                var restingSize = art.Body.bounds.size;
+                float floor = art.Body.bounds.min.y;
+                float restingHeight = art.Root.lossyScale.y;
                 flip.Begin(.5f);
-                flip.Tick(.25f);
+                flip.Tick(.052f);
+                Check(art.Body.bounds.size.y < restingSize.y * .75f &&
+                    art.Body.bounds.size.x > restingSize.x && Mathf.Abs(art.Body.bounds.min.y - floor) < .0001f,
+                    "Standing on the bonus bar compresses the body with its feet planted");
+                var compressed = art.Body.bounds;
+                flip.Tick(0); flip.Tick(-1);
+                Check(art.Body.bounds == compressed, "Paused or negative ticks preserve the stored compression");
+                flip.Tick(.07f);
+                Check(art.Root.lossyScale.y > restingHeight * 1.25f && art.Body.bounds.min.y > floor,
+                    "Leaving the bonus bar stretches the airborne body upward");
+                flip.Cancel();
+                Check(!flip.Active && !art.LandingActive && Vector3.Distance(art.Body.bounds.size, restingSize) < .0001f &&
+                    Vector3.Distance(art.Root.position, restingPose) < .0001f,
+                    "Cancelling a bonus bounce clears its stretch and restores the resting pose");
+                flip.Begin(.5f);
+                flip.Tick(.29f);
                 Check(!art.LandingActive, "Airborne trampoline flip does not start its landing early");
                 Check(flip.Active && art.Root.position.y > restingPose.y + .7f &&
                     Quaternion.Angle(art.Root.rotation, rotation) > 170, "Trampoline hop includes a full airborne flip");
@@ -69,10 +87,39 @@ namespace CandyCruisers.Editor
                     "Trampoline animation leaves player position and collision bounds untouched");
                 flip.Tick(0);
                 Check(flip.Active, "Paused animation retains its pose");
-                flip.Tick(.25f);
+                flip.Tick(.21f);
                 Check(!flip.Active && Vector3.Distance(art.Root.position, restingPose) < .0001f &&
                     Quaternion.Angle(art.Root.rotation, rotation) < .001f, "Flip lands exactly upright at its starting pose");
                 Check(art.LandingActive, "A completed trampoline flip starts the shared landing squash");
+                art.TickLanding(CharacterVisuals.LandingSeconds * .2f);
+                Check(art.Body.bounds.size.y < restingSize.y * .8f &&
+                    Mathf.Abs(art.Body.bounds.min.y - floor) < .0001f && art.HitBounds == hitbox,
+                    "The bonus landing squashes again at the original floor without changing collisions");
+                art.TickLanding(1);
+
+                foreach (int rate in new[] { 30, 60, 120 })
+                foreach (float seconds in new[] { .2f, .5f, .7f, 1.1f })
+                {
+                    bool squashed = false, stretched = false;
+                    flip.Begin(seconds);
+                    for (int frame = 0; frame < Mathf.CeilToInt(seconds * rate) + 1; frame++)
+                    {
+                        art.TickLanding(1f / rate);
+                        flip.Tick(1f / rate);
+                        if (flip.Active)
+                        {
+                            squashed |= art.Root.lossyScale.y < restingHeight * .95f;
+                            stretched |= art.Root.lossyScale.y > restingHeight * 1.1f;
+                        }
+                        Check(art.HitBounds == hitbox && player.transform.position == position,
+                            "Bonus deformation preserves movement and collision bounds at every frame rate");
+                    }
+                    Check(!flip.Active && squashed && stretched,
+                        "Short and long bonus bounces compress, stretch and land at " + rate + " frames per second");
+                    art.TickLanding(1);
+                    Check(Vector3.Distance(art.Body.bounds.size, restingSize) < .0001f,
+                        "Every bonus duration settles back to the original proportions");
+                }
                 foreach (bool clockwise in new[] { false, true })
                 {
                     flip.Begin(.5f, clockwise); flip.Tick(.125f);
@@ -126,6 +173,9 @@ namespace CandyCruisers.Editor
             bool previousMobile = GameSession.ForceMobileMenuForTests;
             float previousAspect = camera.aspect;
             float previousSize = camera.orthographicSize;
+            var dilationObject = new GameObject("Reward dilation check", typeof(Camera), typeof(MagicPowerPresentation));
+            dilationObject.GetComponent<Camera>().enabled = false;
+            var dilation = dilationObject.GetComponent<MagicPowerPresentation>();
             try
             {
                 foreach (bool mobile in new[] { false, true })
@@ -159,6 +209,14 @@ namespace CandyCruisers.Editor
                             if (view.Color == color) { grid.Combat.ClearMatchingChain(view.Id, color); break; }
                     }
                     Check(session.Progress.Score == fullBarScore, "The doubled fleet award arrives before the mini-game");
+                    // Spend the magic independently of the reward so only the mini-game can hold dilation.
+                    typeof(PlayerCombat).GetMethod("ResetMagic", System.Reflection.BindingFlags.Instance |
+                        System.Reflection.BindingFlags.NonPublic).Invoke(player.Combat, null);
+                    tongue.Cancel();
+                    dilation.Configure(session, player);
+                    dilation.Tick(.2f);
+                    Check(!player.Combat.MagicPowerActive && dilation.PupilScale == MagicPowerPresentation.PoweredPupilScale,
+                        "The extra-life countdown keeps pupils dilated after magic is spent");
                     session.Transition.Celebration.BarStarted += color =>
                         PositionOnBar(session, player, missIndex >= 0 && color == order[missIndex] ? order[(missIndex + 1) % order.Length] : color);
                     session.Transition.Celebration.BarSpiked += (color, _) =>
@@ -174,12 +232,21 @@ namespace CandyCruisers.Editor
                     float dt = 1f / rate;
                     for (int i = 0; i < rate * 15 && session.State == GameSession.RunState.Refilling &&
                         !session.Transition.Celebration.SimultaneousPowerDown; i++)
+                    {
                         session.Tick(dt);
+                        dilation.Tick(dt);
+                        if (session.Transition.LifeRewardActive)
+                            Check(dilation.PupilScale == MagicPowerPresentation.PoweredPupilScale,
+                                "Dilation lasts through every bounce and the reward replacement entrance");
+                    }
                     if (missIndex < 0)
                     {
                         Check(spikes == order.Length && powerDowns == 0 && player.Survival.Lives == lives + 1 &&
                             session.State == GameSession.RunState.Playing, "Bouncing on every bar earns exactly one extra life");
                         Check(session.Progress.Score == fullBarScore, "Winning the mini-game cannot award the fleet bonus again");
+                        dilation.Tick(.2f);
+                        Check(!session.Transition.LifeRewardActive && dilation.PupilScale == 1,
+                            "Pupils return to normal after the earned-life handoff ends");
                         return;
                     }
                     Check(spikes == missIndex + 1 && powerDowns == 1 && session.Transition.Celebration.SimultaneousPowerDown,
@@ -191,13 +258,29 @@ namespace CandyCruisers.Editor
                         !player.Survival.LifeIcons.Gain.Active, "Missing a bar forfeits the mini-game reward");
                     session.Pause();
                     session.Tick(10);
+                    dilation.Tick(10);
+                    Check(dilation.PupilScale == MagicPowerPresentation.PoweredPupilScale,
+                        "Pausing a missed bounce holds dilation through the power-down");
                     Check(session.Transition.Celebration.PowerDownProgress == 0, "Pause freezes the interrupted celebration");
                     session.Resume();
                     for (int i = 0; i < rate * 5 && session.State == GameSession.RunState.Refilling; i++)
+                    {
                         session.Tick(dt);
+                        dilation.Tick(dt);
+                        if (session.Transition.LifeRewardActive)
+                            Check(dilation.PupilScale == MagicPowerPresentation.PoweredPupilScale,
+                                "Pupils stay dilated until missed bars finish powering down");
+                    }
                     Check(session.State == GameSession.RunState.Playing && spikes == missIndex + 1 && powerDowns == 1,
                         "The next fleet spawns without another jump or power-down sound");
                     Check(session.Progress.Score == fullBarScore, "Missing a bounce cannot reduce the earned fleet bonus");
+                    float endScale = dilation.PupilScale;
+                    dilation.Tick(.05f);
+                    Check(dilation.PupilScale < endScale && dilation.PupilScale > 1,
+                        "Dilation eases out when the interrupted mini-game ends");
+                    dilation.Tick(.2f);
+                    Check(!session.Transition.LifeRewardActive && dilation.PupilScale == 1,
+                        "The next fleet releases mini-game dilation");
                 });
                 foreach (bool mobile in new[] { false, true })
                 foreach (int rate in new[] { 30, 60, 120 })
@@ -262,6 +345,7 @@ namespace CandyCruisers.Editor
             }
             finally
             {
+                UnityEngine.Object.DestroyImmediate(dilationObject);
                 GameSession.ForceMobileMenuForTests = previousMobile;
                 if (createdCamera) UnityEngine.Object.DestroyImmediate(camera.gameObject);
                 else { camera.aspect = previousAspect; camera.orthographicSize = previousSize; }

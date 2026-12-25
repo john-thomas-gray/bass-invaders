@@ -16,6 +16,12 @@ namespace CandyCruisers.Editor
         public static void Run()
         {
             EditorSceneManager.OpenScene(GameplaySetup.ScenePath);
+            // The reward fixtures step through a whole refill without waiting for Play mode frames.
+            if (!SessionState.GetBool(Pending + ".HandoffOnly", false) && !SessionState.GetBool(Pending + ".TutorialOnly", false))
+            {
+                using var palette = new PaletteCheckSettings();
+                RewardWaveChecks.Run();
+            }
             var window = EditorWindow.GetWindow(typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView"));
             window.Show(); window.Focus();
             SessionState.SetBool(Pending, true);
@@ -82,11 +88,12 @@ namespace CandyCruisers.Editor
                 {
                     if (!SessionState.GetBool(Pending + ".HandoffOnly", false))
                     {
+                        // The fixture assertions use the original colors. Restore the live palette for captures.
+                        using var palette = new PaletteCheckSettings();
                         PlayerLifeIconChecks.Run();
                         PlayerSlimeChecks.Run();
                         SafeRespawnChecks.Run();
                         PlayerDeathChecks.Run();
-                        RewardWaveChecks.Run();
                     }
                     if (session.Warning.Active) session.MenuInput.HandleKey(KeyCode.Space);
                     // This exercise covers regular-life handoffs, not tutorial respawns.

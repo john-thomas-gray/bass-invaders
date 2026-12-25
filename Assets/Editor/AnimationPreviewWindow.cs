@@ -10,8 +10,8 @@ namespace CandyCruisers.Editor
     [InitializeOnLoad]
     public sealed class AnimationPreviewWindow : EditorWindow
     {
-        private static readonly float[] Speeds = { .1f, .25f, .5f, 1, 2 };
-        private static readonly string[] SpeedNames = { "0.1x", "0.25x", "0.5x", "1x", "2x" };
+        private static readonly float[] Speeds = AnimationPlaybackSpeeds.Values;
+        private static readonly string[] SpeedNames = AnimationPlaybackSpeeds.Names;
         private const string Key = AnimationPreviewStage.SettingsKey;
         private static readonly AnimationPreviewStage.Animation[] Choices = Enum.GetValues(typeof(AnimationPreviewStage.Animation))
             .Cast<AnimationPreviewStage.Animation>().OrderBy(choice => choice == AnimationPreviewStage.Animation.StartGame ? 1.5 :

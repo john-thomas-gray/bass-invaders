@@ -53,6 +53,79 @@ and magic-shot scaling. `TongueShot` alone controls its visibility; player resta
 respawn and invulnerability flashing must not enable an inactive bulb. Replace that sprite or its
 renderer independently when final tongue artwork is available; it has no hitbox
 and does not alter tongue collision distance.
+Enemy contact squashes the bulb to 55 percent of its current height and widens
+it using the shared squash-and-stretch proportions. It recovers over 0.12 seconds
+with its leading edge anchored to the existing reach. Each piercing hit can
+restart the impact. Pause freezes it, and a fresh shot clears the previous impact.
+
+Normal matching shots hold only the directly contacted enemy's body at the tongue
+tip. The existing defeat presentation supplies that body, then resumes at the
+mouth after delivery. Linked enemies clear and play their death effects in place.
+The contacted body flashes white once, fades back to its enemy tint over 0.1
+seconds, and eases up to 120 percent scale and back over 0.2 seconds. The pulse
+preserves its captured proportions, freezes during pause, and resets on reuse.
+Each normal contact also chooses a fresh angle in the range -150 to +150 degrees.
+The angle stays fixed while the tongue carries the enemy. Rotation uses a separate
+visual random stream, so previewing contacts does not affect formation planning.
+
+Open **Candy Cruisers > Palette Test**, enter Play mode, and select **Enemy Contact**
+from the animation loop menu. The separate **Palette Animation** window opens
+with the scene; reopen it through **Candy Cruisers > Palette Animation Controls**.
+It contains the animation selector, Speed, Freeze, Replay, Invincible, Reset
+Fleet, and live enemy contact and player arrival fields. While this window is
+open, the Game view hides the overlaid controls and uses the full safe area.
+Close the window to restore the scene controls. Phone builds keep the touch
+controls. **Play scene** and **Stop** start and stop the scene from the window.
+
+A copy of the player performs the whole lick: mouth
+opening, tongue extension, enemy contact and knock-back, pull to the mouth, and
+the player's arrival reaction. At arrival, the player pulses to **130%**, flashes
+white once, and reveals the next color. The sequence repeats without changing the
+live fleet, score, lives, or magic charges.
+
+The **Speed** menu offers **0.1x, 0.25x, 0.5x, 1x, and 2x**, shared with Animation
+Preview. Speed changes take effect immediately at the current frame and apply to
+the whole animation, including enemy feedback, the player's arrival reaction,
+and the delays between licks. Speed also works for Tongue Shooting and Enemy Warp
+In. Freeze pauses every stage while speed and effect values remain editable.
+
+During a normal return, horizontal player movement travels along the tongue with
+increasing delay: zero at the mouth and the longest delay at the bulb. The carried
+enemy follows that delayed endpoint. Movement adds extra shaft wiggle, which
+settles as the tongue catches up; the bend converges to the mouth before delivery.
+A missed normal shot wiggles throughout its return even when the player stands
+still. Its wave shrinks near the mouth to keep the final retraction clean.
+Screen wrapping preserves the short movement path. Magic shots retain their
+existing movement.
+
+In **Palette Animation**, enable **Move preview player** with **Enemy Contact**
+selected to see this during the repeating lick. **Returning tongue > Return Follow
+Delay** sets the bulb's delay (default 0.12 seconds; zero disables trailing), and
+**Return Movement Wiggle** sets the extra movement and missed-shot wave (default 0.1 world units).
+These fields also appear on the Player's tongue child in its **Tongue Shot**
+component. The existing Player Shot wiggle settings control the wave shape and
+direction. Preview speed and Freeze also apply to the movement trail.
+
+The on-screen **Flash**, **Pulse**, **Scale**, and **Angle** controls edit the same
+enemy contact settings used by live contacts. **Hold** sets the delay before
+firing each lick; **Gap** sets the pause after the completed sequence. Returning to
+Normal Gameplay removes the preview and restores the live renderers. The scene's **Enemy Grid >
+Contact Feedback** Inspector fields also expose these values. Play-mode edits
+last for that run; edit and save the Gameplay scene outside Play mode to keep new
+defaults.
+
+The player's **Player Consume Animation** component exposes **Peak Scale** (1.3),
+**Flash Seconds** (0.1), and **Pulse Seconds** (0.24). This component is added at
+runtime if absent. To save custom defaults, add it to the Player in the Gameplay
+scene outside Play mode, set the values, and save. The preview follows those values
+live, including edits made while frozen. Growth and shrink use easing, keep the feet anchored, and leave
+the player's collision bounds unchanged. Magic shots do not trigger this reaction.
+
+On the tongue child's `TongueShot` component, `Hit Push Distance` controls the
+extra reach after contact (default 0.25 world units), and `Hit Push Seconds`
+controls that short push (default 0.06 seconds). The enemy follows the endpoint
+through the push and return, including player movement and wrapping. Cancellation
+removes the held body immediately. Magic shots keep their existing behavior.
 
 `CharacterVisuals` stores explicit body/root references and serialized local
 hit bounds. Animate the visual children, not the gameplay root. Body sprite,
@@ -64,6 +137,54 @@ The idempotent `Candy Cruisers > Upgrade Visual Children` editor command migrate
 the five enemy prefabs and saved gameplay scene without regenerating gameplay.
 
 ## Replace Body Art
+
+Use **Pause > Settings > Player** to cycle through **Bumbus 16** (the default),
+**Bumbus 32** and **Original**. The Player's `PlayerArtwork` component
+references both sets of sprites and the original round eye sprite.
+Original uses the smooth dome generated by `PlayerSlimeVisual`.
+
+Save `.aseprite` or `.ase` files anywhere under `Assets/Art`, including its
+subfolders. Unity's 2D Aseprite Importer creates sprites and animation assets
+directly under each source in the Project window. Expand the source asset to
+find them. Saving updates those assets and preserves their references. The
+art-folder watcher also detects saves while the Editor is in the background.
+
+Bumbus 32 also uses generated shooting pieces from `Bumbus.aseprite`.
+Saving `Assets/Art/Bumbus.aseprite` automatically runs the existing Python 3
+exporter and refreshes those pieces during Play mode. The exporter writes
+the tintable body, eye and pupil pieces and frame durations into
+`Assets/Resources/BumbusShooting` and checks every composite pixel. It validates
+the complete file before publishing any output and leaves unchanged files
+alone. **Candy Cruisers > Art > Rebuild Bumbus Shooting Sprites** forces a
+rebuild if needed. Player builds also check that the generated pieces are
+current. These generated files should be committed alongside the source.
+Select **Player > Player Shooting Animation > Full Open Distance** in the
+Gameplay scene to tune mouth opening. The default is 2 world units. Tongue
+length selects the same mouth pose during extension and retraction, so shot
+speed and early contacts do not change the relationship. Below that distance,
+the intermediate poses are evenly spaced by distance. At or above it, the final
+two poses alternate using their source durations. Frame timing affects only
+this fully-open flutter. Opening and closing do not advance with elapsed time.
+Pause freezes playback. Cancellation, death and a different player selection
+restore the neutral artwork. Spare lives retain the resting pose.
+
+Keep each Aseprite source and its three resting exports together in `Assets/Art`.
+Use only the first frame for these resting pieces. Export the trimmed body and crop the left eye and pupil separately using
+the coordinates below. Both sides share the same face sprites.
+
+| Source | Body layer | Eye layer and crop (x, y, width, height) | Pupil layer and crop | Pixels per unit |
+| --- | --- | --- | --- | --- |
+| `Bumbus16.aseprite` | Layer 1 Copy Copy | Layer 1 Copy (1, 3, 6, 6) | Layer 1 (3, 4, 2, 2) | 25 |
+| `Bumbus.aseprite` | Layer 1 | Layer 2 (2, 7, 10, 10) | Layer 3 (5, 8, 4, 4) | 50 |
+
+Append `Body.png`, `Eye.png` or `Pupil.png` to the source name without its
+extension. Use point sampling and keep the body readable for movement,
+spare lives and the melt animation. The body and pupil importers use alpha
+as a white mask for the current player color and black pupil tint.
+The trimmed bodies share a floor at −0.23. The eyes extend one pixel
+above the 16 × 12 body and two pixels above the 32 × 23 body.
+If layer positions change, update `PlayerArtwork.SetParts` and the saved
+scene's default pose together.
 
 Open the relevant enemy prefab under `Assets/Prefabs` and replace the sprite on
 `Visuals/Body`. Keep its body reference assigned on `CharacterVisuals`. Fit the
@@ -183,8 +304,13 @@ bypass the shock; the existing immediate stun and slow return remain unchanged.
 
 Extra-life miniatures use `LifeSlimeArtwork` to copy the actual player's sprite
 pieces, tints and neutral local proportions. Their independent jelly texture
-uses the player's same silhouette generator; eyes use the original sprites.
+bends rows from the same body sprite. Eyes use the original sprites.
 Copies never inherit the player's live deformation, transform or gaze.
+The powered player's pupils stay dilated through the extra-life countdown,
+bar bounces, outgoing reward flight and incoming replacement. A missed bounce
+keeps dilation until the remaining bars power down. Pupils ease back to normal
+afterward when no magic is held. The outgoing player carries the same pupil
+scale while the existing spare-life icons keep their neutral eyes.
 `PlayerSlimeVisual` eases the live pupils toward the nearest active missile and
 back to their authored resting gaze when none remain. Eye whites and collision
 bounds stay fixed, and gaze motion composes with jelly deformation and beat pulses.

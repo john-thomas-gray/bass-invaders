@@ -19,6 +19,7 @@ namespace CandyCruisers
         public float RemainingSeconds => Finished ? 0 : Mathf.Max(0, delay + duration - age);
         private float age, delay;
         private bool started;
+        private bool heldByTongue;
         private SoundEffects sounds;
         private bool defeatSound;
         private EnemyDeathBurst burst;
@@ -99,6 +100,7 @@ namespace CandyCruisers
         public void Tick(float seconds)
         {
             if (Finished) return;
+            if (heldByTongue) return;
             if (tintedSprites != null)
             {
                 var scale = GamePalette.SquashScale3(PaletteCategory.Particles);
@@ -127,7 +129,7 @@ namespace CandyCruisers
                 ring.transform.localScale = GamePalette.SquashScale3(PaletteCategory.Particles);
                 float t = Mathf.Clamp01((age - delay) / duration);
                 var tint = Tint;
-                ring.startColor = ring.endColor = new UnityEngine.Color(tint.r, tint.g, tint.b, 1 - t);
+                ring.startColor = ring.endColor = new UnityEngine.Color(tint.r, tint.g, tint.b, tint.a * (1 - t));
                 for (int i = 0; i < ring.positionCount; i++)
                 {
                     float angle = i * Mathf.PI * 2 / ring.positionCount;
@@ -138,6 +140,25 @@ namespace CandyCruisers
             if (age >= delay + duration) Finish();
         }
         private void OnDestroy() => burst?.Release();
+
+        public void HoldForTongue(EnemyContactSettings settings = null)
+        {
+            heldByTongue = true;
+            if (burst != null)
+            {
+                burst.transform.SetParent(transform, true);
+                burst.HoldForTongue(settings);
+            }
+        }
+
+        public void ReleaseFromTongue()
+        {
+            transform.SetParent(null, true);
+            heldByTongue = false;
+            age = delay = 0;
+            burst?.ReleaseFromTongue();
+            Tick(0);
+        }
 
         // Safe for an Animation Event. The duration is a fallback for missing events.
         public void Finish()

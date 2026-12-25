@@ -427,7 +427,7 @@ namespace CandyCruisers
         private static void Tint(LineRenderer line, Color color, float alpha)
         {
             if (line == null) return;
-            color.a = alpha;
+            color.a = alpha * GamePalette.Opacity(PaletteCategory.Border);
             line.startColor = line.endColor = color;
         }
     }

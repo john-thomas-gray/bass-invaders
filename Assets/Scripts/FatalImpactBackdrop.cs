@@ -92,6 +92,7 @@ namespace CandyCruisers
 
         private void DrawShockwave(Vector2 center, float radius, float width, float opacity)
         {
+            var tint = GamePalette.Tint(Color.white, PaletteCategory.Particles);
             int first = vertices.Count;
             float shortSide = Mathf.Min(1, aspect);
             var rotation = Quaternion.Euler(0, 0, 8);
@@ -110,7 +111,8 @@ namespace CandyCruisers
                     offset.x /= aspect;
                     vertices.Add(transform.InverseTransformPoint(viewCamera.ViewportToWorldPoint(
                         new Vector3(center.x + offset.x, center.y + offset.y, depth))));
-                    colors.Add(new Color(1, 1, 1, opacity * Mathf.Lerp(.62f, 1, nearSide) * RingOpacity[band]));
+                    colors.Add(new Color(tint.r, tint.g, tint.b,
+                        tint.a * opacity * Mathf.Lerp(.62f, 1, nearSide) * RingOpacity[band]));
                 }
             }
             for (int segment = 0; segment < RingSegments; segment++)
@@ -149,7 +151,7 @@ namespace CandyCruisers
                 particle.transform.localScale = new Vector3(worldSize * scale.x / Mathf.Max(.001f, Mathf.Abs(parentScale.x)),
                     worldSize * scale.y / Mathf.Max(.001f, Mathf.Abs(parentScale.y)), 1);
                 Color color = GamePalette.Get(particleColors[colorIndex], PaletteCategory.Particles);
-                color.a = fade * Mathf.Lerp(.7f, 1, shimmer);
+                color.a *= fade * Mathf.Lerp(.7f, 1, shimmer);
                 particle.color = color;
             }
         }

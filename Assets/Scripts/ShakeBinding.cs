@@ -8,6 +8,18 @@ namespace CandyCruisers
     internal sealed class ShakeBinding : MonoBehaviour
     {
         private static readonly Dictionary<Transform, ShakeBinding> targets = new();
+        // Bloom and shake use the same category boundaries, including nested artwork.
+        internal static Dictionary<Transform, ShakeBinding>.ValueCollection Artwork => targets.Values;
+        internal static bool BelongsTo(Transform child, ShakeBinding owner)
+        {
+            while (child != null)
+            {
+                if (targets.TryGetValue(child, out var binding) && binding.Category != PaletteCategory.Original)
+                    return binding == owner;
+                child = child.parent;
+            }
+            return false;
+        }
         private static readonly List<ShakeBinding> moved = new();
         private static int sources, depth;
         internal PaletteCategory Category = PaletteCategory.Original;

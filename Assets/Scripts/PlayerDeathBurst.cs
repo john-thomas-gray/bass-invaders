@@ -70,7 +70,7 @@ namespace CandyCruisers
             {
                 var piece = pieces[i];
                 piece.enabled = age < .36f;
-                piece.color = Color.Lerp(colors[i], Color.white, flash);
+                piece.color = Color.Lerp(colors[i], new Color(1, 1, 1, colors[i].a), flash);
                 piece.transform.localScale = scales[i] * (1 + flash * .22f) * (1 - scatter);
                 piece.transform.localPosition = origins[i] * (1 + scatter * 2);
             }
@@ -98,8 +98,9 @@ namespace CandyCruisers
                 fragment.transform.localPosition = direction * (.1f + t * .8f) + Vector3.down * t * t * .18f;
                 float shimmer = .5f + .5f * Mathf.Sin(age * (8 + i % 5) + i * 2.399963f);
                 fragment.transform.localScale = scale * fragmentSizes[i] * Mathf.Lerp(.9f, 1.1f, shimmer);
-                fragment.color = Color.Lerp(Color.white, tint, Mathf.Min(1, t * 4));
-                var color = fragment.color; color.a = (1 - t * t) * Mathf.Lerp(.7f, 1, shimmer); fragment.color = color;
+                var color = Color.Lerp(Color.white, tint, Mathf.Min(1, t * 4));
+                color.a = tint.a * (1 - t * t) * Mathf.Lerp(.7f, 1, shimmer);
+                fragment.color = color;
             }
         }
     }

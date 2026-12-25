@@ -121,6 +121,10 @@ namespace CandyCruisers.Editor
                     Check(effect.PupilScale == paused, "Zero and negative time cannot advance dilation");
                     effect.Tick(.2f);
                     Check(effect.PupilScale == 1, "Pupils return exactly to normal");
+                    player.Survival.LifeIcons.Gain.BeginReplacement(.5f, 0);
+                    effect.Tick(.2f);
+                    Check(effect.PupilScale == 1, "An ordinary replacement outside the extra-life game does not dilate pupils");
+                    player.Survival.LifeIcons.Gain.Reset();
                     var originalProjection = camera.projectionMatrix;
                     var renewed = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 4);
                     grid.Combat.ClearMatchingChain(renewed.Id, EnemyColor.Red);

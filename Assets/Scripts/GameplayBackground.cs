@@ -10,7 +10,8 @@ namespace CandyCruisers
 
         private Camera View => framing.View;
         private GameSession Session => framing.Session;
-        private SpriteRenderer StarBackground => framing.StarBackground;
+        internal SpriteRenderer StarBackground => framing.StarBackground;
+        internal SpriteRenderer CrossFadeBackground => crossFadeBackground;
         public bool SolidBlackBackground
         {
             get => framing.SolidBlackBackgroundSetting;
@@ -47,8 +48,7 @@ namespace CandyCruisers
         private Texture2D firstCloudFlashMask;
         private Texture2D secondCloudFlashMask;
         private int spinDirection = 1;
-        private Color transitionFrom = Color.white;
-        private Color transitionTo = Color.white;
+        private int outgoingLevel;
         public int DisplayedLevel => displayedLevel < 0 ? 1 : displayedLevel;
         public int DisplayedBackgroundIndex => Session != null && Session.LevelCatalog != null
             ? AuthoredBackgroundLevel(DisplayedLevel) - 1 : BackgroundIndexForLevel(DisplayedLevel);
@@ -148,16 +148,16 @@ namespace CandyCruisers
                 levelCrossFadeRemaining = Mathf.Max(0, levelCrossFadeRemaining - seconds);
                 float progress = 1f - levelCrossFadeRemaining / framing.LevelCrossFadeSeconds;
                 float smooth = progress * progress * (3f - 2f * progress);
-                StarBackground.color = WithAlpha(PulsedColor(transitionTo), smooth);
+                StarBackground.color = Fade(PulsedColor(TintForLevel(displayedLevel)), smooth);
                 if (crossFadeBackground != null)
                 {
                     crossFadeBackground.enabled = levelCrossFadeRemaining > 0;
-                    crossFadeBackground.color = WithAlpha(PulsedColor(transitionFrom), 1f - smooth);
+                    crossFadeBackground.color = Fade(PulsedColor(TintForLevel(outgoingLevel)), 1f - smooth);
                 }
             }
             else
             {
-                StarBackground.color = PulsedColor(transitionTo);
+                StarBackground.color = PulsedColor(TintForLevel(displayedLevel));
                 if (crossFadeBackground != null) crossFadeBackground.enabled = false;
             }
             Refresh();
@@ -241,7 +241,7 @@ namespace CandyCruisers
                 secondCloudFlashMask = Resources.Load<Texture2D>("bg-level-2-flash-mask");
             }
             if (starColorMaterial != null) StarBackground.sharedMaterial = starColorMaterial;
-            color = Color.Lerp(Color.black, color, Mathf.SmoothStep(0, 1, fade));
+            color = Color.Lerp(new Color(0, 0, 0, color.a), color, Mathf.SmoothStep(0, 1, fade));
             StarBackground.color = color;
             bool sliding = backgroundScrollRemaining > 0 && !zoomToPlanet;
             ApplyBeatFlash(StarBackground, pulse, sliding);
@@ -290,7 +290,7 @@ namespace CandyCruisers
                         crossFadeBackground.transform.position = anchor - Vector3.Scale(smallPlanet, outgoingScale);
                         float planetFade = 1 - Mathf.Pow(backgroundScrollRemaining / BackgroundScrollSeconds, 2);
                         crossFadeBackground.color = outgoingBackgroundColor;
-                        StarBackground.color = WithAlpha(StarBackground.color, StarBackground.color.a * planetFade);
+                        StarBackground.color = Fade(StarBackground.color, planetFade);
                         crossFadeBackground.enabled = true;
                         return;
                     }
@@ -308,14 +308,12 @@ namespace CandyCruisers
                     float elapsedFraction = Mathf.Clamp01(1 - backgroundScrollRemaining / BackgroundScrollSeconds);
                     // Begin revealing the planet immediately, then ease gently into full opacity.
                     float fadeProgress = 1 - Mathf.Pow(1 - elapsedFraction, 2);
-                    crossFadeBackground.color = WithAlpha(outgoingBackgroundColor, outgoingBackgroundColor.a * (1 - fadeProgress));
-                    StarBackground.color = WithAlpha(StarBackground.color, StarBackground.color.a * fadeProgress);
+                    crossFadeBackground.color = Fade(outgoingBackgroundColor, 1 - fadeProgress);
+                    StarBackground.color = Fade(StarBackground.color, fadeProgress);
                     crossFadeBackground.enabled = true;
                     return;
                 }
                 // Opaque adjoining slices avoid a dark alpha-blended seam; overlap one source texel.
-                StarBackground.color = WithAlpha(StarBackground.color, 1);
-                crossFadeBackground.color = WithAlpha(StarBackground.color, 1);
                 float distance = (size.y - 1f / image.pixelsPerUnit) * scale;
                 StarBackground.transform.position += Vector3.up * distance * (1 - progress);
                 crossFadeBackground.transform.position = outgoingBackgroundPosition - Vector3.up * distance * progress;
@@ -367,7 +365,7 @@ namespace CandyCruisers
         public static Color TintForLevel(int level)
         {
             var color = GamePalette.Get(GamePalette.CycleColor(Mathf.Abs(level - 1)), PaletteCategory.Background);
-            return Color.Lerp(Color.white, color, .28f);
+            return Color.Lerp(new Color(1, 1, 1, color.a), color, .28f);
         }
 
         public static int BackgroundIndexForLevel(int level) =>
@@ -381,8 +379,7 @@ namespace CandyCruisers
             int previous = displayedLevel;
             displayedLevel = level;
             if (Mathf.Abs(level - previous) % 2 == 1) spinDirection = -spinDirection;
-            transitionFrom = TintForLevel(previous);
-            transitionTo = TintForLevel(level);
+            outgoingLevel = previous;
             if (SolidBlackBackground || StarBackground == null)
             {
                 levelCrossFadeRemaining = 0;
@@ -398,18 +395,17 @@ namespace CandyCruisers
             }
             levelCrossFadeRemaining = framing.LevelCrossFadeSeconds;
             StarBackground.sprite = StarfieldForLevel(level);
-            StarBackground.color = WithAlpha(transitionTo, 0);
+            StarBackground.color = Fade(TintForLevel(level), 0);
         }
 
         private void InitializeDisplayedLevel(int level)
         {
             displayedLevel = level;
             spinDirection = level % 2 == 0 ? -1 : 1;
-            transitionFrom = transitionTo = TintForLevel(level);
             if (StarBackground == null || SolidBlackBackground) return;
             EnsureStarfields();
             StarBackground.sprite = StarfieldForLevel(level);
-            StarBackground.color = transitionTo;
+            StarBackground.color = TintForLevel(level);
         }
 
         private void CaptureBackgroundHome()
@@ -434,12 +430,12 @@ namespace CandyCruisers
         {
             if (wavePulseRemaining <= 0 || framing.WavePulseSeconds <= 0) return color;
             float progress = 1f - wavePulseRemaining / framing.WavePulseSeconds;
-            return Color.Lerp(color, Color.white, Mathf.Sin(progress * Mathf.PI) * .35f);
+            return Color.Lerp(color, new Color(1, 1, 1, color.a), Mathf.Sin(progress * Mathf.PI) * .35f);
         }
 
-        private static Color WithAlpha(Color color, float alpha)
+        private static Color Fade(Color color, float alpha)
         {
-            color.a = Mathf.Clamp01(alpha);
+            color.a *= Mathf.Clamp01(alpha);
             return color;
         }
 

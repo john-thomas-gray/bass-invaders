@@ -6,6 +6,7 @@ namespace CandyCruisers
     public sealed class PlayerCelebrationFlip : MonoBehaviour
     {
         private Transform pivot;
+        private CharacterVisuals visuals;
         private float elapsed, duration;
         private float rotationSign = -1;
         public bool Active => duration > 0 && elapsed < duration;
@@ -32,14 +33,17 @@ namespace CandyCruisers
 
         public void Begin(float seconds, bool clockwise = true)
         {
-            CharacterVisuals.Ensure(gameObject).ResetJumpPose();
+            visuals = CharacterVisuals.Ensure(gameObject);
+            visuals.ResetJumpPose();
             if (pivot == null)
             {
-                var art = CharacterVisuals.Ensure(gameObject);
-                if (art.Root == null || art.Root == transform) return;
+                if (visuals.Root == null || visuals.Root == transform) return;
+                // Keep the hop outside the shared foot-anchored stretch and beat pivots.
+                var root = visuals.Root;
+                while (root.parent != null && root.parent != transform) root = root.parent;
                 pivot = new GameObject("Celebration trampoline").transform;
-                pivot.SetParent(art.Root.parent, false);
-                art.Root.SetParent(pivot, false);
+                pivot.SetParent(root.parent, false);
+                root.SetParent(pivot, false);
             }
             elapsed = 0;
             rotationSign = clockwise ? -1 : 1;
@@ -62,13 +66,28 @@ namespace CandyCruisers
             bool landed = next >= duration;
             elapsed = Mathf.Min(duration, next);
             Present();
-            if (landed) CharacterVisuals.Ensure(gameObject).BeginLanding(overshoot);
+            if (landed) visuals.BeginLanding(overshoot);
         }
 
         private void Present()
         {
             if (pivot == null) return;
-            float t = Mathf.Clamp01(elapsed / duration);
+            // Store energy on the bar, then release it without extending the reward's deadline.
+            float anticipation = Mathf.Min(.08f, duration * .2f);
+            float t = Mathf.Clamp01((elapsed - anticipation) / (duration - anticipation));
+            if (elapsed < anticipation)
+            {
+                float compression = elapsed / anticipation;
+                visuals.SetJumpStretch(compression < .65f
+                    ? Mathf.SmoothStep(1, .72f, compression / .65f)
+                    : Mathf.SmoothStep(.72f, 1, (compression - .65f) / .35f));
+            }
+            else
+            {
+                float stretch = t < .1f ? Mathf.SmoothStep(0, 1, t / .1f)
+                    : 1 - Mathf.SmoothStep(0, 1, (t - .1f) / .3f);
+                visuals.SetJumpStretch(1 + .3f * stretch);
+            }
             pivot.localPosition = Vector3.up * (.8f * 4 * t * (1 - t));
             pivot.localRotation = Quaternion.Euler(0, 0, rotationSign * 360 * Mathf.SmoothStep(0, 1, t));
             if (t >= 1) ResetPose();
@@ -76,6 +95,7 @@ namespace CandyCruisers
 
         private void ResetPose()
         {
+            if (duration > 0 && visuals != null) visuals.ResetJumpPose();
             duration = 0;
             if (pivot == null) return;
             pivot.localPosition = Vector3.zero;

@@ -57,7 +57,9 @@ namespace CandyCruisers
         public bool ShotActive => Tongue != null && Tongue.Active;
         public bool HasFleet => Grid != null && Grid.Fleet.Count > 0;
         public void FinishWaveReturn() { if (Tongue != null && Tongue.Active) Tongue.Cancel(true); }
-        public Color DisplayColor => Body != null ? Body.color : Color.gray;
+        // Keep color selection and HUD tints stable beneath the brief white arrival overlay.
+        public Color DisplayColor => Body == null ? Color.gray :
+            player.GetComponent<PlayerConsumeAnimation>()?.Flashing == true ? presentedColor : Body.color;
         public EnemyColor? ReturnColorPreview => returnColorPrepared || Tongue != null && Tongue.ReturnPreviewFading ?
             returnColor ?? Colors.ReadyColor ?? (Tongue != null && Tongue.Active ? Tongue.ShotColor : (EnemyColor?)null) : null;
         public Color AccentColor => AccentFor(PaletteCategory.Player);
@@ -67,8 +69,9 @@ namespace CandyCruisers
         {
             if (celebrationSource.HasValue) return celebrationSource.Value.StaticFor(category);
             // An explicit sprite override (e.g. a preview) takes precedence over the last shot.
-            if (!displaySource.HasValue || DisplayColor != presentedColor) return DisplayColor;
-            return GamePalette.StaticTint(displaySource.Value, category);
+            var source = displaySource.HasValue && (DisplayColor == presentedColor ||
+                player.GetComponent<PlayerConsumeAnimation>()?.Flashing == true) ? displaySource.Value : DisplayColor;
+            return GamePalette.StaticTint(source, category);
         }
         internal Color AccentFor(PaletteCategory category) =>
             GamePalette.ApplyFlicker(StaticAccentFor(category), category);
@@ -86,27 +89,41 @@ namespace CandyCruisers
             if (CelebrationColor.HasValue)
             {
                 displaySource = null;
-                Body.color = CelebrationColor.Value;
+                PresentBody(CelebrationColor.Value);
                 return;
             }
             var shock = player.GetComponent<PlayerShockVisual>();
-            if (shock != null && shock.BodyTint.HasValue) { displaySource = null; Body.color = shock.BodyTint.Value; return; }
-            if (player.Survival.Stunned)
+            if (shock != null && shock.BodyTint.HasValue) displaySource = shock.BodyTint.Value;
+            else if (player.Survival.Stunned)
             {
-                if (Tongue == null || !Tongue.ShockActive) { displaySource = null; Body.color = Color.gray; }
-                return;
+                if (Tongue != null && Tongue.ShockActive) return;
+                displaySource = Color.gray;
             }
-            if (Tongue != null && Tongue.Retracting && returnColorPrepared)
+            else if (Tongue != null && Tongue.Active && Tongue.PullingEnemy)
+                displaySource = GamePalette.GetBaseColor(Tongue.ShotColor);
+            else if (Tongue != null && Tongue.Retracting && returnColorPrepared)
                 displaySource = Tongue.PlayerReturnColor(GamePalette.MagicFlashColor(player.Music, time, PaletteCategory.Original));
             else if (MagicPowerActive)
                 displaySource = GamePalette.MagicFlashColor(player.Music, time, PaletteCategory.Original);
             else
             {
                 var key = Tongue != null && Tongue.Active ? Tongue.ShotColor : Colors.ReadyColor;
-                displaySource = key.HasValue ? GamePalette.GetBaseColor(key.Value) : (Color?)null;
+                displaySource = key.HasValue ? GamePalette.GetBaseColor(key.Value) : Color.gray;
             }
-            Body.color = presentedColor = displaySource.HasValue ?
-                GamePalette.Tint(displaySource.Value, PaletteCategory.Player) : Color.gray;
+            PresentBody(GamePalette.Tint(displaySource.Value, PaletteCategory.Player));
+        }
+
+        private void PresentBody(Color tint)
+        {
+            presentedColor = tint;
+            var consume = player.GetComponent<PlayerConsumeAnimation>();
+            Body.color = consume != null ? consume.Tint(tint) : tint;
+        }
+
+        internal void PresentPreviewColor(EnemyColor color)
+        {
+            displaySource = GamePalette.GetBaseColor(color);
+            PresentBody(GamePalette.Tint(displaySource.Value, PaletteCategory.Player));
         }
         private EnemyGrid subscribedGrid;
         private TongueShot subscribedTongue;

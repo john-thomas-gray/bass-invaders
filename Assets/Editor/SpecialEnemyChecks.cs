@@ -101,6 +101,7 @@ namespace CandyCruisers.Editor
 
         public static void Run()
         {
+            CheckShieldPalettes();
             CheckFeedingTendrils();
             CheckShockVisual();
             var model = new GridModel();
@@ -247,7 +248,7 @@ namespace CandyCruisers.Editor
                 Check(Vector3.Distance(ordinary.transform.position, new Vector3(-2, -.5f, 0)) < .001f,
                     "Ordinary missile flies straight down at 5 units per second");
                 var smoke = ordinary.SmokeTrail;
-                Check(smoke != null && smoke.enabled && smoke.positionCount == 4, "Missiles draw a smoke trail");
+                Check(smoke != null && smoke.enabled && smoke.positionCount > 4, "Missiles draw a sampled smoke trail");
                 Check(Mathf.Abs(smoke.startWidth - smoke.endWidth) < .001f &&
                     Mathf.Abs(smoke.startWidth - EnemyMissile.FallbackMissileWidth * EnemyMissile.SmokeTrailWidthRatio) < .001f,
                     "Missile smoke trail keeps a uniform half-missile width");
@@ -263,6 +264,16 @@ namespace CandyCruisers.Editor
                     "Missile smoke trail reaches about one third of the screen");
                 Check(Vector3.Angle(smokeHead - smokeTail, Vector3.down) < .05f,
                     "Ordinary missile smoke trail follows its heading");
+                var points = new Vector3[smoke.positionCount];
+                smoke.GetPositions(points);
+                Check(points.Any(point => Mathf.Abs(point.x - smokeHead.x) > .01f) &&
+                    points.Where(point => point.y < Mathf.Lerp(smokeTail.y, smokeHead.y, .6f))
+                        .All(point => Mathf.Abs(point.x - smokeHead.x) < .001f),
+                    "Only the fading end of the smoke trail has a sine wave");
+                ordinary.Suspended = true;
+                ordinary.Tick(.5f);
+                Check(points.Select((point, index) => point == smoke.GetPosition(index)).All(equal => equal),
+                    "Suspension freezes the smoke wave as well as the missile");
                 UnityEngine.Object.DestroyImmediate(ordinary.gameObject);
                 var flashing = new GameObject("Flashing missile", typeof(SpriteRenderer), typeof(EnemyMissile));
                 var renderer = flashing.GetComponentInChildren<SpriteRenderer>();
@@ -393,6 +404,46 @@ namespace CandyCruisers.Editor
         }
 
         private static GridEnemy Add(EnemyGrid grid, EnemyColor color, int x, int y) => ProgressionChecks.Add(grid, color, x, y);
+
+        private static void CheckShieldPalettes()
+        {
+            using var palette = new PaletteCheckSettings();
+            using var data = new SerializedObject(GamePalette.EditorSettings);
+            foreach (bool darkGroup in new[] { true, false })
+            {
+                var categories = data.FindProperty("categories");
+                categories.GetArrayElementAtIndex((int)PaletteCategory.RegularShields)
+                    .FindPropertyRelative("valueMultiplier").floatValue = darkGroup ? 1 : 0;
+                categories.GetArrayElementAtIndex((int)PaletteCategory.SpecialShields)
+                    .FindPropertyRelative("valueMultiplier").floatValue = darkGroup ? 0 : 1;
+                data.ApplyModifiedPropertiesWithoutUndo();
+                Fixture((grid, player, tongue) =>
+                {
+                    var group = Add(grid, EnemyColor.Blue, 0, 0);
+                    Add(grid, EnemyColor.Blue, 1, 0);
+                    Add(grid, EnemyColor.Blue, 2, 0);
+                    var single = Add(grid, EnemyColor.Blue, 4, 2);
+                    grid.RefreshSpecials();
+                    var circle = single.GetComponent<EnemyAbilities>();
+                    float half = EnemyAbilities.DefaultShieldTraceSeconds * .5f;
+                    circle.Tick(circle.CooldownRemaining + half);
+                    FinishSpecialShields(grid, half);
+                    var ring = single.Visuals.Root.Find("Circular shield trace core").GetComponent<LineRenderer>();
+                    var perimeter = grid.transform.Find("Group shield trace core").GetComponent<LineRenderer>();
+                    Check(ring.enabled && perimeter.enabled && (ring.startColor.maxColorComponent > 0) == darkGroup &&
+                        (perimeter.startColor.maxColorComponent > 0) != darkGroup,
+                        "Circular and group traces use their own palette, including the bright core");
+                    circle.Tick(half + .01f);
+                    FinishSpecialShields(grid, half + .01f);
+                    var sprite = single.Visuals.Root.Find("Shield").GetComponent<SpriteRenderer>();
+                    var mesh = grid.transform.Find("Rigid Blue perimeter").GetComponent<MeshFilter>().sharedMesh;
+                    Check(sprite.enabled && (sprite.color.maxColorComponent > 0) == darkGroup &&
+                        mesh.colors.Any(c => c.maxColorComponent > 0) != darkGroup && grid.GroupShield.Protects(group.Id) &&
+                        !grid.GroupShield.Protects(single.Id), "Completed shields keep independent colors and protection");
+                });
+            }
+        }
+
         private static void CheckShockVisual()
         {
             Fixture((grid, player, tongue) =>

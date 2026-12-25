@@ -98,12 +98,13 @@ namespace CandyCruisers
             flash.enabled = age >= PlayerDeathBurst.ShatterSeconds && flight < .12f;
             var scale = GamePalette.SquashScale3(PaletteCategory.Particles);
             flash.transform.localScale = scale * Mathf.Lerp(.85f, 1.6f, flight / .12f) * viewScale;
-            flash.color = new Color(1, 1, 1, 1 - Mathf.Clamp01(flight / .12f));
+            var white = GamePalette.Tint(Color.white, PaletteCategory.Particles);
+            flash.color = new Color(white.r, white.g, white.b, white.a * (1 - Mathf.Clamp01(flight / .12f)));
             for (int i = 0; i < palette.Count; i++)
                 tints[i] = GamePalette.Get(palette[i], PaletteCategory.Particles);
             if (palette.Count == 0) tints[0] = GamePalette.Tint(fallback, PaletteCategory.Particles);
             for (int i = 0; i < tints.Length; i++)
-                tints[i] = Color.Lerp(Color.white, tints[i], Mathf.Clamp01(flight / .1f));
+                tints[i] = Color.Lerp(white, tints[i], Mathf.Clamp01(flight / .1f));
             for (int i = 0; i < GrainCount; i++)
             {
                 float seed = Mathf.Repeat(i * .618034f, 1);
@@ -119,7 +120,7 @@ namespace CandyCruisers
                 vertices[vertex + 2] = position + new Vector3(size.x, size.y);
                 vertices[vertex + 3] = position + new Vector3(-size.x, size.y);
                 var tint = tints[i % tints.Length];
-                tint.a = (1 - Mathf.SmoothStep(0, 1, (t - .63f) / .37f)) * Mathf.Lerp(.55f, 1, seed);
+                tint.a *= (1 - Mathf.SmoothStep(0, 1, (t - .63f) / .37f)) * Mathf.Lerp(.55f, 1, seed);
                 for (int corner = 0; corner < 4; corner++) colors[vertex + corner] = tint;
             }
             mesh.vertices = vertices;

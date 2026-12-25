@@ -39,7 +39,7 @@ namespace CandyCruisers.Editor
         }
 
         [MenuItem("Candy Cruisers/Palette Test")]
-        private static void Open()
+        internal static void Open()
         {
             if (EditorApplication.isPlaying) SelectSettings();
             else if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
@@ -82,13 +82,21 @@ namespace CandyCruisers.Editor
         public override VisualElement CreateInspectorGUI()
         {
             var root = new VisualElement();
-            root.Add(Section("Global Palette", null));
             var channels = ChannelSection();
+            root.Add(Section("Global Palette", null, channels));
             root.Add(channels);
             var groups = serializedObject.FindProperty("categories");
-            foreach (var category in GamePalette.Categories)
+            void AddCategory(PaletteCategory category) =>
                 root.Add(Section(ObjectNames.NicifyVariableName(category.ToString()), groups.GetArrayElementAtIndex((int)category),
                     channels, category: category));
+            // Show related sections together without reordering their serialized indices.
+            foreach (var category in GamePalette.Categories)
+            {
+                if (category == PaletteCategory.SpecialShields || category == PaletteCategory.Warp) continue;
+                AddCategory(category);
+                if (category == PaletteCategory.RegularShields) AddCategory(PaletteCategory.SpecialShields);
+                if (category == PaletteCategory.Abilities) AddCategory(PaletteCategory.Warp);
+            }
             var shot = root.Q<Foldout>("Player Shot");
             root.RegisterCallback<AttachToPanelEvent>(_ =>
             {
@@ -196,12 +204,14 @@ namespace CandyCruisers.Editor
             return section;
         }
 
-        private static void OpenChannel(Foldout section, int index)
+        private static void OpenChannel(Foldout section, int index, bool advanced = false)
         {
             var channel = section.Q<Foldout>("channel" + index);
             if (channel == null) return;
             section.value = channel.value = true;
-            channel.schedule.Execute(() => channel.GetFirstAncestorOfType<ScrollView>()?.ScrollTo(channel));
+            var target = advanced ? channel.Q<Foldout>("advancedColor") : channel;
+            if (advanced) target.value = true;
+            target.schedule.Execute(() => target.GetFirstAncestorOfType<ScrollView>()?.ScrollTo(target));
         }
 
         private void AddNameField(Foldout section, int channel)
@@ -236,10 +246,11 @@ namespace CandyCruisers.Editor
             if (channel > 0) AddNameField(section, channel);
             SerializedProperty Field(string field) => group == null ? serializedObject.FindProperty(field) :
                 group.FindPropertyRelative(field);
-            var colorChannel = channels == null ? null : Field("colorChannel");
-            var flickerChannel = channels == null ? null : Field("flickerChannel");
-            var squashChannel = channels == null ? null : Field("squashChannel");
-            var shakeChannel = channels == null ? null : Field("shakeChannel");
+            SerializedProperty CategoryChannel(string field) => channel == 0 ? group?.FindPropertyRelative(field) : null;
+            var colorChannel = CategoryChannel("colorChannel");
+            var flickerChannel = CategoryChannel("flickerChannel");
+            var squashChannel = CategoryChannel("squashChannel");
+            var shakeChannel = CategoryChannel("shakeChannel");
             bool playerShot = category == PaletteCategory.PlayerShot;
             var wiggleChannel = playerShot ? serializedObject.FindProperty("wiggleChannel") : null;
             if (playerShot) section.Add(TongueControls(serializedObject, "Tongue"));
@@ -265,6 +276,14 @@ namespace CandyCruisers.Editor
             }
             AddSlider(colors, saturation);
             AddSlider(colors, value);
+            var advanced = Field("advancedColor");
+            var advancedChannel = channel == 0 ? Field("advancedColorChannel") : null;
+            void ResetAdvanced()
+            {
+                if (advancedChannel != null) advancedChannel.intValue = 0;
+                ResetAdvancedFields(advanced);
+            }
+            section.Add(AdvancedColorControls(advanced, advancedChannel, channels, ResetAdvanced));
             var flicker = group?.FindPropertyRelative("flicker");
             var squash = group?.FindPropertyRelative("squash");
             var shake = group?.FindPropertyRelative("shake");
@@ -279,6 +298,7 @@ namespace CandyCruisers.Editor
             var reset = new Button(() =>
             {
                 serializedObject.Update();
+                ResetAdvanced();
                 if (colorChannel != null)
                     colorChannel.intValue = flickerChannel.intValue = squashChannel.intValue = shakeChannel.intValue = 0;
                 if (playerShot)
@@ -318,11 +338,112 @@ namespace CandyCruisers.Editor
                 }
                 serializedObject.ApplyModifiedProperties();
             }) { name = "reset", text = "Reset", tooltip = channel > 0 ? "Reset this channel's effects and keep its name." :
-                channels != null ? "Unlink all channels and reset only " + title : "Reset only " + title };
+                "Unlink all channels and reset only " + title };
             reset.style.marginTop = 6;
             reset.style.alignSelf = Align.FlexEnd;
             section.Add(reset);
             return section;
+        }
+
+        private static Foldout AdvancedColorControls(SerializedProperty settings, SerializedProperty subscription,
+            Foldout channels, Action reset)
+        {
+            var section = new Foldout { text = "Advanced Color", name = "advancedColor", value = false };
+            section.style.marginTop = 8;
+            var local = new VisualElement { name = "localAdvancedColor" };
+            if (subscription != null) AddChannelPicker(section, subscription, local, channels);
+            section.Add(local);
+            // Bind the extra sliders and swatches only for sections the artist opens.
+            section.RegisterValueChangedCallback(change =>
+            {
+                if (!change.newValue || local.childCount != 0) return;
+                AddAdvancedFields(local, settings);
+                local.Bind(settings.serializedObject);
+            });
+            var button = new Button(() =>
+            {
+                var owner = settings.serializedObject;
+                owner.Update();
+                reset();
+                owner.ApplyModifiedProperties();
+            }) { name = "resetAdvancedColor", text = "Reset Advanced Color",
+                tooltip = subscription == null ? "Reset only this channel's advanced colors." :
+                    "Unlink Advanced Color and restore its local defaults. Keep the other settings." };
+            button.style.alignSelf = Align.FlexEnd;
+            section.Add(button);
+            return section;
+        }
+
+        private static void AddAdvancedFields(VisualElement local, SerializedProperty settings)
+        {
+            SerializedProperty Field(string name) => settings.FindPropertyRelative(name);
+            void AddToggle(VisualElement parent, SerializedProperty property, string caption = null)
+            {
+                var toggle = new Toggle(caption ?? property.displayName) { name = property.name,
+                    bindingPath = property.propertyPath, tooltip = property.tooltip };
+                toggle.labelElement.style.minWidth = 0;
+                parent.Add(toggle);
+            }
+            ColorField Swatch(VisualElement parent, SerializedProperty property)
+            {
+                parent.Add(new Label(property.displayName) { tooltip = property.tooltip, style = { marginTop = 6 } });
+                var color = new ColorField { name = property.name, showAlpha = false,
+                    bindingPath = property.propertyPath, tooltip = property.tooltip };
+                parent.Add(color);
+                return color;
+            }
+            foreach (var name in new[] { "contrast", "vibrance", "gamma", "temperature", "tint", "blackLevel",
+                "whiteLevel", "opacity", "emission", "bloom" })
+                AddSlider(local, Field(name));
+            Swatch(local, Field("shadowTint"));
+            AddSlider(local, Field("shadowStrength"));
+            Swatch(local, Field("highlightTint"));
+            AddSlider(local, Field("highlightStrength"));
+            AddSlider(local, Field("quantization"), "Quantization Levels");
+            AddToggle(local, Field("preserveWhites"));
+            AddToggle(local, Field("preserveBlacks"));
+
+            local.Add(new Label("Individual Colors") { style = { marginTop = 8, unityFontStyleAndWeight = FontStyle.Bold },
+                tooltip = "Adjust colors by their closest original hue, before any hue shifts." });
+            var colors = Field("colors");
+            foreach (var key in GamePalette.Colors)
+            {
+                var color = colors.GetArrayElementAtIndex((int)key);
+                var group = new Foldout { name = key.ToString(), text = key.ToString(), value = false };
+                var replace = color.FindPropertyRelative("replace");
+                AddToggle(group, replace, "Replace Color");
+                var replacement = Swatch(group, color.FindPropertyRelative("replacement"));
+                replacement.SetEnabled(replace.boolValue);
+                replacement.TrackPropertyValue(replace, p => replacement.SetEnabled(p.boolValue));
+                AddSlider(group, color.FindPropertyRelative("hueShift"));
+                AddSlider(group, color.FindPropertyRelative("saturationMultiplier"), "Saturation");
+                AddSlider(group, color.FindPropertyRelative("valueMultiplier"), "Value");
+                local.Add(group);
+            }
+        }
+
+        private static void ResetAdvancedFields(SerializedProperty settings)
+        {
+            // Write each leaf so Unity refreshes existing bindings, including nested swatches.
+            SerializedProperty Field(string name) => settings.FindPropertyRelative(name);
+            foreach (var name in new[] { "contrast", "gamma", "whiteLevel", "opacity" })
+                Field(name).floatValue = 1;
+            foreach (var name in new[] { "vibrance", "temperature", "tint", "blackLevel", "emission", "bloom",
+                "shadowStrength", "highlightStrength" })
+                Field(name).floatValue = 0;
+            Field("highlightTint").colorValue = Field("shadowTint").colorValue = Color.white;
+            Field("preserveWhites").boolValue = Field("preserveBlacks").boolValue = false;
+            Field("quantization").intValue = 0;
+            var colors = Field("colors");
+            foreach (var key in GamePalette.Colors)
+            {
+                var color = colors.GetArrayElementAtIndex((int)key);
+                color.FindPropertyRelative("hueShift").floatValue = 0;
+                color.FindPropertyRelative("saturationMultiplier").floatValue = 1;
+                color.FindPropertyRelative("valueMultiplier").floatValue = 1;
+                color.FindPropertyRelative("replace").boolValue = false;
+                color.FindPropertyRelative("replacement").colorValue = GamePalette.Get(key, PaletteCategory.Original);
+            }
         }
 
         private static void ResetTiming(SerializedProperty effect, bool enabled,
@@ -357,7 +478,7 @@ namespace CandyCruisers.Editor
             row.Add(field);
             var edit = new Button(() =>
             {
-                if (channels != null) OpenChannel(channels, field.index);
+                if (channels != null) OpenChannel(channels, field.index, subscription.name == "advancedColorChannel");
                 else
                 {
                     requestedChannel = field.index;

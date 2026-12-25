@@ -11,11 +11,24 @@ namespace CandyCruisers
         private const string GameplayPath = "Assets/Scenes/Gameplay.unity";
         public GameSession Session { get; private set; }
         public PaletteTestControls Controls { get; private set; }
+        public PaletteAnimationLoop AnimationLoop { get; private set; }
         private Camera view;
         private bool previousInvincible;
 #if UNITY_EDITOR
         private bool previousOverride;
+        public static bool EditorControlsOpen { get; set; }
 #endif
+        public bool UsesWindowControls
+        {
+            get
+            {
+#if UNITY_EDITOR
+                return EditorControlsOpen;
+#else
+                return false;
+#endif
+            }
+        }
 
         private void Awake()
         {
@@ -44,6 +57,7 @@ namespace CandyCruisers
                 if (Session != null) break;
             }
             Controls = new PaletteTestControls(Session);
+            AnimationLoop = new PaletteAnimationLoop(this);
             Session.PaletteTest = this;
             view = Camera.main;
             FitCamera();
@@ -51,24 +65,34 @@ namespace CandyCruisers
 
         private void FitCamera()
         {
-            Controls.Current = PaletteTestControls.Calculate(new Vector2(Screen.width, Screen.height),
+            var layout = PaletteTestControls.Calculate(new Vector2(Screen.width, Screen.height),
                 Screen.safeArea, GameSession.MobileMenuActive);
+            if (UsesWindowControls)
+            {
+                layout.Gameplay = Screen.safeArea;
+                layout.ContactPanel = new Rect(Screen.safeArea.x, Screen.safeArea.y, Screen.safeArea.width, 0);
+            }
+            Controls.Current = layout;
             var viewport = Controls.Current.Gameplay;
             if (view.pixelRect != viewport) view.pixelRect = viewport;
         }
 
-        private bool ShowControls => Session != null && (!Session.IsPaused || Controls.Frozen) &&
+        private bool ShowControls => Session != null && (!Session.IsPaused || Controls.Frozen || AnimationLoop.Active) &&
             (Session.State == GameSession.RunState.Playing || Session.State == GameSession.RunState.Refilling);
 
         private void Update()
         {
             if (view != null) FitCamera();
-            if (ShowControls) Controls.TickInput();
+            if (ShowControls && !UsesWindowControls) Controls.TickInput();
+            AnimationLoop?.Tick(Time.unscaledDeltaTime);
         }
 
         private void OnGUI()
         {
-            if (ShowControls) Controls.Draw();
+            int previousDepth = GUI.depth;
+            GUI.depth = -100;
+            if (ShowControls && !UsesWindowControls) Controls.Draw();
+            GUI.depth = previousDepth;
         }
 
         private void LateUpdate()
@@ -111,9 +135,10 @@ namespace CandyCruisers
             Session.Transition.SpawnReservedFleet();
             // Scaled time and the beat clock both stop while frozen. Complete the
             // entrance now so the replacement fleet can be inspected immediately.
-            if (!Controls.Frozen) return;
+            if (!Controls.Frozen && !AnimationLoop.Active) return;
             grid.Formation.FinishFormationMotion();
             Session.Suspend(true);
+            if (AnimationLoop.Active) AnimationLoop.Restart();
         }
 
         internal void Restart()
@@ -127,6 +152,7 @@ namespace CandyCruisers
 
         private void OnDestroy()
         {
+            AnimationLoop?.Clear();
             SceneManager.sceneLoaded -= OnSceneLoaded;
             DeveloperOptions.PlayerInvincible = previousInvincible;
 #if UNITY_EDITOR

@@ -45,7 +45,8 @@ namespace CandyCruisers
             float radius = Mathf.Lerp(.34f, .075f, progress);
             var center = Vector3.up * .22f;
             var key = GamePalette.CycleColor(Mathf.FloorToInt(progress * 15));
-            var color = Color.Lerp(GamePalette.Get(key, PaletteCategory.PlayerShot), Color.white, .35f);
+            var white = GamePalette.Tint(Color.white, PaletteCategory.PlayerShot);
+            var color = Color.Lerp(GamePalette.Get(key, PaletteCategory.PlayerShot), white, .35f);
             ring.startColor = ring.endColor = color;
             ring.startWidth = ring.endWidth = .025f + .025f * progress + .008f * Mathf.Sin(phase * 2);
             for (int i = 0; i < ring.positionCount; i++)
@@ -62,8 +63,8 @@ namespace CandyCruisers
                 direction.y *= scale.y;
                 sparks[i].startWidth = .018f;
                 sparks[i].endWidth = .04f;
-                sparks[i].startColor = new Color(color.r, color.g, color.b, .25f);
-                sparks[i].endColor = Color.white;
+                sparks[i].startColor = new Color(color.r, color.g, color.b, .25f * color.a);
+                sparks[i].endColor = white;
                 sparks[i].SetPosition(0, center + direction * (radius + .12f));
                 sparks[i].SetPosition(1, center + direction * radius * .65f + side * .06f);
                 sparks[i].SetPosition(2, center + direction * radius * .2f);

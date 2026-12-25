@@ -81,12 +81,15 @@ namespace CandyCruisers
         {
             var previous = GUI.color;
             var background = GamePalette.StaticTint(Color.black, PaletteCategory.Menu);
+            // Palette opacity and lifted blacks must never hide the warning or its controls.
+            if (background.a < 1 || background.grayscale > .45f) background = Color.black;
             GUI.color = background;
             GUI.DrawTexture(new Rect(0, 0, GuiWidth, GuiHeight), Texture2D.whiteTexture);
             GUI.color = Color.white;
             using var tint = new MenuControlTint(Color.white, allowFlicker: false);
-            // Keep the warning readable even with a black or fully gray test palette.
-            if (GUI.contentColor.grayscale - background.grayscale < .5f) GUI.contentColor = Color.white;
+            if (GUI.contentColor.a < 1 || GUI.contentColor.grayscale - background.grayscale < .5f)
+                GUI.contentColor = Color.white;
+            if (GUI.backgroundColor.a < 1) GUI.backgroundColor = Color.white;
             var safe = OpeningWarningSafeRect;
             GUI.BeginGroup(safe);
             var titleRect = EpilepsyWarningTitleRect(safe.width, safe.height);

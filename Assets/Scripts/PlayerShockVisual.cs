@@ -83,7 +83,7 @@ namespace CandyCruisers
             line.sharedMaterial = body.sharedMaterial; line.useWorldSpace = true;
             line.positionCount = points; line.startWidth = line.endWidth = width;
             Shake.Bind(line.transform, PaletteCategory.Particles);
-            line.startColor = line.endColor = color;
+            line.startColor = line.endColor = GamePalette.Tint(color, PaletteCategory.Particles);
             line.sortingLayerID = body.sortingLayerID; line.sortingOrder = body.sortingOrder + 5;
             return line;
         }
@@ -115,7 +115,7 @@ namespace CandyCruisers
             {
                 float phase = Mathf.Repeat(age * .8f + i * .31f, 1);
                 var tint = new Color(.62f, .67f, .72f, .65f * (1 - phase) * (1 - release));
-                smoke[i].startColor = smoke[i].endColor = tint;
+                smoke[i].startColor = smoke[i].endColor = GamePalette.Tint(tint, PaletteCategory.Particles);
                 for (int j = 0; j < smoke[i].positionCount; j++)
                 {
                     float t = j / 8f;
@@ -123,6 +123,7 @@ namespace CandyCruisers
                         Mathf.Sin(t * 7 + age * 5 + i) * .035f, bounds.max.y + phase * .5f + t * .22f, transform.position.z));
                 }
             }
+            var soot = GamePalette.Tint(new Color(.025f, .025f, .025f), PaletteCategory.Particles);
             for (int i = 0; i < cinders.Count; i++)
             {
                 var piece = cinders[i]; piece.enabled = Recovering;
@@ -133,7 +134,7 @@ namespace CandyCruisers
                 var parentScale = sootRoot.lossyScale;
                 var worldScale = body.transform.lossyScale * (1 - fall * .5f);
                 piece.transform.localScale = new Vector3(worldScale.x / parentScale.x, worldScale.y / parentScale.y, worldScale.z / parentScale.z);
-                piece.color = new Color(.025f, .025f, .025f, 1 - fall);
+                piece.color = new Color(soot.r, soot.g, soot.b, soot.a * (1 - fall));
             }
             player.Combat.RefreshPresentation(Time.time);
         }

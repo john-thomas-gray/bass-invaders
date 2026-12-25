@@ -64,8 +64,7 @@ namespace CandyCruisers
         // The departing spare still needs its original slot until the jump finishes.
         public int SlotCount(int extraLives) => Mathf.Max(extraLives, ConsumedSlot + 1);
 
-        // The neutral slime (including eyes) is .64 wide by .495 tall. Fit keeps the
-        // artwork's own proportions inside this slightly wider frame.
+        // Fit keeps the artwork's own proportions inside this slightly wider frame.
         private const float FrameAspect = 1.3f;
         internal const float SlotGap = 4;
         internal static float PeakWidthPerHeight => FrameAspect * BeatScale(0) *
@@ -215,7 +214,7 @@ namespace CandyCruisers
             if (Camera.main == null) return new Rect(width / 2 - 20, height * .9f, 40, 32);
             var lo = Camera.main.WorldToViewportPoint(body.min);
             var hi = Camera.main.WorldToViewportPoint(body.max);
-            return artwork.FromBodyRect(new Rect(lo.x * width, (1 - hi.y) * height,
+            return artwork.FromHitRect(new Rect(lo.x * width, (1 - hi.y) * height,
                 (hi.x - lo.x) * width, (hi.y - lo.y) * height));
         }
 
@@ -259,13 +258,14 @@ namespace CandyCruisers
                     float direction = takeoff.center.x > 0 ? -1 : 1;
                     takeoff.center += Vector3.right * (direction * takeoff.size.x * index);
                     var departure = ProjectArtworkRect(takeoff, screenWidth, screenHeight);
-                    DrawGrowing(travelingArtwork, Gain.FlightRect(departure, tally, field, flightGrowth), tint, opacity, flightGrowth);
+                    DrawGrowing(travelingArtwork, Gain.FlightRect(departure, tally, field, flightGrowth), tint, opacity, flightGrowth,
+                        pupilScale: Camera.main != null ? Camera.main.GetComponent<MagicPowerPresentation>()?.PupilScale ?? 1 : 1);
                 }
             }
         }
 
         private static void DrawGrowing(LifeSlimeArtwork artwork, Rect rect, Color color, float opacity, float growth,
-            float lean = 0, float rotation = 0, float verticalScale = 1, float slotWidth = 0)
+            float lean = 0, float rotation = 0, float verticalScale = 1, float slotWidth = 0, float pupilScale = 1)
         {
             rect = PaletteGui.Shift(rect, PaletteCategory.LifeIndicators);
             var previous = GUI.matrix;
@@ -281,7 +281,7 @@ namespace CandyCruisers
                 }
                 GUI.matrix *= PaletteGui.Transform(rect.center, scale);
             }
-            try { artwork.Draw(rect, color, opacity, lean, rotation, verticalScale); }
+            try { artwork.Draw(rect, color, opacity, lean, rotation, verticalScale, pupilScale); }
             finally { GUI.matrix = previous; }
         }
     }

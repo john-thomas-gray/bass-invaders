@@ -106,8 +106,8 @@ namespace CandyCruisers.Editor
                 tongue.Tick(.1f);
                 Check(line.enabled && !tongue.TryFire(EnemyColor.Blue, 10), "Magic fires immediately and blocks repeated fire");
                 Near(tongue.Length, 5.6f, "Magic extension is immediately four times normal speed");
-                Near(line.startWidth, .15f, "Magic base is twice as thick");
-                Near(line.endWidth, .22f, "Magic tip is twice as thick");
+                Near(line.startWidth, .09f, "Magic base is twenty percent thicker");
+                Near(line.endWidth, .132f, "Magic tip is twenty percent thicker");
                 tongue.Cancel();
                 tongue.TryFire(EnemyColor.Red, 2, true);
                 tongue.Tick(2f / 56);
@@ -140,8 +140,10 @@ namespace CandyCruisers.Editor
                 playerObject.transform.position = new Vector3(target.transform.position.x, -4.6f, 0);
                 Check(player.Combat.Fire(), "Fire at last enemy");
                 tongue.Tick(.33f, grid);
-                Check(session.State == GameSession.RunState.Refilling && tongue.Active && tongue.Retracting,
-                    "Last normal hit retracts instead of disappearing");
+                Check(session.State == GameSession.RunState.Refilling && tongue.Active && tongue.PullingEnemy,
+                    "Last normal hit keeps the captured enemy through its push and return");
+                tongue.Tick(.06f, grid);
+                Check(tongue.Retracting, "The last enemy starts returning after its contact push");
                 Check(player.Combat.Colors.ReadyColor == EnemyColor.Red, "Outgoing color stays until return");
                 float length = tongue.Length;
                 float firstWhitePhase = session.Transition.Celebration.PlaybackDuration * .25f;

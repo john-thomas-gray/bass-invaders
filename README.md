@@ -70,13 +70,32 @@ Expand **Global Palette** to adjust all colors. Each category has a separate fol
 
 - **Link Hue to Global** starts enabled. Uncheck it to set an independent rotation from that category’s original hues. Relinking keeps the local value for later. Keep Enemy, Player and Player Shot linked for visual color matching.
 - Saturation and value multiply the global settings. Category Reset restores the neutral settings, relinks hue and turns off **Flicker**, **Squash & Stretch** and **Shake**.
-- **Enemy**, **Player**, **Shields**, **Missiles**, **Player Shot**, **Particles** and **Abilities** adjust the combat visuals. Player Shot includes the tongue and tip. Abilities includes portals, movement arrows and imitation effects.
+- **Enemy**, **Player**, **Missiles**, **Player Shot** and **Particles** adjust the combat visuals. Player Shot includes the tongue and tip.
+- **Regular Shields** controls individual circular shields. **Special Shields** controls group perimeters, including the yellow sections of copied shields. Each section also controls its shield's tracing animation.
+- **Warp** controls fleet and row arrival portals, summon portals and their dispersal. **Abilities** controls movement arrows, imitation effects and the caster's flash.
 - **Border**, **Background**, **Color Bars**, **Life Indicators** and **Text** follow the same gameplay events with independent colors. Color Bars includes the level progress fill. Text includes scores, labels and menu lettering.
 - **Menu** adjusts the menu artwork and controls using the original five menu colors. Open normal gameplay to preview the main menu.
 
+When an older palette loads, Special Shields starts with the previous shield settings and Warp starts with the previous Abilities settings. This includes channel choices. Select **Independent** for any effect you want to tune separately.
+
+#### Advanced Color
+
+Open **Advanced Color** inside **Global Palette**, any category or an effect channel. The defaults leave the artwork unchanged. The **Advanced Color Channel** dropdown works independently of the basic **Color Channel** and the animation channels.
+
+- **Contrast** spreads or compresses colors around middle gray. **Gamma** brightens midtones above 1 and darkens them below 1. **Vibrance** favors muted colors.
+- **Temperature** moves from cool blue to warm orange. **Tint** moves from green to magenta.
+- **Black Level** and **White Level** set the darkest and lightest output values. Use **Shadow Tint** and **Highlight Tint** with their strength sliders to color the dark and light ends separately. **Preserve Blacks** and **Preserve Whites** protect pure black and white palette colors.
+- **Opacity** scales the existing transparency and fades. **Emission** brightens the artwork toward white. **Bloom** adds a soft halo around bright artwork. These effects leave gameplay and input areas unchanged.
+- **Quantization Levels** limits the number of shades per color component. Values of 0 or 1 leave the full range available.
+- Under **Individual Colors**, expand a color to adjust its hue, saturation and value or enable **Replace Color** and pick a swatch. The original hue determines the group before any adjustments. Replacements retain relative brightness. Neutral grays stay outside the six hue groups.
+
+To change only blue enemies and shots together, edit **Effect Channels > Channel 1 > Advanced Color > Blue**. Choose that **Advanced Color Channel** in **Enemy** and **Player Shot**. To keep the player matched, select it in **Player** too. The original gameplay color still determines matches.
+
+Global adjustments apply first, followed by the category. Opacities multiply, bloom strengths add up to a maximum of 2, and a category replacement takes precedence over a global replacement. Selecting the same channel at both levels applies it once. **Independent** restores the saved local values. **Reset Advanced Color** clears just that section and its subscription.
+
 #### Effect channels
 
-Open **Candy Cruisers > Palette Settings > Effect Channels** to edit **Channel 1** or press **Add Channel**. Change **Channel Name** and press Enter to rename it everywhere. Names must be unique. **Color**, **Flicker**, **Squash & Stretch** and **Shake** each have their own channel selector. **Player Shot** also has a **Wiggle Channel**.
+Open **Candy Cruisers > Palette Settings > Effect Channels** to edit **Channel 1** or press **Add Channel**. Change **Channel Name** and press Enter to rename it everywhere. Names must be unique. **Color**, **Advanced Color**, **Flicker**, **Squash & Stretch** and **Shake** each have their own channel selector. **Player Shot** also has a **Wiggle Channel**.
 
 To pulse the fleet, background and player together, configure **Flicker** on **Channel 1**. In **Enemy**, **Background** and **Player**, select **Channel 1** under **Flicker Channel**. All three follow the same timing, phase and peak settings. Leave their **Color Channel** set to **Independent** to keep their individual colors, or choose another channel to share the color adjustments separately.
 
@@ -121,6 +140,7 @@ Linked events join the channel’s current phase. A player or enemy body already
 To shake a whole category, open **Candy Cruisers > Palette Settings**, expand the category and enable **Shake**. For one object, add **Candy Cruisers > Shake** and turn on **Continuous**. Leave **Target** empty for the object's own artwork or assign a different transform. The effect moves the artwork during rendering and preserves hit areas. The existing life-loss camera shake has its own controls.
 
 - **X Range** and **Y Range** are maximum offsets in either direction in world units. The defaults are ±0.06 horizontally and ±0.04 vertically. Set either range to zero to lock that axis.
+- **Color Bars** uses these ranges at the top of each jump. Shake builds as each bar rises and fades as it falls. Idle pulses and the level progress bar stay steady.
 - **Shake Timing** sets the time between random destinations. The default is 80 milliseconds per step. Smaller values move faster, and zero stops the effect. **BPM** follows the song and supports all beat subdivisions.
 - **Motion Curve** sets the progress between offsets during each step. The default eases in and out. A straight diagonal gives constant speed within a step. A curve that stays at zero until the end gives abrupt jumps. The offset stays inside both ranges.
 - Select the same **Shake Channel** to move elements together. When a component takes over a category's artwork, its motion replaces that category's shake for the duration of the event. The other effects keep their own settings.
@@ -160,7 +180,11 @@ Manual edits in Palette Test apply to the shared palette. Automated Inspector ch
 
 **Freeze** stops gameplay while keeping the palette editable. **Reset Fleet** restores the current formation, even while frozen, and keeps the palette and both toggle settings. The fleet also resets automatically when an enemy lands in the bottom row. Both resets preserve score, lives and level without awarding a clear. Test runs leave saved progress and the leaderboard unchanged. The [test scene](Assets/Scenes/PaletteTest.unity) stays out of normal builds.
 
+Use the **Loop** dropdown to repeat **Tongue Shooting** or **Enemy Warp In** while the rest of gameplay stays still. These previews use the real tongue and warp effects without collisions or changes to progress. Palette edits apply live. **Freeze** pauses the selected loop, and **Reset Fleet** restarts it. Select **Normal Gameplay** to return to the fleet, keeping the Freeze and Invincible settings.
+
 For spawn testing, open **Candy Cruisers > Spawn Overrides**. Enable **Override level eligibility**, then check the enemy types you want. These selections replace level unlocks for the next opening fleet, future rows, refill batches, and Purple summons; they do not change existing enemies or Yellow imitation. At least one type must remain selected. Turn the override off to restore normal unlocks. Settings survive Play mode and scene restarts within the current editor session, and the control is excluded from player builds.
+
+In **Pause > Settings**, click or tap **Player** to cycle through **Bumbus 16** (the default), **Bumbus 32**, and the smooth **Original**. The game remembers the choice across restarts and uses it for the menu character, gameplay, and spare lives. All three share the same hitbox.
 
 Open **Settings** from the pause menu for independent **Voice metronome**, **Visual metronome**, **Round clock**, and **Tongue sound** switches. Tongue sound defaults to OFF, saves across restarts, and controls normal and magic tongue whistles without changing music or other effects. Both metronomes default to OFF and save across restarts on desktop and iPhone. Voice ON replaces music with the looping spoken count; OFF restores the regular soundtrack. The counting track is excluded from regular song selection. Visual ON shows the top-right **BEAT** counter during gameplay, highlighting 1, 2, 3, 4 from the current track's beat map and downbeat offset; one is green. F9 toggles voice mode in the Editor and development builds; F10 toggles the visual counter.
 

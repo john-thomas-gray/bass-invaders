@@ -11,6 +11,7 @@ namespace CandyCruisers.Editor
         {
             using var soundSettings = new MetronomeCheckSettings();
             CheckOverlappingWave();
+            CheckBarShake();
             CheckCelebrationIllumination();
             CheckCelebrationColorEasing();
             CheckShaftExtension();
@@ -285,6 +286,54 @@ namespace CandyCruisers.Editor
                 for (float time = 0; time < 3; time += step) session.Tick(step);
                 Check(!session.Hud.LostBarAnimation.Active && grid.HasColorClearBar(EnemyColor.Red),
                     "Power-down finishes at every frame rate without removing newly earned progress");
+            });
+        }
+
+        private static void CheckBarShake()
+        {
+            SpecialEnemyChecks.Fixture((grid, player, tongue) =>
+            {
+                var session = grid.gameObject.AddComponent<GameSession>();
+                session.Configure(player);
+                if (!Application.isPlaying) typeof(GameSession).GetMethod("OnEnable",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(session, null);
+                var slot = new Rect(20, 500, 80, 5);
+                float Shake(EnemyColor color, float peak = FullSetCelebration.DefaultPeakScale)
+                {
+                    session.Hud.DisplayedColorClearBarRect(color, slot, 0, 0, out float strength, peak);
+                    return strength;
+                }
+
+                var red = ProgressionChecks.Add(grid, EnemyColor.Red, 0, 0);
+                ProgressionChecks.Add(grid, EnemyColor.Blue, 2, 0);
+                grid.Combat.ClearMatchingChain(red.Id, EnemyColor.Red);
+                Check(Shake(EnemyColor.Red) == 0, "Shake starts at rest");
+                session.Tick(ColorClearBarAnimation.Duration / 4);
+                Check(Mathf.Approximately(Shake(EnemyColor.Red), .5f), "Shake builds with the acquisition jump");
+                session.Tick(ColorClearBarAnimation.Duration / 4);
+                Check(Shake(EnemyColor.Red) == 1 && Shake(EnemyColor.Red, 4) == 1,
+                    "Different screen heights reach the same full shake at the apex");
+                session.Tick(ColorClearBarAnimation.Duration);
+                Check(Shake(EnemyColor.Red) == 0, "Idle beat pulses do not shake a landed bar");
+
+                var wave = session.Transition.Celebration;
+                wave.Begin(new List<EnemyColor> { EnemyColor.Red, EnemyColor.Blue }, duration: 2,
+                    order: FullSetCelebration.BarOrder.ClearOrder);
+                wave.Tick(.5f);
+                Check(Shake(EnemyColor.Red) == 1 && Shake(EnemyColor.Blue) == 0,
+                    "Only the bar at its apex has full shake");
+                wave.Tick(.3f);
+                float falling = Shake(EnemyColor.Red), rising = Shake(EnemyColor.Blue);
+                Check(falling < 1 && falling > rising && rising > 0, "Overlapping bars shake independently");
+                wave.Tick(.7f);
+                Check(Shake(EnemyColor.Red) == 0 && Shake(EnemyColor.Blue) == 1,
+                    "The next bar reaches full shake after the first settles");
+
+                wave.Begin(new List<EnemyColor> { EnemyColor.Red }, duration: 1, simultaneousPowerDown: true);
+                wave.Tick(.18f);
+                Check(Shake(EnemyColor.Red) == 1, "The shorter power-down jump peaks at its own height");
+                wave.Tick(1);
+                Check(Shake(EnemyColor.Red) == 0, "A long frame settles shake after power-down");
             });
         }
 

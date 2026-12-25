@@ -73,8 +73,10 @@ namespace CandyCruisers.Editor
                     if (session.Menu.TitleIntroElapsed < MainMenu.MenuWordIntroDuration) return;
                     Require(session.State == GameSession.RunState.MainMenu, "Menu starts empty");
                     var art = CharacterVisuals.Ensure(player.gameObject);
-                    Require(player.GetComponent<PlayerSlimeVisual>() != null && art.Body.sprite.name.Contains("slime"),
-                        "Player uses the slime placeholder");
+                    string expected = PlayerArtwork.Label == "Bumbus 16" ? "Bumbus16Body" :
+                        PlayerArtwork.Label == "Bumbus 32" ? "BumbusBody" : "Original";
+                    Require(player.GetComponent<PlayerSlimeVisual>() != null && art.Body.sprite.name == expected,
+                        "The menu uses the selected player artwork");
                     ScreenCapture.CaptureScreenshot("TestResults/slime-menu.png");
                     CaptureSilhouettes();
                     stage++;

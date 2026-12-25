@@ -38,6 +38,8 @@ namespace CandyCruisers
         public FullSetCelebration Celebration { get; } = new FullSetCelebration();
         private bool partialClearCelebration;
         private bool lifeRewardMiniGame;
+        public bool LifeRewardActive => lifeRewardMiniGame || Celebration.Active && !partialClearCelebration &&
+            Player != null && Player.Survival.LifeIcons.Gain.Active;
         private bool tutorialGraduationPending;
         private int refillPostBarBeats = 1;
         private int spikedBarCount;
@@ -50,6 +52,7 @@ namespace CandyCruisers
 
         internal void UnsubscribeAndReset()
         {
+            lifeRewardMiniGame = false;
             Celebration.Reset();
             Fleet?.Reserve(null);
             Hud.ResetBarAnimations();
@@ -117,7 +120,7 @@ namespace CandyCruisers
                 refillTintTransition = refillTintTarget.HasValue;
                 Celebration.PowerDownRemaining(color, powerDownDuration);
                 AudioEffects?.PlayCueForDuration(SoundEffect.BarPowerDown, powerDownDuration);
-                lifeRewardMiniGame = false;
+                // Keep the presentation active until the missed bars finish powering down.
                 return;
             }
             if (!finalBar) return;

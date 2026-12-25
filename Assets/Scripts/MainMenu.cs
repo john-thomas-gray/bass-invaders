@@ -475,7 +475,7 @@ namespace CandyCruisers
             {
                 MenuBacklight.Begin(new Vector2(GuiWidth, GuiHeight));
                 int shadowWord = 0;
-                DrawAnimatedMenuWords(MainMenuTitleWords, title, titleStyle, menuTitleElapsed, 1, Color.white,
+                DrawAnimatedMenuWords(MainMenuTitleWords, title, titleStyle, menuTitleElapsed, 1, titleColor,
                     ref shadowWord, titleTransform);
                 if (art != null && character.Visible)
                 {
@@ -499,14 +499,15 @@ namespace CandyCruisers
             // A fully edge-on subtitle has a singular transform; it is invisible at that point.
             GUI.matrix = reveal > .001f ? previousMatrix * subtitleTransform : previousMatrix;
             // The colored glow remains bright around the darkened letter faces.
+            float bloom = GamePalette.Bloom(PaletteCategory.Text);
             for (int i = 0; i < 8; i++)
             {
                 float angle = i * Mathf.PI / 4;
                 var glowRect = subtitleRect;
-                glowRect.position += new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * 3.5f;
+                glowRect.position += new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (3.5f + bloom);
                 int glowWord = MainMenuTitleWords.Length;
                 DrawAnimatedMenuWords(MainMenuSubtitleWords, glowRect, subtitle, menuTitleElapsed,
-                    opacity * .08f * MenuBacklight.Intensity(beat), subtitleColor, ref glowWord);
+                    opacity * (.08f + .08f * bloom) * MenuBacklight.Intensity(beat), subtitleColor, ref glowWord);
             }
             // A fine white keyline separates the solid letter faces from their own light.
             for (int i = 0; i < 8; i++)
@@ -543,7 +544,9 @@ namespace CandyCruisers
         {
             if (!LevelSelectVisible && !Arriving) return;
             var row = MainMenuLevelSelectRect(GuiWidth, GuiHeight, MobileMenuActive);
-            color.a = levelColor.a = startColor.a = opacity;
+            color.a *= opacity;
+            levelColor.a *= opacity;
+            startColor.a *= opacity;
             float thickness = Mathf.Max(1, Mathf.Round(row.height * .05f));
             DrawLevelSelectArrow(MainMenuLevelSelectLeftButtonRect(row), true, color, thickness);
             DrawLevelSelectArrow(MainMenuLevelSelectRightButtonRect(row), false, color, thickness);
@@ -578,18 +581,18 @@ namespace CandyCruisers
             var upper = new Vector2(back, rect.y + rect.height * .28f);
             var middle = new Vector2(tip, rect.center.y);
             var lower = new Vector2(back, rect.yMax - rect.height * .28f);
-            GameSession.DrawThinLine(upper, middle, thickness, color);
-            GameSession.DrawThinLine(middle, lower, thickness, color);
+            GameSession.DrawThinLine(upper, middle, thickness, color, PaletteCategory.Menu);
+            GameSession.DrawThinLine(middle, lower, thickness, color, PaletteCategory.Menu);
         }
 
-        internal static void DrawThinRect(Rect rect, float thickness, Color color)
+        internal static void DrawThinRect(Rect rect, float thickness, Color color, PaletteCategory category = PaletteCategory.Menu)
         {
             var previous = GUI.color;
             GUI.color = color;
-            GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, thickness), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(rect.x, rect.yMax - thickness, rect.width, thickness), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(rect.x, rect.y, thickness, rect.height), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(rect.xMax - thickness, rect.y, thickness, rect.height), Texture2D.whiteTexture);
+            PaletteGui.Fill(new Rect(rect.x, rect.y, rect.width, thickness), category);
+            PaletteGui.Fill(new Rect(rect.x, rect.yMax - thickness, rect.width, thickness), category);
+            PaletteGui.Fill(new Rect(rect.x, rect.y, thickness, rect.height), category);
+            PaletteGui.Fill(new Rect(rect.xMax - thickness, rect.y, thickness, rect.height), category);
             GUI.color = previous;
         }
 
@@ -705,6 +708,7 @@ namespace CandyCruisers
             total += space * (count - 1);
             float x = lineRect.center.x - total / 2f;
             var wordStyle = new GUIStyle(style);
+            opacity *= color.a;
             for (int i = 0; i < count; i++, wordIndex++)
             {
                 float progress = MainMenuWordRevealProgress(wordIndex, elapsed);
@@ -723,12 +727,12 @@ namespace CandyCruisers
                             string letter = text[character].ToString();
                             var characterRect = new Rect(characterX, wordRect.y,
                                 style.CalcSize(new GUIContent(letter)).x, wordRect.height);
-                            if (shadow.HasValue) MenuBacklight.Word(letter, characterRect, characterStyle, progress, shadow);
-                            else GUI.Label(characterRect, letter, characterStyle);
+                            if (shadow.HasValue) MenuBacklight.Word(letter, characterRect, characterStyle, color.a, shadow);
+                            else PaletteGui.PaintLabel(characterRect, letter, characterStyle);
                             characterX += MainMenuTitleCharacterAdvance(text, character, style);
                         }
                     }
-                    else if (shadow.HasValue) MenuBacklight.Word(words[start + i], wordRect, wordStyle, progress, shadow);
+                    else if (shadow.HasValue) MenuBacklight.Word(words[start + i], wordRect, wordStyle, color.a, shadow);
                     else GUI.Label(wordRect, words[start + i], wordStyle);
                 }
                 x += widths[i] + space;
@@ -790,7 +794,8 @@ namespace CandyCruisers
                 }
                 var source = piece.sprite.rect;
                 var texture = piece.sprite.texture;
-                GUI.color = piece == art.Body ? bodyColor : GamePalette.Tint(piece.color, PaletteCategory.Menu);
+                GUI.color = piece == art.Body ? bodyColor : GamePalette.Tint(art.AuthoredTint(piece), PaletteCategory.Menu);
+                if (piece == art.Body) PaletteGui.Glow(rect, PaletteCategory.Menu, round: true);
                 GUI.DrawTextureWithTexCoords(rect, texture, new Rect(source.x / texture.width,
                     source.y / texture.height, source.width / texture.width, source.height / texture.height));
             }
